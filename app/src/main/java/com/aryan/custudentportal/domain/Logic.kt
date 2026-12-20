@@ -8,19 +8,17 @@ object Logic {
     /** Classes that can still be missed while staying at/above target%. */
     fun canMiss(attended: Int, total: Int, target: Int): Int {
         if (total == 0) return 0
-        val t = target / 100.0
-        if (t >= 1.0) return 0
-        val x = floor(attended / t - total).toInt()
-        return max(0, x)
+        if (target !in 1..99) return 0
+        return (100L * attended / target - total).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     }
 
     /** Consecutive classes that must be attended to reach target%. */
     fun mustAttend(attended: Int, total: Int, target: Int): Int {
         if (total == 0) return 0
-        val t = target / 100.0
-        if (attended.toDouble() / total >= t) return 0
-        if (t >= 1.0) return Int.MAX_VALUE / 2
-        return max(0, ceil((t * total - attended) / (1 - t)).toInt())
+        val deficit = target.toLong() * total - 100L * attended
+        if (deficit <= 0) return 0
+        if (target >= 100) return Int.MAX_VALUE / 2
+        return ((deficit + 99 - target) / (100 - target)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     fun percentAfter(attended: Int, total: Int, missNext: Int, attendNext: Int): Double {
@@ -55,6 +53,7 @@ object Logic {
         val m = Regex("""(\d{1,2}):(\d{2})\s*([AaPp][Mm])?""").find(s) ?: return null
         var h = m.groupValues[1].toInt(); val min = m.groupValues[2].toInt()
         val ap = m.groupValues[3].uppercase()
+        if (min !in 0..59 || h !in 0..23 || (ap.isNotEmpty() && h !in 1..12)) return null
         if (ap == "PM" && h < 12) h += 12
         if (ap == "AM" && h == 12) h = 0
         return h * 60 + min
@@ -134,6 +133,16 @@ object AutoSync {
             tablesFound = parts.sumOf { it.tablesFound }, rowsFound = parts.sumOf { it.rowsFound },
             filteredCount = parts.sumOf { it.filteredCount }, pageType = "autosync"
         )
+    }
+
+    // Avoid importing unrelated navigation text or stale rows from another section.
+    fun onlySection(step: Step, r: ParseResult): ParseResult = when (step.label) {
+        "Profile" -> ParseResult(profile = r.profile)
+        "Attendance" -> ParseResult(attendance = r.attendance)
+        "Timetable" -> ParseResult(slots = r.slots)
+        "Marks" -> ParseResult(marks = r.marks)
+        "Result" -> ParseResult(results = r.results)
+        else -> ParseResult(moduleItems = r.moduleItems.filter { it.kind == moduleKinds[step.label] })
     }
 
     fun sectionCount(step: Step, r: ParseResult): Int = when (step.label) {
@@ -506,7 +515,9 @@ object CuimsParser {
     val EXTRACT_JS = """
 (function(){
   try{
-    var out={source:'cuims-webview',exported_at:new Date().toISOString(),page_title:document.title,url:location.href,tables:[],blocks:[],headings:[]};
+    if(!['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return '{}';
+    if(Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length))return '{}';
+    var out={source:'cuims-webview',exported_at:new Date().toISOString(),page_title:document.title,url:location.origin+location.pathname,tables:[],blocks:[],headings:[]};
     var tables=document.querySelectorAll('table');
     out.tables_found=tables.length;
     for(var i=0;i<tables.length && out.tables.length<12;i++){
@@ -577,7 +588,7 @@ object CuimsParser {
             val moduleKind = when {
                 pageHay.contains("date sheet") || pageHay.contains("datesheet") ||
                     pageHay.contains("exam schedule") || pageHay.contains("admit") -> "datesheet"
-                pageHay.contains("syllabus") || pageHay.contains("course content") -> "syllabus"
+                pageHay.contains("syllabus") || pageHay.contains("course content") || pageHay.contains("course plan") -> "syllabus"
                 pageHay.contains("notice") || pageHay.contains("announcement") -> "notices"
                 pageHay.contains("message") || pageHay.contains("inbox") -> "messages"
                 pageHay.contains("fee") || pageHay.contains("payment") -> "fees"

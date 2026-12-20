@@ -71,7 +71,7 @@ fun LoginScreen(vm: AppViewModel, onCuimsLogin: () -> Unit) {
         PortalCard(Modifier.fillMaxWidth()) {
             Text("CUIMS se login karo", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
-            Text("UID yahan bharo, phir seedha password + captcha wala page khulega. Password ye app kabhi nahi leta, store nahi karta — wo tum official page par daloge.",
+            Text("UID yahan bharo, phir seedha password + captcha wala page khulega. Password save karna optional hai. Key icon se fill karo, CAPTCHA khud bharo.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(uid, { uid = it }, label = { Text("University UID") },
@@ -240,8 +240,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
 fun SubjectCard(vm: AppViewModel, s: SubjectSummary, lastFive: List<String>, onClick: () -> Unit) {
     val profile by vm.profile.collectAsState()
     val target = Logic.targetFor(s.name, s.code, profile.basicTarget, s.targetOverride)
-    val canMiss = Logic.canMiss(s.attended, s.total, target)
-    val must = Logic.mustAttend(s.attended, s.total, target)
+    val (canMiss, must) = com.aryan.custudentportal.domain.Forecast.predict(s.attended, s.total, target)
     PortalCard(Modifier.fillMaxWidth(), onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -280,9 +279,17 @@ fun TimetableScreen(vm: AppViewModel, go: (String) -> Unit) {
     val slots by vm.slots.collectAsState()
     val summaries by vm.summaries.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
-    val today = LocalDate.now()
-    var day by remember { mutableIntStateOf(today.dayOfWeek.value.coerceAtMost(6)) }
-    val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = java.time.LocalDateTime.now()
+            kotlinx.coroutines.delay(60000L - now.second * 1000L)
+        }
+    }
+    val today = now.toLocalDate()
+    val minute = now.hour * 60 + now.minute
+    var day by remember(today) { mutableIntStateOf(today.dayOfWeek.value) }
+    val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     val daySlots = slots.filter { it.dayOfWeek == day }.sortedBy { it.startMin }
     var editing by remember { mutableStateOf<Slot?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -291,9 +298,9 @@ fun TimetableScreen(vm: AppViewModel, go: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
-                Text("Today, ${today.format(DateTimeFormatter.ofPattern("MMMM d"))}",
+                Text("${today.plusDays((day - today.dayOfWeek.value).toLong()).format(DateTimeFormatter.ofPattern("MMMM d"))}",
                     style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.width(10.dp)); Pill("TODAY", Palette.Green)
+                Spacer(Modifier.width(10.dp)); if (day == today.dayOfWeek.value) Pill("TODAY", Palette.Green)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add class") }
             }
@@ -332,6 +339,10 @@ fun TimetableScreen(vm: AppViewModel, go: (String) -> Unit) {
                     Row {
                         Column(Modifier.weight(1f)) {
                             Text(subj?.name ?: "Subject", style = MaterialTheme.typography.titleMedium)
+                            if (day == today.dayOfWeek.value) {
+                                if (minute in slot.startMin until slot.endMin) Pill("Now", Palette.Green)
+                                else if (slot == daySlots.firstOrNull { it.startMin > minute }) Pill("Up next", Palette.BrandRed)
+                            }
                             if (slot.teacher.isNotBlank()) {
                                 Spacer(Modifier.height(3.dp))
                                 Text(slot.teacher + if (slot.teacherCode.isNotBlank()) " (${slot.teacherCode})" else "",
@@ -394,8 +405,8 @@ fun SlotDialog(vm: AppViewModel, existing: Slot?, defaultDay: Int, onClose: () -
                         RadioButton(subjectId == s.id, { subjectId = s.id }); Text(s.name)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEachIndexed { i, n ->
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEachIndexed { i, n ->
                         FilterChip(day == i + 1, { day = i + 1 }, label = { Text(n) })
                     }
                 }

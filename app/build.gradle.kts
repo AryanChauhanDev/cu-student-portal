@@ -58,3 +58,18 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:2.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
+
+// Opt in so existing Android-only builds still work without a Rust toolchain.
+if (providers.gradleProperty("rustForecast").orNull == "true") {
+    val nativeForecast = tasks.register<Exec>("nativeForecast") {
+        inputs.dir("rust")
+        outputs.dir(layout.buildDirectory.dir("generated/forecast"))
+        commandLine("bash", "rust/build.sh")
+    }
+    android.sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/forecast"))
+    tasks.named("preBuild").configure { dependsOn(nativeForecast) }
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+}
