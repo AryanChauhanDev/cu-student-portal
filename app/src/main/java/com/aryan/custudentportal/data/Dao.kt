@@ -18,11 +18,14 @@ interface PortalDao {
     @Query("SELECT * FROM subjects ORDER BY name COLLATE NOCASE")
     fun subjects(): Flow<List<Subject>>
 
-    @Query("SELECT * FROM subjects WHERE code = :code AND code != '' LIMIT 1")
+    @Query("SELECT * FROM subjects WHERE code = :code COLLATE NOCASE AND code != '' LIMIT 1")
     suspend fun subjectByCode(code: String): Subject?
 
     @Query("SELECT * FROM subjects WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun subjectByName(name: String): Subject?
+
+    @Query("SELECT * FROM subjects WHERE name = :name COLLATE NOCASE AND (:code = '' OR code = '') ORDER BY (code = '') DESC LIMIT 2")
+    suspend fun compatibleSubjects(name: String, code: String): List<Subject>
 
     @Upsert suspend fun upsertSubject(s: Subject): Long
     @Update suspend fun updateSubject(s: Subject)
@@ -59,11 +62,14 @@ interface PortalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertResult(r: SemesterResult): Long
     @Delete suspend fun deleteResult(r: SemesterResult)
 
-    @Query("SELECT * FROM semester_results WHERE semester = :sem AND code = :code AND code != '' LIMIT 1")
+    @Query("SELECT * FROM semester_results WHERE semester = :sem AND code = :code COLLATE NOCASE AND code != '' LIMIT 1")
     suspend fun resultBySemCode(sem: Int, code: String): SemesterResult?
 
     @Query("SELECT * FROM semester_results WHERE semester = :sem AND subjectName = :name COLLATE NOCASE LIMIT 1")
     suspend fun resultBySemName(sem: Int, name: String): SemesterResult?
+
+    @Query("SELECT * FROM semester_results WHERE semester = :sem AND subjectName = :name COLLATE NOCASE AND (:code = '' OR code = '') LIMIT 2")
+    suspend fun compatibleResults(sem: Int, name: String, code: String): List<SemesterResult>
 
     @Query("SELECT * FROM module_items WHERE kind = :kind ORDER BY date DESC, updatedAt DESC")
     fun moduleItems(kind: String): Flow<List<ModuleItem>>
@@ -79,6 +85,9 @@ interface PortalDao {
 
     @Query("SELECT * FROM sync_log ORDER BY at DESC LIMIT 1")
     fun lastSync(): Flow<SyncLog?>
+
+    @Query("SELECT * FROM sync_log WHERE count > 0 AND detail LIKE '%,' || :section || ',%' ORDER BY at DESC LIMIT 1")
+    fun lastSectionSync(section: String): Flow<SyncLog?>
 
     @Insert suspend fun insertSyncLog(l: SyncLog)
 

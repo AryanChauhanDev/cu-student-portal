@@ -74,18 +74,15 @@ before committing. Ordinary tests write to `app/build/screenshots`.
 ## How login & sync work
 
 1. Open the app → Login screen → tap **Login with CUIMS**.
-2. The **official CUIMS portal** opens inside the app. If you saved your UID
-   on the login screen, it is filled in and the NEXT step is taken for you, so
-   you land directly on the password + captcha step. Enter those there,
-   exactly as you would in a browser. (v1.4)
-3. **Auto Sync:** as soon as login succeeds, the app automatically
-   syncs Profile → Attendance → Timetable → Marks → Syllabus → Result →
-   Date Sheet → Notices → Messages → Fees → Leaves → Hostel & Mess behind a
-   progress screen, imports detected sections, and takes you straight Home — no
-   page-by-page tapping, no review dialog. Sections whose portal link is not
-   found are skipped with a note. Dashboard survey/document rows are strictly
-   filtered and never imported as subjects. Re-run anytime with the
-   **Auto Sync** button on Home.
+2. The app attempts to fill your saved UID on a recognized official login
+   form. Tap Next if needed. To opt in on the password page, tap the key,
+   enter your password and choose **Save & enable auto-fill**. On later visits
+   the app tries the same UID and login form. If the form changes or is
+   unsupported, enter the password manually. Complete CAPTCHA and submit yourself.
+3. Auto Sync looks for the profile and academic sections after login.
+   The final report distinguishes saved sections from missing links, empty
+   responses, expired sessions and failed saves. You can stay in CUIMS and
+   open a missing page for manual extraction, or return Home.
 4. From then on the app works fully offline from its local database.
    Re-sync whenever you want fresh numbers; if the portal session expires,
    just log in again in the app.
@@ -93,7 +90,8 @@ before committing. Ordinary tests write to `app/build/screenshots`.
 ## Privacy & security
 
 - Password saving is optional. The key icon saves a password for your UID
-  using AES-GCM with an Android Keystore key. Use **Fill saved** on the
+  using AES-GCM with an Android Keystore key. Previously saved passwords
+  require a new opt-in for automatic filling. Use **Fill saved** on the
   official password page, or **Forget saved password** to remove it.
   Logout keeps local data. CAPTCHA and final submission stay manual.
 - Room and DataStore live in app-private storage. Android backup and device

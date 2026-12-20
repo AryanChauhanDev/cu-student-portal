@@ -25,6 +25,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aryan.custudentportal.domain.AutoSync
+import com.aryan.custudentportal.domain.PortalSync
+import com.aryan.custudentportal.domain.PortalMenu
 import com.aryan.custudentportal.domain.CuimsParser
 import com.aryan.custudentportal.domain.LoginDetect
 import com.aryan.custudentportal.domain.ParseResult
@@ -53,19 +55,9 @@ object CuimsWebViewHolder {
     var loadedOnce: Boolean = false
 }
 
-private fun navClickJs(keyword: String): String = navClickJs(listOf(keyword))
-
-private fun navClickJs(keywords: List<String>): String =
-    "(function(){if(!['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return 'blocked';var ks=" + org.json.JSONArray(keywords).toString() + ";" +
-    "var els=document.querySelectorAll('a,button,[role=link],[role=menuitem],[role=button],li,span,div');" +
-    "for(var j=0;j<ks.length;j++){var k=ks[j];" +
-    "for(var i=0;i<els.length;i++){var e=els[i];if(!e.getClientRects().length||e.disabled||e.form&&e.type==='submit'||e.querySelector('a,button,[role=link]'))continue;var t=(e.innerText||'').trim().toLowerCase().replace(/\\s+/g,' ');" +
-    "if(t===k||t==='my '+k||t===k+' details'||t===k+' report'||t==='view '+k||t==='student '+k){e.click();return 'clicked';}}}" +
-    "return 'notfound';})()"
-
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = false, go: (String) -> Unit) {
+fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     var url by remember { mutableStateOf("https://students.cuchd.in") }
     var currentUrl by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -81,7 +73,6 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
     var secret by remember { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
     var webView by remember { mutableStateOf<WebView?>(null) }
-    var advancing by remember { mutableStateOf(false) }
     var portalLoggedIn by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf<ParseResult?>(null) }
     // Guided one-tap sync: user picks Attendance/Timetable/Marks, app navigates
@@ -93,11 +84,10 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
     // Auto Sync sequence state
     var autoRunning by remember { mutableStateOf(false) }
     var autoStep by remember { mutableStateOf("") }
-    var autoDone by remember { mutableStateOf<List<String>>(emptyList()) }
-    var autoArmed by remember { mutableStateOf(autoStart) }
+    var outcomes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var showReport by remember { mutableStateOf(false) }
     var passwordSeen by remember { mutableStateOf(false) }
     var autoTriggered by remember { mutableStateOf(false) }
-    val autoRef = remember { mutableStateOf<() -> Unit>({}) }
     var autoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun extractNow() {
@@ -111,11 +101,12 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                         if (raw == null || raw == "null") "{}"
                         else JSONObject("{\"v\":$raw}").optString("v")
                     } catch (e: Exception) { "{}" }
-                    CuimsParser.parseExtractorJson(json)
+                    CuimsParser.parseExtractorJson(json, vm.profile.value.uid)
                 }
                 loading = false
                 guidedBusy = false
-                if (parsed.isEmpty) {
+                if (parsed.problem != null) vm.toast(parsed.problem)
+                else if (parsed.isEmpty) {
                     diag = parsed
                 } else {
                     result = parsed
@@ -132,7 +123,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
         diag = null
         guidedBusy = true
         pendingTarget = label
-        wv.evaluateJavascript(navClickJs(label.lowercase())) { r ->
+        wv.evaluateJavascript(PortalMenu.click(listOf(label.lowercase()))) { r ->
             if (r == null || !r.contains("clicked")) {
                 pendingTarget = null
                 guidedBusy = false
@@ -159,83 +150,19 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
             } catch (e: Exception) { "{}" }
             latch.complete(json)
         }
-        val json = try { kotlinx.coroutines.withTimeout(8000) { latch.await() } }
-            catch (e: Exception) { "{}" }
-        return withContext(Dispatchers.Default) { CuimsParser.parseExtractorJson(json) }
+        val json = kotlinx.coroutines.withTimeoutOrNull(8000) { latch.await() } ?: return ParseResult(problem = "Extraction timed out")
+        if (json == "{}") return ParseResult(problem = "No page response")
+        return withContext(Dispatchers.Default) { CuimsParser.parseExtractorJson(json, vm.profile.value.uid) }
     }
 
     suspend fun clickNav(keywords: List<String>): Boolean {
         val wv = webView ?: return false
         val latch = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        wv.evaluateJavascript(navClickJs(keywords)) { r ->
+        wv.evaluateJavascript(PortalMenu.click(keywords)) { r ->
             latch.complete(r != null && r.contains("clicked"))
         }
-        return try { kotlinx.coroutines.withTimeout(4000) { latch.await() } }
-            catch (e: Exception) { false }
+        return kotlinx.coroutines.withTimeoutOrNull(4000) { latch.await() } ?: false
     }
-
-    fun startAutoSync() {
-        if (autoRunning) return
-        if (!portalLoggedIn) {
-            autoArmed = true
-            vm.toast("Pehle login karo — login hote hi Auto Sync khud chalega")
-            return
-        }
-        autoArmed = false
-        autoTriggered = true
-        autoRunning = true
-        autoDone = emptyList()
-        diag = null
-        autoJob = scope.launch {
-            val parts = mutableListOf<ParseResult>()
-            val notes = mutableListOf<String>()
-            try {
-                for (step in AutoSync.steps) {
-                    autoStep = AutoSync.progressText(step)
-                    if (step.navigate) {
-                        val clicked = clickNav(step.keywords)
-                        if (!clicked) {
-                            notes += "${step.label}: portal menu me link nahi mila, skip kiya"
-                            autoDone = autoDone + step.label
-                            continue
-                        }
-                    }
-                    var parsed = ParseResult()
-                    for (pause in listOf(0L, 350L, 650L, 1000L, 1500L, 2000L)) {
-                        if (pause == 0L && step.navigate) delay(300) else delay(pause)
-                        if (loading) continue
-                        val candidate = extractSuspend()
-                        if (AutoSync.sectionCount(step, candidate) > 0) {
-                            parsed = candidate
-                            break
-                        }
-                        if (!step.navigate && !candidate.isEmpty) parsed = candidate
-                        if (!step.navigate && pause >= 650L) break
-                    }
-                    if (!parsed.isEmpty) parts += AutoSync.onlySection(step, parsed)
-                    if (AutoSync.sectionCount(step, parsed) == 0)
-                        notes += "${step.label}: is page se data nahi mila, skip kiya"
-                    autoDone = autoDone + step.label
-                }
-                val merged = AutoSync.merge(parts, notes)
-                autoRunning = false
-                autoStep = ""
-                if (merged.isEmpty) {
-                    // Sirf total fail par dialog — warna koi review screen nahi.
-                    diag = merged.copy(pageType = "dashboard")
-                } else {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    vm.importParsed(merged, replace, "cuims-autosync") { go("home") }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                autoRunning = false
-                autoStep = ""
-                vm.toast("Auto Sync band kar diya")
-                throw e
-            }
-        }
-    }
-    autoRef.value = { startAutoSync() }
 
     suspend fun probeSignals(): LoginDetect.Signals? {
         val wv = webView ?: return null
@@ -247,10 +174,10 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
             } catch (e: Exception) { "{}" }
             latch.complete(json)
         }
-        val json = try { kotlinx.coroutines.withTimeout(3000) { latch.await() } }
-            catch (e: Exception) { return null }
+        val json = kotlinx.coroutines.withTimeoutOrNull(3000) { latch.await() } ?: return null
         return try {
             val o = JSONObject(json)
+            if (!o.has("pw") || o.optString("url") != wv.url || loading) return null
             LoginDetect.Signals(
                 hasPasswordField = o.optBoolean("pw", false),
                 url = o.optString("url", currentUrl),
@@ -260,10 +187,78 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
         } catch (e: Exception) { null }
     }
 
+    fun startAutoSync() {
+        if (autoRunning) return
+        if (!portalLoggedIn) {
+            vm.toast("Pehle login karo — login hote hi Auto Sync khud chalega")
+            return
+        }
+        autoTriggered = true
+        autoRunning = true
+        outcomes = emptyMap()
+        diag = null
+        autoJob = scope.launch {
+            try {
+                // If a detail page has no menu, return only to the exact authenticated
+                // dashboard history entry seen at the start, never to a login POST.
+                val start = webView?.copyBackForwardList()
+                val dashboard = probeSignals()?.let { signal ->
+                    LoginDetect.isLoggedIn(signal) &&
+                        listOf("important links", "student facilitation", "my university email")
+                            .any { signal.text.contains(it, true) }
+                } == true
+                suspend fun openSection(keys: List<String>): Boolean {
+                    if (loading) return false
+                    if (clickNav(keys)) return true
+                    val view = webView ?: return false
+                    if (!dashboard || start == null || start.currentIndex < 0) return false
+                    val history = view.copyBackForwardList()
+                    val offset = start.currentIndex - history.currentIndex
+                    if (offset >= 0 || history.getItemAtIndex(start.currentIndex)?.url != start.currentItem?.url)
+                        return false
+                    val signals = probeSignals() ?: return false
+                    if (!LoginDetect.trusted(signals.url) || LoginDetect.isLoginForm(signals)) return false
+                    view.goBackOrForward(offset)
+                    return false
+                }
+                outcomes = PortalSync(
+                    extract = {
+                        when {
+                            loading -> ParseResult(problem = "Still loading")
+                            error != null -> ParseResult(problem = "Page error")
+                            else -> extractSuspend()
+                        }
+                    },
+                    navigate = { openSection(it) },
+                    pause = { delay(it) },
+                    persist = { vm.saveAutoSync(it, replace) }
+                ).run { label, state ->
+                    autoStep = if (label.isBlank()) state else label
+                    if (label.isNotBlank()) outcomes = outcomes + (label to state)
+                }
+                showReport = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                outcomes = mapOf("Sync" to "Interrupted. Saves not confirmed")
+                showReport = true
+            } finally {
+                autoRunning = false
+                autoStep = ""
+            }
+        }
+    }
+
     fun handleSignals(sig: LoginDetect.Signals, triggerAuto: Boolean = true) {
+        if (LoginDetect.conflicts(sig.text, vm.profile.value.uid)) {
+            portalLoggedIn = false
+            if (!autoTriggered) vm.toast(LoginDetect.ACCOUNT_MISMATCH)
+            autoTriggered = true
+            return
+        }
         if (!LoginDetect.isLoggedIn(sig)) {
             portalLoggedIn = false
-            if (sig.hasPasswordField || sig.text.contains("enter user", true) || sig.text.contains("enter uid", true)) autoTriggered = false
+            if (LoginDetect.isLoginForm(sig)) autoTriggered = false
         }
         if (sig.hasPasswordField) {
             passwordSeen = true
@@ -275,9 +270,8 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
             val justLoggedIn = !portalLoggedIn
             portalLoggedIn = true
             passwordSeen = false
-            advancing = false
-            if (!vm.profile.value.loggedIn) vm.markPortalLogin()
-            if (triggerAuto && !autoTriggered && !autoRunning) {
+
+            if (triggerAuto && !autoTriggered && !autoRunning && !showReport) {
                 autoTriggered = true
                 if (justLoggedIn) vm.toast("Login ho gaya — Auto Sync shuru ho raha hai")
                 startAutoSync()
@@ -291,12 +285,12 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
     fun onAutoSyncTap() {
         if (autoRunning) return
         scope.launch {
-            val sig = if (loading) null else probeSignals()
+            val sig = if (loading || error != null) null else probeSignals()
             if (sig != null) handleSignals(sig, triggerAuto = false)
             when {
-                sig != null && LoginDetect.isLoggedIn(sig) -> startAutoSync()
+                sig != null && LoginDetect.conflicts(sig.text, vm.profile.value.uid) -> vm.toast(LoginDetect.ACCOUNT_MISMATCH)
+                sig != null && portalLoggedIn -> startAutoSync()
                 else -> {
-                    autoArmed = true
                     vm.toast("Pehle login karo — login hote hi Auto Sync khud chalega")
                 }
             }
@@ -305,13 +299,63 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
     val tapRef = remember { mutableStateOf<() -> Unit>({}) }
     tapRef.value = { onAutoSyncTap() }
 
+    var attemptedForm by remember { mutableStateOf<String?>(null) }
+    var loginGeneration by remember { mutableIntStateOf(0) }
+
+    suspend fun fillLogin(entered: String? = null) {
+        val view = webView ?: return
+        val uid = vm.profile.value.uid.trim()
+        val generation = loginGeneration
+        val manual = entered != null
+        if (uid.isBlank() || !LoginDetect.trusted(view.url.orEmpty()) || loading || error != null) return
+        val probe = kotlinx.coroutines.CompletableDeferred<String?>()
+        view.evaluateJavascript(PasswordFill.probe(uid)) { raw ->
+            probe.complete(if (raw?.startsWith("\"") == true) runCatching {
+                JSONObject("{\"scope\":$raw}").getString("scope")
+            }.getOrNull() else null)
+        }
+        val binding = kotlinx.coroutines.withTimeoutOrNull(2500) { probe.await() }
+        if (binding == null) {
+            if (manual) vm.toast("Open a supported CUIMS login form with an empty password field")
+            return
+        }
+        if (generation != loginGeneration || (!manual && attemptedForm == binding)) return
+        attemptedForm = binding
+        val value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (!entered.isNullOrEmpty()) PortalSecret.save(context, uid, entered, binding)
+                PortalSecret.read(context, uid, binding) ?: if (manual) PortalSecret.read(context, uid) else null
+            }.getOrNull()
+        }
+        if (generation != loginGeneration || vm.profile.value.uid.trim() != uid ||
+            !LoginDetect.trusted(view.url.orEmpty()) || view !== webView) return
+        if (value.isNullOrBlank()) {
+            if (manual) vm.toast("No saved password for this login. Check UID or save again.")
+            return
+        }
+        view.evaluateJavascript(PasswordFill.script(uid, binding, value)) { result ->
+            if (manual && result != "true") vm.toast("Form changed. Enter manually.")
+        }
+    }
+
     // Poll ~1s: SPA dashboard renders after onPageFinished, so one-shot
     // detection missed it. Login (or already-logged-in session) auto-starts
     // sync with no tap; autoTriggered guards double-runs and cancel loops.
     LaunchedEffect(webView) {
         if (webView == null) return@LaunchedEffect
         while (true) {
-            if (!autoRunning && !loading) probeSignals()?.let { handleSignals(it) }
+            if (!showReport && !autoRunning && !loading && error == null) probeSignals()?.let {
+                handleSignals(it)
+                if (LoginDetect.conflicts(it.text, vm.profile.value.uid)) return@let
+                if (!it.hasPasswordField) {
+                    attemptedForm = null
+                    if (LoginDetect.isLoginForm(it) && LoginDetect.trusted(it.url) &&
+                        vm.profile.value.uid.isNotBlank()) {
+                        webView?.evaluateJavascript(UidAutofill.script(vm.profile.value.uid), null)
+                    }
+                }
+                else if (!credentials && attemptedForm == null) fillLogin()
+            }
             delay(1000)
         }
     }
@@ -324,7 +368,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
             title = { Text("CUIMS password") },
             text = {
                 Column {
-                    Text("Optional. Saved on this device for your UID. Open the official password page before filling. Enter CAPTCHA and submit yourself.")
+                    Text("Save and enable automatic filling on later visits to this CUIMS login form for your UID. Leave blank to use an existing password once. Complete CAPTCHA and submit yourself.")
                     OutlinedTextField(secret, { secret = it }, singleLine = true,
                         label = { Text("New password to remember") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -332,32 +376,23 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
                     TextButton(onClick = {
                         dismiss()
-                        scope.launch { withContext(Dispatchers.IO) { PortalSecret.forget(context) } }
+                        loginGeneration++
+                        attemptedForm = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { PortalSecret.forget(context) }
+                            webView?.reload()
+                            vm.toast("Saved password removed. Auto-fill disabled.")
+                        }
                     }) { Text("Forget saved password") }
                 }
             },
             dismissButton = { TextButton(onClick = { dismiss() }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(enabled = profile.uid.isNotBlank(), onClick = {
-                    val uid = profile.uid.trim()
                     val entered = secret
-                    val view = webView
                     dismiss()
-                    scope.launch {
-                        val value = withContext(Dispatchers.IO) {
-                            runCatching {
-                                if (entered.isNotEmpty()) PortalSecret.save(context, uid, entered)
-                                PortalSecret.read(context, uid)
-                            }.getOrNull()
-                        }
-                        if (value == null) vm.toast("No saved password available for this UID")
-                        else if (view == null || !LoginDetect.trusted(view.url.orEmpty()) || vm.profile.value.uid.trim() != uid)
-                            vm.toast("Open the official CUIMS password page")
-                        else view.evaluateJavascript(PasswordFill.script(value)) {
-                            if (it != "true") vm.toast("Check the CUIMS password page or enter manually")
-                        }
-                    }
-                }) { Text(if (secret.isEmpty()) "Fill saved" else "Save and fill") }
+                    scope.launch { fillLogin(entered) }
+                }) { Text(if (secret.isEmpty()) "Fill saved" else "Save & enable auto-fill") }
             })
     }
 
@@ -444,7 +479,8 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(v: WebView?, u: String?, f: android.graphics.Bitmap?) {
-                            portalLoggedIn = false; loading = true; currentUrl = u ?: ""
+                            loginGeneration++; attemptedForm = null
+                            error = null; portalLoggedIn = false; loading = true; currentUrl = u ?: ""
                         }
                         override fun onPageFinished(v: WebView?, u: String?) {
                             loading = false; currentUrl = u ?: ""
@@ -455,40 +491,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                                 pendingTarget = null
                                 scope.launch { delay(1500); extractRef.value() }
                             }
-                            // UID saved in-app -> fill ONLY the User Id field and click
-                            // NEXT once, landing directly on password + captcha.
-                            // Password/captcha are never touched; final login is never clicked.
-                            // Login detection also runs on the 1s poll; probe now too.
-                            scope.launch { probeSignals()?.let { handleSignals(it) } }
-                            val uid = vm.profile.value.uid.trim()
-                            if (uid.isNotEmpty() && v != null && LoginDetect.trusted(u.orEmpty()) && !autoRunning) {
-                                advancing = true
-                                scope.launch {
-                                    var done = false
-                                    for (wait in listOf(0L, 400L, 900L, 1600L, 2500L)) {
-                                        if (wait > 0) delay(wait)
-                                        if (autoRunning || portalLoggedIn || v.url != u) break
-                                        var status = ""
-                                        val latch = kotlinx.coroutines.CompletableDeferred<String>()
-                                        v.evaluateJavascript(UidAutofill.script(uid)) { r ->
-                                            latch.complete(r?.trim('"') ?: "")
-                                        }
-                                        status = try {
-                                            kotlinx.coroutines.withTimeout(2000) { latch.await() }
-                                        } catch (e: Exception) { "" }
-                                        if (status == "password") { advancing = false; done = true; break }
-                                        if (status == "next") { done = true; break }
-                                        if (status == "already") { advancing = false; done = true; break }
-                                        // "filled"/"notfound": page may still be rendering, retry.
-                                    }
-                                    if (!done) advancing = false
-                                    // If NEXT was clicked, next onPageFinished (password step)
-                                    // clears the overlay via status "password"; safety timeout:
-                                    if (done && advancing) { delay(6000); advancing = false }
-                                }
-                            } else {
-                                advancing = false
-                            }
+                            if (error == null && !autoRunning) scope.launch { probeSignals()?.let { handleSignals(it) } }
                         }
                         override fun onReceivedError(v: WebView?, req: WebResourceRequest?, e: WebResourceError?) {
                             if (req?.isForMainFrame == true) {
@@ -504,29 +507,13 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                     webView = this
                 }
             }, modifier = Modifier.fillMaxSize())
-            if (advancing) {
-                Box(
-                    Modifier.fillMaxSize().background(Color(0xFF050505)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Palette.BrandRed)
-                        Spacer(Modifier.height(16.dp))
-                        Text("Password page khul raha hai…",
-                            style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        Spacer(Modifier.height(4.dp))
-                        Text("UID bhar diya hai, sirf password + captcha dalna hoga",
-                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFBDBDBD))
-                    }
-                }
-            }
             if (autoRunning) {
                 Box(
                     Modifier.fillMaxSize().background(Color(0xFF050505)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(32.dp)) {
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                         Box(
                             Modifier.size(64.dp).background(Palette.BrandRed, RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center
@@ -538,24 +525,22 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                             style = MaterialTheme.typography.titleMedium, color = Color.White)
                         Spacer(Modifier.height(12.dp))
                         AutoSync.steps.forEach { step ->
-                            val done = step.label in autoDone
-                            val active = autoStep.startsWith(step.label)
+                            val state = outcomes[step.label]
+                            val active = autoStep == step.label
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(0.7f).padding(vertical = 3.dp)) {
-                                if (done) Icon(Icons.Outlined.CheckCircle, null,
-                                    tint = Palette.Green, modifier = Modifier.size(20.dp))
-                                else if (active) CircularProgressIndicator(
+                                if (active) CircularProgressIndicator(
                                     color = Palette.BrandRedBright, modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp)
                                 else Icon(Icons.Outlined.RadioButtonUnchecked, null,
                                     tint = Color(0xFF666666), modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(10.dp))
-                                Text(step.label, color = if (done || active) Color.White else Color(0xFF888888),
+                                Text(step.label + (state?.let { " · $it" } ?: ""), color = if (state != null || active) Color.White else Color(0xFF888888),
                                     style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Kuch dabana nahi hai — data aate hi app khud Home par le jayegi",
+                        Text("Found rows are saved at the end.",
                             style = MaterialTheme.typography.bodySmall, color = Color(0xFFBDBDBD))
                         Spacer(Modifier.height(20.dp))
                         OutlinedButton(onClick = { autoJob?.cancel() }) {
@@ -583,9 +568,13 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = {
                 scope.launch {
+                    if (LoginDetect.conflicts(pasteText, vm.profile.value.uid)) {
+                        vm.toast(LoginDetect.ACCOUNT_MISMATCH)
+                        return@launch
+                    }
                     val parsed = withContext(Dispatchers.Default) { CuimsParser.parse(pasteText) }
-                    if (parsed.attendance.isEmpty() && parsed.slots.isEmpty() && parsed.marks.isEmpty())
-                        vm.toast("Paste me data nahi mila — attendance table copy karke dekho")
+                    if (parsed.isEmpty)
+                        vm.toast("No recognized records in pasted text")
                     else result = parsed
                 }
             }, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("Parse & review") }
@@ -594,6 +583,25 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
 
     DisposableEffect(Unit) {
         onDispose { CookieManager.getInstance().flush() }
+    }
+    if (showReport) {
+        val saved = outcomes.values.count { it.startsWith("Saved") }
+        AlertDialog(onDismissRequest = { showReport = false },
+            title = { Text(when (saved) {
+                0 -> "No complete section confirmed"
+                AutoSync.steps.size -> "Sync saved"
+                else -> "Partial sync"
+            }) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    outcomes.forEach { (section, status) ->
+                        Text("$section · $status", color = if (status.startsWith("Saved")) Palette.Green else Palette.Orange)
+                    }
+                    Text("Missing data? Open that page in CUIMS and use page sync. Unrefreshed sections may show older data.")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showReport = false }) { Text("Stay in CUIMS") } },
+            confirmButton = { TextButton(onClick = { showReport = false; go(if (vm.profile.value.loggedIn) "home" else "login") }) { Text(if (profile.loggedIn) "Home" else "Login") } })
     }
     diag?.let { d ->
         val isDashboard = d.pageType == "dashboard"
@@ -615,7 +623,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, autoStart: Boolean = fal
                     }
                     Text("Abhi khula page: ${d.pageTitle.ifBlank { "(title nahi mila)" }} (${d.pageType})",
                         style = MaterialTheme.typography.bodySmall)
-                    Text("URL: ${d.pageUrl.ifBlank { currentUrl }}",
+                    Text("Host: ${android.net.Uri.parse(d.pageUrl.ifBlank { currentUrl }).host.orEmpty()}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Tables: ${d.tablesFound} · Rows: ${d.rowsFound} · Subjects: 0" +
                         if (d.filteredCount > 0) " · ${d.filteredCount} bakwas rows filter hue" else "",

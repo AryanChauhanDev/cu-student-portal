@@ -46,6 +46,9 @@ fun TopBar(title: String, back: () -> Unit, action: @Composable () -> Unit = {})
 fun PredictionScreen(vm: AppViewModel, back: () -> Unit) {
     val summaries by vm.summaries.collectAsState()
     val profile by vm.profile.collectAsState()
+    val slots by vm.slots.collectAsState()
+    val weekdays = remember(slots) { slots.groupBy({ it.subjectId }, { it.dayOfWeek }) }
+    val today = LocalDate.now().dayOfWeek.value
     var days by remember { mutableFloatStateOf(30f) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -59,23 +62,28 @@ fun PredictionScreen(vm: AppViewModel, back: () -> Unit) {
         }
         itemsIndexed(summaries, key = { _, s -> s.id }) { i, s ->
             val target = Logic.targetFor(s.name, s.code, profile.basicTarget, s.targetOverride)
+            val scheduled = Logic.scheduledClasses(today, days.toInt(), weekdays[s.id].orEmpty())
             val (canMiss, must) = com.aryan.custudentportal.domain.Forecast.predict(s.attended, s.total, target)
             Enter(i) {
                 PortalCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(s.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${s.attended}/${s.total} · target $target%", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(8.dp))
-                            if (must > 0) Pill("Attend next $must in a row", Palette.Red)
-                            else Pill("Safe to miss $canMiss classes", Palette.Green)
-                            Spacer(Modifier.height(8.dp))
-                            Text("Miss next 5 → ${"%.1f".format(Logic.percentAfter(s.attended, s.total, 5, 0))}% · " +
-                                "Attend next 5 → ${"%.1f".format(Logic.percentAfter(s.attended, s.total, 0, 5))}%",
-                                style = MaterialTheme.typography.bodySmall)
+                            if (s.total == 0) {
+                                Text("Attendance unavailable")
+                            } else {
+                                Text("${s.attended}/${s.total} · target $target%", style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                if (must > 0) Pill("Attend next $must in a row", Palette.Red)
+                                else Pill("Safe to miss $canMiss classes", Palette.Green)
+                                Spacer(Modifier.height(8.dp))
+                                if (scheduled == 0) Text("No scheduled classes in this period")
+                                else Text("Miss $scheduled → ${"%.1f".format(Logic.percentAfter(s.attended, s.total, scheduled, 0))}% · " +
+                                    "Attend $scheduled → ${"%.1f".format(Logic.percentAfter(s.attended, s.total, 0, scheduled))}%",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        PercentRing(s.percent, target, 68)
+                        if (s.total > 0) PercentRing(s.percent, target, 68)
                     }
                 }
             }
@@ -300,15 +308,16 @@ fun SubjectDetailScreen(vm: AppViewModel, subjectId: Long, back: () -> Unit) {
         val target = Logic.targetFor(s.name, s.code, profile.basicTarget, s.targetOverride)
         PortalCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PercentRing(s.percent, target, 96)
+                if (s.total > 0) PercentRing(s.percent, target, 96)
                 Spacer(Modifier.width(18.dp))
                 Column {
                     Text("${s.attended}/${s.total} classes", style = MaterialTheme.typography.titleLarge)
-                    Text("Target $target%${if (target == 90) " (DCPD)" else ""}", style = MaterialTheme.typography.bodyMedium,
+                    Text("Target $target%${if (Logic.isDcpd(s.name, s.code)) " (DCPD)" else ""}", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     val must = Logic.mustAttend(s.attended, s.total, target)
-                    if (must > 0) Pill("Attend next $must in a row", Palette.Red)
+                    if (s.total == 0) Pill("Attendance unavailable", Palette.Orange)
+                    else if (must > 0) Pill("Attend next $must in a row", Palette.Red)
                     else Pill("Safe to miss ${Logic.canMiss(s.attended, s.total, target)} classes", Palette.Green)
                 }
             }
@@ -395,13 +404,13 @@ fun SettingsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(section, { section = it }, label = { Text("Section") }, modifier = Modifier.weight(1f), singleLine = true)
-                OutlinedTextField(uid, { uid = it }, label = { Text("UID") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(uid, { uid = it }, readOnly = profile.uid.isNotBlank(), label = { Text("UID") }, modifier = Modifier.weight(1f), singleLine = true)
             }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(mentor, { mentor = it }, label = { Text("Mentor details") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Spacer(Modifier.height(14.dp))
             Button(onClick = {
-                vm.saveProfile(profile.copy(name = name, section = section, course = course, mentor = mentor, uid = uid))
+                vm.saveProfile(profile.copy(name = name, section = section, course = course, mentor = mentor, uid = uid.trim()))
                 vm.toast("Profile saved")
             }, Modifier.fillMaxWidth()) { Text("Save profile") }
         }

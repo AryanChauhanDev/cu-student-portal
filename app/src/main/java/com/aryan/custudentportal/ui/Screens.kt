@@ -71,18 +71,17 @@ fun LoginScreen(vm: AppViewModel, onCuimsLogin: () -> Unit) {
         PortalCard(Modifier.fillMaxWidth()) {
             Text("CUIMS se login karo", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
-            Text("UID yahan bharo, phir seedha password + captcha wala page khulega. Password save karna optional hai. Key icon se fill karo, CAPTCHA khud bharo.",
+            Text("Enter your UID. Use the key icon on the password page to opt into auto-fill. Complete CAPTCHA and submit yourself.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(uid, { uid = it }, label = { Text("University UID") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                supportingText = { Text("Sirf is phone par save hota hai — UID wala page skip ho jayega") })
+                supportingText = { Text("Saved on this phone. Tap Next if needed.") })
             Spacer(Modifier.height(14.dp))
             Button(onClick = {
-                vm.saveProfile(profile.copy(uid = uid.trim()))
-                onCuimsLogin()
-            }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp)) {
+                vm.startLogin(uid, onCuimsLogin)
+            }, Modifier.fillMaxWidth().height(54.dp), enabled = uid.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
                 Icon(Icons.Filled.Lock, null); Spacer(Modifier.width(8.dp))
                 Text("Login with CUIMS", style = MaterialTheme.typography.labelLarge)
             }
@@ -97,7 +96,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
     val summaries by vm.summaries.collectAsState()
     val records by vm.records.collectAsState()
     val results by vm.results.collectAsState()
-    val lastSync by vm.lastSync.collectAsState()
+    val lastSync by vm.lastAttendance.collectAsState()
     var sort by remember { mutableStateOf("Name") }
     var showSort by remember { mutableStateOf(false) }
     val hour = LocalTime.now().hour
@@ -209,7 +208,7 @@ fun HomeScreen(vm: AppViewModel, go: (String) -> Unit) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Text("Your Subjects", style = MaterialTheme.typography.headlineSmall)
-                    Text("${summaries.size} subjects · synced ${relativeTime(lastSync?.at ?: 0)}",
+                    Text("${summaries.size} subjects · ${lastSync?.let { "synced " + relativeTime(it.at) } ?: "not refreshed"}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { go("autosync") }) {
@@ -255,7 +254,7 @@ fun SubjectCard(vm: AppViewModel, s: SubjectSummary, lastFive: List<String>, onC
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PercentRing(s.percent, target)
+                    if (s.total > 0) PercentRing(s.percent, target)
                     Spacer(Modifier.width(8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val dots = (lastFive + List(5) { "" }).take(5)
@@ -266,7 +265,7 @@ fun SubjectCard(vm: AppViewModel, s: SubjectSummary, lastFive: List<String>, onC
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("${s.attended}/${s.total}", style = MaterialTheme.typography.labelMedium,
+                if (s.total > 0) Text("${s.attended}/${s.total}", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -278,7 +277,7 @@ fun SubjectCard(vm: AppViewModel, s: SubjectSummary, lastFive: List<String>, onC
 fun TimetableScreen(vm: AppViewModel, go: (String) -> Unit) {
     val slots by vm.slots.collectAsState()
     val summaries by vm.summaries.collectAsState()
-    val lastSync by vm.lastSync.collectAsState()
+    val lastSync by vm.lastTimetable.collectAsState()
     var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -304,7 +303,7 @@ fun TimetableScreen(vm: AppViewModel, go: (String) -> Unit) {
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add class") }
             }
-            Text("${daySlots.size} classes scheduled · synced ${relativeTime(lastSync?.at ?: 0)}",
+            Text("${daySlots.size} classes scheduled · ${lastSync?.let { "synced " + relativeTime(it.at) } ?: "not refreshed"}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -428,7 +427,7 @@ fun SlotDialog(vm: AppViewModel, existing: Slot?, defaultDay: Int, onClose: () -
         confirmButton = {
             Button(onClick = {
                 val sMin = Logic.parseTime(start); val eMin = Logic.parseTime(end)
-                if (subjectId != 0L && sMin != null && eMin != null) {
+                if (subjectId != 0L && sMin != null && eMin != null && eMin > sMin) {
                     vm.upsertSlot(Slot(id = existing?.id ?: 0, subjectId = subjectId, dayOfWeek = day,
                         startMin = sMin, endMin = eMin, room = room, teacher = teacher,
                         teacherCode = existing?.teacherCode ?: "", groupName = group, type = type))
@@ -444,9 +443,9 @@ fun SlotDialog(vm: AppViewModel, existing: Slot?, defaultDay: Int, onClose: () -
 fun MarksScreen(vm: AppViewModel, go: (String) -> Unit) {
     val marks by vm.marksSummaries.collectAsState()
     val assessments by vm.assessments.collectAsState()
-    val lastSync by vm.lastSync.collectAsState()
+    val lastSync by vm.lastMarks.collectAsState()
     var expanded by remember { mutableLongStateOf(-1) }
-    var selected by remember { mutableStateOf<MarksSummary?>(null) }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
     var addingFor by remember { mutableStateOf<MarksSummary?>(null) }
     val withExams = marks.filter { it.exams > 0 }
     val syllabusItems = vm.modules.collectAsState().value.filter { it.kind == "syllabus" }
@@ -456,18 +455,18 @@ fun MarksScreen(vm: AppViewModel, go: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Performance Radar", style = MaterialTheme.typography.headlineSmall)
-                    Text("Tap points for details · synced ${relativeTime(lastSync?.at ?: 0)}",
+                    Text("Tap points for details · ${lastSync?.let { "synced " + relativeTime(it.at) } ?: "not refreshed"}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Pill("${"%.1f".format(avg)}% avg", Palette.BrandRedBright)
+                if (withExams.isNotEmpty()) Pill("${"%.1f".format(avg)}% avg", Palette.BrandRedBright)
                 IconButton(onClick = { go("autosync") }) { Icon(Icons.Outlined.Refresh, "Auto Sync from CUIMS") }
             }
         }
         item {
             PortalCard(Modifier.fillMaxWidth()) {
                 if (withExams.size < 3) EmptyState("Marks data kam hai", "Kam se kam 3 subjects ke marks chahiye radar ke liye. CUIMS sync karo ya marks add karo.", "Auto Sync") { go("autosync") }
-                else RadarChart(withExams) { selected = it }
-                selected?.let { s ->
+                else RadarChart(withExams) { selectedId = it.subjectId }
+                withExams.firstOrNull { it.subjectId == selectedId }?.let { s ->
                     Spacer(Modifier.height(8.dp))
                     Text("${s.name}: ${"%.1f".format(s.percent)}% (${s.exams} exams)",
                         style = MaterialTheme.typography.titleMedium, color = Palette.BrandRedBright)
@@ -503,7 +502,7 @@ fun MarksScreen(vm: AppViewModel, go: (String) -> Unit) {
                             Text(m.name + if (m.code.isNotBlank()) " (${m.code})" else "",
                                 style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
-                            Text("${m.exams} exams · ${"%.1f".format(m.percent)}%",
+                            Text(if (m.exams == 0 || m.maxMarks <= 0) "Marks unavailable" else "${m.exams} exams · ${"%.1f".format(m.percent)}%",
                                 style = MaterialTheme.typography.bodySmall, color = Palette.BrandRedBright)
                         }
                         Icon(if (expanded == m.subjectId) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)

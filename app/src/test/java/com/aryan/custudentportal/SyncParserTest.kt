@@ -43,6 +43,8 @@ class SyncParserTest {
         assertEquals(1, r.tablesFound)
         assertTrue(r.slots.isNotEmpty())
         assertEquals(5, r.slots[0].day)
+        assertEquals(595, r.slots.single().startMin)
+        assertEquals(640, r.slots.single().endMin)
     }
 
     @Test fun dashboardGarbageRowsRejected() {

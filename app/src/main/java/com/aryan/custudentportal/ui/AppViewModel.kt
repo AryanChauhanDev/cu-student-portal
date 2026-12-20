@@ -33,7 +33,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val assessments = repo.assessments.state(emptyList())
     val marksSummaries = repo.marksSummaries.state(emptyList())
     val results = repo.results.state(emptyList())
-    val lastSync = repo.lastSync.state(null)
+    val lastAttendance = dao.lastSectionSync("Attendance").state(null)
+    val lastTimetable = dao.lastSectionSync("Timetable").state(null)
+    val lastMarks = dao.lastSectionSync("Marks").state(null)
+
+    suspend fun saveAutoSync(r: ParseResult, replace: Boolean): Map<String, String> {
+        val receipt = com.aryan.custudentportal.domain.SyncReceipt.persist(r,
+            { repo.importParsed(r, replace, "cuims-autosync") },
+            { prefs.mergePortalProfile(r.profile) })
+        if (r.profile == null && receipt.values.any { it.startsWith("Saved") }) prefs.mergePortalProfile(null)
+        return receipt
+    }
     val modules = repo.allModuleItems.state(emptyList())
 
     private val _message = MutableStateFlow<String?>(null)
@@ -46,7 +56,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.cleanGarbageSubjects() }
     }
 
-    fun markPortalLogin() = viewModelScope.launch { prefs.markPortalLogin() }
+    fun startLogin(uid: String, openPortal: () -> Unit) = viewModelScope.launch {
+        if (!prefs.prepareLogin(uid, dao.lastSync().first() != null || dao.subjectCount() > 0)) {
+            toast("Use the UID linked to your saved data. No account data was changed.")
+            return@launch
+        }
+        profile.first { it.uid.trim().equals(uid.trim(), true) }
+        openPortal()
+    }
     fun saveProfile(p: Profile) = viewModelScope.launch { prefs.save(p) }
 
 
@@ -58,16 +75,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun importParsed(r: ParseResult, replace: Boolean, source: String, onDone: (Int) -> Unit = {}) =
         viewModelScope.launch {
             val n = repo.importParsed(r, replace, source)
-            // Profile auto-fill: only empty fields, never overwrite user-edited.
-            val cur = profile.value
             val p = r.profile
-            val filled = if (p != null) cur.copy(
-                name = cur.name.ifBlank { p.name }, course = cur.course.ifBlank { p.course },
-                section = cur.section.ifBlank { p.section }, mentor = cur.mentor.ifBlank { p.mentor },
-                loggedIn = true
-            ) else cur.copy(loggedIn = true)
             if (n > 0 || (p != null && !p.isEmpty)) {
-                prefs.save(filled)
+                prefs.mergePortalProfile(p)
                 val skipped = r.warnings.filter { it.contains("skip kiya") }.map { it.substringBefore(":") }
                 if (skipped.isNotEmpty()) toast("Partial sync. Not refreshed: " + skipped.joinToString())
                 else toast("Sync ho gaya: ${r.attendance.size} subjects, ${r.slots.size} classes, " +

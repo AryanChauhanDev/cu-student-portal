@@ -21,9 +21,10 @@ object UidAutofill {
         val quoted = JSONObject.quote(uid.trim())
         return """
         (function(){
-          if(!['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return 'notfound';
+          if(window.top!==window || !['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return 'notfound';
           var uidValue=$quoted;
-          function visible(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);}
+          if(!uidValue)return 'notfound';
+          function visible(e){return getComputedStyle(e).visibility==='visible' && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);}
           var els=document.querySelectorAll('input');
           for(var i=0;i<els.length;i++){
             if((els[i].type||'').toLowerCase()==='password'&&visible(els[i]))return 'password';
@@ -34,10 +35,15 @@ object UidAutofill {
             if(t==='password'||t==='hidden'||t==='submit'||t==='button'||t==='checkbox'||t==='radio'||t==='file')continue;
             var hay=((e.id||'')+' '+(e.name||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();
             if(/captcha|password|otp/.test(hay))continue;
-            if(/user|uid|login/.test(hay)){target=e;break;}
+            if(!visible(e)||e.disabled||e.readOnly||!e.form||!['text','email'].includes(t))continue;
+            if(new URL(e.form.action,location.href).origin!==location.origin)continue;
+            if([e.id,e.name,e.placeholder].some(v=>/^(enter)?(user(id|name)?|uid|loginid|txtuserid|txtuid|txtusername)$/i.test((v||'').replace(/[ _-]/g,'')))){if(target)return 'notfound';target=e;}
           }
           if(!target)return 'notfound';
+          var btns=target.form.querySelectorAll('button,input[type=submit],input[type=button]');
+          if(!Array.from(btns).some(b=>visible(b)&&/^(next|sign in|login|log in)$/i.test((b.innerText||b.value||'').trim())))return 'notfound';
           var already=!!target.value;
+          if(already && target.value.trim()!==uidValue)return 'notfound';
           if(!already){
             var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;
             setter.call(target,uidValue);
@@ -46,13 +52,12 @@ object UidAutofill {
             target.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true}));
             if(target.value!==uidValue)return 'notfound';
           }
-          if(window.__cuNextClicked)return already?'already':'filled';
-          var btns=document.querySelectorAll('button,input[type=submit],input[type=button],a');
+          if(window.__cuNextClicked===target || Array.from(els).some(e=>visible(e)&&/captcha|otp/i.test([e.id,e.name,e.placeholder].join(' '))))return already?'already':'filled';
           for(var j=0;j<btns.length;j++){
             var b=btns[j];
             var label=((b.innerText||b.textContent||b.value||'')+'').trim().toUpperCase();
-            if(label==='NEXT'&&visible(b)&&!b.disabled){
-              window.__cuNextClicked=true;
+            if(label==='NEXT'&&b.type==='button'&&b.form===target.form&&visible(b)&&!b.disabled){
+              window.__cuNextClicked=target;
               b.click();
               return 'next';
             }

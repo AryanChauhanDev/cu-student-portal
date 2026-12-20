@@ -44,19 +44,37 @@ object LoginDetect {
     return e.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
   });
   var txt=document.body?document.body.innerText:'';
+  if(!pw && Array.from(document.querySelectorAll('input')).some(e=>
+      /^(text|email)$/.test(e.type) && e.getClientRects().length &&
+      /^(enter)?(user(id|name)?|uid|loginid|txtuserid|txtuid|txtusername)$/i.test((e.id||e.name||e.placeholder||'').replace(/[ _-]/g,'')) &&
+      e.form && Array.from(e.form.querySelectorAll('button,input[type=submit],input[type=button]')).some(b=>/^next$/i.test((b.innerText||b.value||'').trim()))))
+      txt='Enter UID '+txt;
   return JSON.stringify({pw:!!pw,url:location.href,text:txt.slice(0,12000)});
 })()
 """
 
+    const val ACCOUNT_MISMATCH = "Different CUIMS account. No import."
+    private val studentId = Regex(
+        """(?im)^[ \t]*(?:student[ \t]+)?(?:uid|university[ \t]+id)[ \t]*(?:[:|=-][ \t]*|\t+|\n[ \t]*)([a-z0-9-]{5,24})(?=[ \t|\r\n]|$)"""
+    )
+
+    // Check explicit student identifiers only. Never treat a mentor or faculty ID as the student.
+    fun conflicts(text: String, uid: String): Boolean = uid.isNotBlank() &&
+        studentId.findAll(text).any { match ->
+            val id = match.groupValues[1]
+            id.any { it.isDigit() } && !id.equals(uid.trim(), true)
+        }
+
+    fun isLoginForm(s: Signals): Boolean = s.hasPasswordField ||
+        Regex("""(?i)\b(?:enter\s+(?:user\s*id|uid|captcha)|session\s+expired|sign\s+in\s+again)\b""").containsMatchIn(s.text)
+
     fun isLoggedIn(s: Signals): Boolean {
-        if (s.hasPasswordField) return false
+        if (isLoginForm(s)) return false
         if (!trusted(s.url)) return false
         val text = s.text.lowercase().replace(Regex("""\s+"""), " ").trim()
         if (text.isEmpty() && s.passwordWasPresent) return false
-        // UID entry page: no password field yet, but it is NOT logged in.
-        // Its markers ("enter user id" / registration) must veto weak signals.
-        val onUidPage = text.contains("enter user id") || text.contains("enter userid")
-        if (onUidPage || text.contains("enter uid") || text.contains("enter captcha")) return false
+        if (java.net.URI(s.url).path.orEmpty().lowercase().contains("login") &&
+            !text.contains("logout") && !text.contains("log out") && !text.contains("student facilitation")) return false
         if (strongMarkers.any { text.contains(it) }) return true
         if (menuMarkers.any { text.contains(it) }) return true
         if (isPortalContentUrl(s.url)) return true

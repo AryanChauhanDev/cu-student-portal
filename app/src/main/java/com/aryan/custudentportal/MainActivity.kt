@@ -183,7 +183,7 @@ fun AppRoot(vm: AppViewModel) {
         Tab("result", "Result", Icons.Outlined.BarChart)
     )
     val isTab = tabs.any { it.route == current }
-    BackHandler(enabled = !isTab && current != "login") { route = "home" }
+    BackHandler(enabled = !isTab && current != "login") { route = if (profile.loggedIn) "home" else "login" }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -232,7 +232,7 @@ fun AppRoot(vm: AppViewModel) {
                     r == "marks" -> MarksScreen(vm) { route = it }
                     r == "result" -> ResultScreen(vm) { route = it }
                     r == "sync" -> CuimsSyncScreen(vm, back = { route = if (profile.loggedIn) "home" else "login" }) { route = it }
-                    r == "autosync" -> CuimsSyncScreen(vm, back = { route = if (profile.loggedIn) "home" else "login" }, autoStart = true) { route = it }
+                    r == "autosync" -> CuimsSyncScreen(vm, back = { route = if (profile.loggedIn) "home" else "login" }) { route = it }
                     r == "prediction" -> PredictionScreen(vm) { route = "home" }
                     r == "subjects" -> SubjectsScreen(vm, back = { route = "home" }) { route = it }
                     r.startsWith("subject:") -> SubjectDetailScreen(vm, r.removePrefix("subject:").toLongOrNull() ?: 0) { route = "home" }
