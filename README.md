@@ -1,19 +1,18 @@
-<p align="center">
-  <img src="assets/banner.png" alt="CU Student Portal — offline-first Android companion for Chandigarh University students" width="100%" />
-</p>
-
 <div align="center">
-<img src="https://skillicons.dev/icons?i=kotlin,androidstudio,git,github&theme=dark" alt="Kotlin, Android Studio, Git and GitHub" />
-<img src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-</div>
+
+<img src="assets/logo.png" alt="CU Student Portal logo" width="128" />
 
 # CU Student Portal
 
-An offline-first Android companion for Chandigarh University students — attendance
-with safe-to-miss prediction, timetable, marks performance radar, results/CGPA,
-and local modules for messages, date sheet, leaves, notices, fees, hostel & mess,
-and a digital ID reference card. Everything in one app, always available offline.
+**Offline-first Android companion for Chandigarh University students.**
 
+[Screenshots](#screenshots) · [Features](#features) · [Build](#build)
+
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+
+</div>
 
 ## Screenshots
 
