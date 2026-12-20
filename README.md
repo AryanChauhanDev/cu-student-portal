@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="CU Student Portal logo" width="128" />
+<img src="assets/logo.png" alt="CU Student Portal logo" width="160" />
 
 # CU Student Portal
 
