@@ -55,7 +55,7 @@ class ScreenshotTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bmp))
-        val dir = File("../docs/screenshots").apply { mkdirs() }
+        val dir = File(System.getenv("CU_SHOTS") ?: "build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("SHOT $name ${bmp.width}x${bmp.height}")
     }
@@ -66,6 +66,11 @@ class ScreenshotTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dao = PortalDb.get(app).dao()
         runBlocking {
+            // Each render uses a test-only Robolectric database. Reset shared fixture rows.
+            dao.clearSubjects()
+            dao.clearResults()
+            dao.clearModules()
+            dao.clearSync()
             val subjects = listOf(
                 Triple("Data Structures", "CSE-201", 34 to 42), Triple("Operating Systems", "CSE-301", 28 to 36),
                 Triple("Database Systems Lab", "CSE-302", 19 to 24), Triple("Computer Networks", "CSE-401", 31 to 40),
@@ -75,12 +80,16 @@ class ScreenshotTest {
             }
             val slotData = listOf(Triple(0, 1, 540), Triple(1, 1, 600), Triple(2, 2, 660),
                 Triple(3, 3, 540), Triple(4, 4, 720), Triple(5, 5, 840), Triple(0, 5, 600))
-            for ((idx, day, start) in slotData) dao.upsertSlot(Slot(subjectId = ids[idx], dayOfWeek = day,
+            for ((idx, day, start) in slotData) dao.upsertSlot(Slot(subjectId = ids[idx], dayOfWeek = if (day == 1) java.time.LocalDate.now().dayOfWeek.value else day,
                 startMin = start, endMin = start + 50, room = "Block-A-10$idx", teacher = "Sample Faculty",
                 teacherCode = "E100$idx", groupName = "GP-A", type = if (idx == 2) "Practical" else "Lecture", source = "sample"))
             ids.forEachIndexed { i, id ->
                 dao.upsertAssessment(Assessment(subjectId = id, name = "MST-1", marks = 14.0 + i, maxMarks = 20.0, date = "2026-09-10", source = "sample"))
                 dao.upsertAssessment(Assessment(subjectId = id, name = "Quiz 1", marks = 7.0 + (i % 3), maxMarks = 10.0, date = "2026-09-20", source = "sample"))
+            }
+            subjects.forEachIndexed { i, (name, code, _) ->
+                dao.upsertResult(SemesterResult(semester = 1, subjectName = name, code = code,
+                    grade = if (i % 2 == 0) "A" else "B", gradePoint = if (i % 2 == 0) 9.0 else 8.0, source = "sample"))
             }
             dao.insertSyncLog(SyncLog(source = "sample", detail = "Sample data", count = subjects.size))
         }

@@ -15,18 +15,25 @@ and a digital ID reference card. Everything in one app, always available offline
 
 ## Screenshots
 
-| Login | Home | TimeTable | Marks | Result | App Lock |
-|---|---|---|---|---|---|
-| ![Login](docs/screenshots/login.png) | ![Home](docs/screenshots/home.png) | ![TimeTable](docs/screenshots/timetable.png) | ![Marks](docs/screenshots/marks.png) | ![Result](docs/screenshots/result.png) | ![App Lock](docs/screenshots/lock.png) |
+These are renders of the app's Compose screens with generic local fixtures.
 
-*Screenshots use generic sample data.*
+| Login | Home | Timetable |
+|---|---|---|
+| <img src="docs/screenshots/login.png" alt="Login" width="240" /> | <img src="docs/screenshots/home.png" alt="Home" width="240" /> | <img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /> |
+
+| Marks | Result | Lock |
+|---|---|---|
+| <img src="docs/screenshots/marks.png" alt="Marks" width="240" /> | <img src="docs/screenshots/result.png" alt="Result" width="240" /> | <img src="docs/screenshots/lock.png" alt="Lock" width="240" /> |
+
+Run `scripts/refresh-screenshots.sh` from a configured Android checkout to
+regenerate all six PNGs with Robolectric. Review the images and `git diff`
+before committing. Ordinary tests write to `app/build/screenshots`.
 
 ## Features
 
 - **Login-first, official portal** — "Login with CUIMS" opens the official
-  CUIMS page (`uims.cuchd.in` / `students.cuchd.in`) inside the app. You enter
-  your UID, password and captcha **on the official page**; the app never reads,
-  stores or transmits your password.
+  CUIMS page (`uims.cuchd.in` / `students.cuchd.in`) inside the app. Use the key icon for optional local password saving and filling.
+  Complete CAPTCHA and submit on the official page.
 - **Sync with review** — after login, open your Attendance / Timetable / Marks
   page in the portal and tap "Sync my data from this page". The app reads the
   visible tables (read-only), shows a review screen, and imports only after you
@@ -51,7 +58,7 @@ and a digital ID reference card. Everything in one app, always available offline
 - **Design** — muted academic palette (deep petrol teal + warm amber on ink),
   Inter typography, spring-based motion, haptics, edge-to-edge layout,
   dark ink theme and warm paper light theme.
-- **Backup** — export/import your full data as versioned JSON through the
+- **Backup** — export/import encrypted academic JSON through the
   system file picker.
 
 ## Download & install
@@ -71,10 +78,10 @@ and a digital ID reference card. Everything in one app, always available offline
    on the login screen, it is filled in and the NEXT step is taken for you, so
    you land directly on the password + captcha step. Enter those there,
    exactly as you would in a browser. (v1.4)
-3. **Auto Sync (v1.5, login detection fixed v1.6):** as soon as login succeeds, the app automatically
+3. **Auto Sync:** as soon as login succeeds, the app automatically
    syncs Profile → Attendance → Timetable → Marks → Syllabus → Result →
    Date Sheet → Notices → Messages → Fees → Leaves → Hostel & Mess behind a
-   progress screen, imports everything, and takes you straight Home — no
+   progress screen, imports detected sections, and takes you straight Home — no
    page-by-page tapping, no review dialog. Sections whose portal link is not
    found are skipped with a note. Dashboard survey/document rows are strictly
    filtered and never imported as subjects. Re-run anytime with the
@@ -85,16 +92,17 @@ and a digital ID reference card. Everything in one app, always available offline
 
 ## Privacy & security
 
-- **Your password is never handled by this app.** It is typed into the
-  official CUIMS page and goes directly to the university. The app does not
-  read, store, autofill or transmit password fields, does not solve captcha,
-  and does not automate login.
-- **No server, no account, no analytics, no ads.** All academic data lives in
-  a local database on your phone. Nothing is uploaded anywhere.
-- Sync is read-only and user-initiated: it reads the tables visible on the
-  portal page you opened, and nothing is imported without your review.
-- The only network destination the app opens is the official portal domain
-  (`cuchd.in`). Backups leave the phone only when you export them yourself.
+- Password saving is optional. The key icon saves a password for your UID
+  using AES-GCM with an Android Keystore key. Use **Fill saved** on the
+  official password page, or **Forget saved password** to remove it.
+  Logout keeps local data. CAPTCHA and final submission stay manual.
+- Room and DataStore live in app-private storage. Android backup and device
+  transfer are disabled in the manifest and extraction rules. Manual exports
+  use a separate backup passphrase and AES-GCM. Keep the passphrase safe.
+  Old plain JSON files can still be imported. Backups exclude login credentials.
+- Auto Sync imports detected sections automatically. Manual extraction offers
+  review. Missing sections may retain older local data.
+
 - **App PIN lock (v1.3):** optional 4-6 digit PIN protects local data if the
   phone is stolen. The PIN is stored only as a salted PBKDF2 hash, never plain.
   Optional biometric unlock, re-lock after a background timeout, and
@@ -130,6 +138,11 @@ Requirements: JDK 17 or 21 and the Android SDK (platform 36).
 ./gradlew assembleDebug        # build the debug APK
 ./gradlew testDebugUnitTest    # run unit tests
 ```
+
+For the optional Rust attendance engine, use stable Rust with
+`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android`
+and NDK r27c under `ANDROID_HOME` on macOS or Linux. Run
+`./gradlew -PrustForecast=true assembleDebug`. Android-only builds use Kotlin.
 
 The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 GitHub Actions workflows for CI build/test and tag-based releases are in
