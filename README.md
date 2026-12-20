@@ -15,15 +15,20 @@ and a digital ID reference card. Everything in one app, always available offline
 
 ## Screenshots
 
-These are renders of the app's Compose screens with generic local fixtures.
+Select a screenshot to open it at full size. These are the Android app’s
+Compose screens rendered with Robolectric using sample data.
 
-| Login | Home | Timetable |
-|---|---|---|
-| <img src="docs/screenshots/login.png" alt="Login" width="240" /> | <img src="docs/screenshots/home.png" alt="Home" width="240" /> | <img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /> |
+<p align="center">
+  <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="CUIMS login and optional auto-fill" width="240" /></a>
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home with attendance, course and CGPA" width="240" /></a>
+  <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Weekly timetable with rooms and teachers" width="240" /></a>
+</p>
 
-| Marks | Result | Lock |
-|---|---|---|
-| <img src="docs/screenshots/marks.png" alt="Marks" width="240" /> | <img src="docs/screenshots/result.png" alt="Result" width="240" /> | <img src="docs/screenshots/lock.png" alt="Lock" width="240" /> |
+<p align="center">
+  <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks and performance radar" width="240" /></a>
+  <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Semester results and grade points" width="240" /></a>
+  <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App lock PIN keypad" width="240" /></a>
+</p>
 
 Run `scripts/refresh-screenshots.sh` from a configured Android checkout to
 regenerate all six PNGs with Robolectric. Review the images and `git diff`
