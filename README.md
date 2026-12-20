@@ -150,3 +150,15 @@ GitHub Actions workflows for CI build/test and tag-based releases are in
 - Planned: security pack (domain lock, biometric app lock, encrypted
   database), richer result analytics, and reminder notifications.
 
+
+## Contributing
+
+Issues and focused pull requests are welcome. Never commit real student data,
+credentials, or screenshots containing personal information — use generic
+sample data, as the screenshots in this README do.
+
+## License
+
+No open-source license is granted for this repository yet; all rights are
+reserved by the author. This is an unofficial companion app and is not
+affiliated with, or endorsed by, Chandigarh University.
