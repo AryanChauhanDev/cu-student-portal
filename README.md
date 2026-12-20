@@ -15,9 +15,17 @@ and a digital ID reference card. Everything in one app, always available offline
 
 ## Screenshots
 
-| Login | Home | TimeTable | Marks | Result | App Lock |
-|---|---|---|---|---|---|
-| ![Login](docs/screenshots/login.png) | ![Home](docs/screenshots/home.png) | ![TimeTable](docs/screenshots/timetable.png) | ![Marks](docs/screenshots/marks.png) | ![Result](docs/screenshots/result.png) | ![App Lock](docs/screenshots/lock.png) |
+<p align="center">
+  <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Login" width="240" /></a>
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home" width="240" /></a>
+  <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /></a>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks" width="240" /></a>
+  <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Result" width="240" /></a>
+  <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App Lock" width="240" /></a>
+</p>
 
 *Screenshots use generic sample data.*
 
