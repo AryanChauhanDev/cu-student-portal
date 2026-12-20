@@ -1,28 +1,33 @@
-<div align="center">
+<img src="assets/banner.png" alt="CU Student Portal banner" width="100%" />
 
-<img src="assets/logo.png" alt="CU Student Portal logo" width="160" />
+<div align="center">
+<img src="https://skillicons.dev/icons?i=kotlin,androidstudio,git,github&theme=dark" alt="Kotlin, Android Studio, Git and GitHub" />
+<img src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+</div>
 
 # CU Student Portal
 
-**Offline-first Android companion for Chandigarh University students.**
+An offline-first Android companion for Chandigarh University students — attendance
+with safe-to-miss prediction, timetable, marks performance radar, results/CGPA,
+and local modules for messages, date sheet, leaves, notices, fees, hostel & mess,
+and a digital ID reference card. Everything in one app, always available offline.
 
-[Features](#features) · [Build](#build)
 
-![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
-![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-
-</div>
+## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="CU Student Portal home dashboard" width="300" />
+  <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Login" width="240" /></a>
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home" width="240" /></a>
+  <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /></a>
 </p>
-
-<p align="center"><sub>Home dashboard — generic sample data</sub></p>
 
 <p align="center">
-  <img src="assets/architecture.png" alt="CU Student Portal data flow" width="100%" />
+  <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks" width="240" /></a>
+  <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Result" width="240" /></a>
+  <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App Lock" width="240" /></a>
 </p>
+
+*Screenshots use generic sample data.*
 
 ## Features
 
@@ -150,15 +155,3 @@ GitHub Actions workflows for CI build/test and tag-based releases are in
 - Planned: security pack (domain lock, biometric app lock, encrypted
   database), richer result analytics, and reminder notifications.
 
-
-## Contributing
-
-Issues and focused pull requests are welcome. Never commit real student data,
-credentials, or screenshots containing personal information — use generic
-sample data, as the screenshots in this README do.
-
-## License
-
-No open-source license is granted for this repository yet; all rights are
-reserved by the author. This is an unofficial companion app and is not
-affiliated with, or endorsed by, Chandigarh University.
