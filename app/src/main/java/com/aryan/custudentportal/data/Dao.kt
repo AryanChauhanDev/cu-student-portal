@@ -24,7 +24,7 @@ interface PortalDao {
     @Query("SELECT * FROM subjects WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun subjectByName(name: String): Subject?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertSubject(s: Subject): Long
+    @Upsert suspend fun upsertSubject(s: Subject): Long
     @Update suspend fun updateSubject(s: Subject)
     @Delete suspend fun deleteSubject(s: Subject)
 

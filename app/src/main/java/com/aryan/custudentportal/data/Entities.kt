@@ -2,7 +2,7 @@ package com.aryan.custudentportal.data
 
 import androidx.room.*
 
-@Entity(tableName = "subjects", indices = [Index(value = ["code"], unique = true)])
+@Entity(tableName = "subjects", indices = [Index("code")])
 data class Subject(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,

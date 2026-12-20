@@ -33,6 +33,7 @@ class Prefs(private val context: Context) {
             p[booleanPreferencesKey("loggedIn")] ?: false
         )
     }
+    suspend fun markPortalLogin() = context.ds.edit { it[booleanPreferencesKey("loggedIn")] = true }
     suspend fun save(p: Profile) = context.ds.edit {
         it[stringPreferencesKey("name")] = p.name; it[stringPreferencesKey("section")] = p.section
         it[stringPreferencesKey("course")] = p.course; it[stringPreferencesKey("mentor")] = p.mentor
@@ -64,7 +65,7 @@ class Repo(private val db: PortalDb) {
     }
 
     /** Incremental merge in ONE transaction. Portal wins for totals; manual records preserved.
-     *  Merge mode never shrinks totals; replace mode sets exact portal totals. */
+     *  Auto-sync refreshes valid portal baselines. Manual merge never shrinks totals; replace mode sets exact portal totals. */
     suspend fun importParsed(r: ParseResult, replace: Boolean, source: String = "cuims-webview"): Int =
         withContext(Dispatchers.IO) {
             var count = 0
@@ -74,8 +75,10 @@ class Repo(private val db: PortalDb) {
                     if (existing == null) {
                         dao.upsertSubject(Subject(name = a.name, code = a.code, baseAttended = a.attended, baseTotal = a.total, source = source))
                     } else {
-                        val att = if (replace) a.attended else maxOf(existing.baseAttended, a.attended)
-                        val tot = if (replace) a.total else maxOf(existing.baseTotal, a.total)
+                        val refresh = replace || (source == "cuims-autosync" &&
+                            existing.source.startsWith("cuims-") && a.total > 0 && a.attended in 0..a.total)
+                        val att = if (refresh) a.attended else maxOf(existing.baseAttended, a.attended)
+                        val tot = if (refresh) a.total else maxOf(existing.baseTotal, a.total)
                         dao.updateSubject(existing.copy(
                             name = a.name.ifBlank { existing.name },
                             code = a.code.ifBlank { existing.code },
