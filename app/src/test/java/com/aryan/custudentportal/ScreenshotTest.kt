@@ -2,17 +2,12 @@ package com.aryan.custudentportal
 
 import android.app.Application
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.aryan.custudentportal.ui.*
 import com.aryan.custudentportal.data.*
@@ -28,7 +23,7 @@ import java.io.File
 /**
  * Compose preview renders (Robolectric, no emulator/KVM in CI sandbox).
  * These render the real screen composables with generic sample fixture data (test-only; app has no demo mode).
- * Output: docs/screenshots PNG files relative to the project root.
+ * Writes to build/screenshots unless the refresh script provides CU_SHOTS.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -53,16 +48,17 @@ class ScreenshotTest {
         compose.mainClock.autoAdvance = true
         val view = compose.activity.window.decorView
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        check(view.width == 411 && view.height == 891) { "Unexpected gallery size for $name" }
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bmp))
         val dir = File(System.getenv("CU_SHOTS") ?: "build/screenshots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.png").outputStream().use { check(bmp.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         println("SHOT $name ${bmp.width}x${bmp.height}")
     }
 
 
     /** Test-only sample fixture for screenshots. Not part of the app. */
-    private fun seedFixture(v: AppViewModel) {
+    private fun seedFixture() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dao = PortalDb.get(app).dao()
         runBlocking {
@@ -78,9 +74,13 @@ class ScreenshotTest {
             val ids = subjects.map { (n, c, t) ->
                 dao.upsertSubject(Subject(name = n, code = c, credits = 3, baseAttended = t.first, baseTotal = t.second, source = "sample"))
             }
-            val slotData = listOf(Triple(0, 1, 540), Triple(1, 1, 600), Triple(2, 2, 660),
-                Triple(3, 3, 540), Triple(4, 4, 720), Triple(5, 5, 840), Triple(0, 5, 600))
-            for ((idx, day, start) in slotData) dao.upsertSlot(Slot(subjectId = ids[idx], dayOfWeek = if (day == 1) java.time.LocalDate.now().dayOfWeek.value else day,
+            // Offset from today so the selected day always contains a non-overlapping schedule.
+            val today = java.time.LocalDate.now()
+            val slotData = listOf(
+                Triple(0, 0, 540), Triple(1, 0, 600), Triple(2, 0, 690), Triple(3, 0, 840),
+                Triple(4, 1, 600), Triple(5, 2, 720), Triple(0, 3, 540), Triple(1, 4, 660))
+            for ((idx, offset, start) in slotData) dao.upsertSlot(Slot(
+                subjectId = ids[idx], dayOfWeek = today.plusDays(offset.toLong()).dayOfWeek.value,
                 startMin = start, endMin = start + 50, room = "Block-A-10$idx", teacher = "Sample Faculty",
                 teacherCode = "E100$idx", groupName = "GP-A", type = if (idx == 2) "Practical" else "Lecture", source = "sample"))
             ids.forEachIndexed { i, id ->
@@ -89,28 +89,27 @@ class ScreenshotTest {
             }
             subjects.forEachIndexed { i, (name, code, _) ->
                 dao.upsertResult(SemesterResult(semester = 1, subjectName = name, code = code,
-                    grade = if (i % 2 == 0) "A" else "B", gradePoint = if (i % 2 == 0) 9.0 else 8.0, source = "sample"))
+                    grade = if (i % 2 == 0) "A+" else "A", gradePoint = if (i % 2 == 0) 9.0 else 8.0, source = "sample"))
             }
-            dao.insertSyncLog(SyncLog(source = "sample", detail = "Sample data", count = subjects.size))
+            Prefs(app).save(Profile(name = "Student", course = "B.Tech (Sample)",
+                section = "CSE-A", mentor = "Sample Mentor", loggedIn = true))
         }
-        v.saveProfile(Profile(name = "Student", course = "B.Tech (Sample)", section = "Sample Section", loggedIn = true))
-        Thread.sleep(1500)
     }
 
     @Test fun login() { val v = vm(); shot("login") { LoginScreen(v) {} } }
 
     @Test fun home() {
-        val v = vm(); seedFixture(v)
+        val v = vm(); seedFixture()
         shot("home") { HomeScreen(v) {} }
     }
 
     @Test fun timetable() {
-        val v = vm(); seedFixture(v)
+        val v = vm(); seedFixture()
         shot("timetable") { TimetableScreen(v) {} }
     }
 
     @Test fun marks() {
-        val v = vm(); seedFixture(v)
+        val v = vm(); seedFixture()
         shot("marks") { MarksScreen(v) {} }
     }
 
@@ -120,7 +119,7 @@ class ScreenshotTest {
     }
 
     @Test fun result() {
-        val v = vm(); seedFixture(v)
+        val v = vm(); seedFixture()
         shot("result") { ResultScreen(v) {} }
     }
 }
