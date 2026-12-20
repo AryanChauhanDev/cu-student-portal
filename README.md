@@ -1,4 +1,6 @@
-<img src="assets/banner.png" alt="CU Student Portal banner" width="100%" />
+<p align="center">
+  <img src="assets/banner.png" alt="CU Student Portal — offline-first Android companion for Chandigarh University students" width="100%" />
+</p>
 
 <div align="center">
 <img src="https://skillicons.dev/icons?i=kotlin,androidstudio,git,github&theme=dark" alt="Kotlin, Android Studio, Git and GitHub" />
@@ -15,19 +17,19 @@ and a digital ID reference card. Everything in one app, always available offline
 
 ## Screenshots
 
-<p align="center">
-  <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Login" width="240" /></a>
-  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home" width="240" /></a>
-  <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /></a>
-</p>
+| | | |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Official CUIMS Login" width="240" /></a> | <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home Dashboard" width="240" /></a> | <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Timetable" width="240" /></a> |
+| <sub><b>Official CUIMS Login</b></sub> | <sub><b>Home Dashboard</b></sub> | <sub><b>Timetable</b></sub> |
+| <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks & Radar" width="240" /></a> | <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Results & CGPA" width="240" /></a> | <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App Lock" width="240" /></a> |
+| <sub><b>Marks & Radar</b></sub> | <sub><b>Results & CGPA</b></sub> | <sub><b>App Lock</b></sub> |
 
-<p align="center">
-  <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks" width="240" /></a>
-  <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Result" width="240" /></a>
-  <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App Lock" width="240" /></a>
-</p>
 
 *Screenshots use generic sample data.*
+
+<p align="center">
+  <img src="assets/architecture.png" alt="CU Student Portal data flow: official CUIMS login, read-only sync, Room offline database, Compose UI and app lock" width="100%" />
+</p>
 
 ## Features
 
