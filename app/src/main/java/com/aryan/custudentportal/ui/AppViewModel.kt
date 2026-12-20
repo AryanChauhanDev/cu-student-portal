@@ -46,13 +46,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.cleanGarbageSubjects() }
     }
 
+    fun markPortalLogin() = viewModelScope.launch { prefs.markPortalLogin() }
     fun saveProfile(p: Profile) = viewModelScope.launch { prefs.save(p) }
 
 
     fun clearAll() = viewModelScope.launch {
         repo.clearAll()
-        prefs.save(profile.value)
-        toast("All local data cleared")
+        toast("Academic records cleared")
     }
 
     fun importParsed(r: ParseResult, replace: Boolean, source: String, onDone: (Int) -> Unit = {}) =
@@ -68,7 +68,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ) else cur.copy(loggedIn = true)
             if (n > 0 || (p != null && !p.isEmpty)) {
                 prefs.save(filled)
-                toast("Sync ho gaya: ${r.attendance.size} subjects, ${r.slots.size} classes, " +
+                val skipped = r.warnings.filter { it.contains("skip kiya") }.map { it.substringBefore(":") }
+                if (skipped.isNotEmpty()) toast("Partial sync. Not refreshed: " + skipped.joinToString())
+                else toast("Sync ho gaya: ${r.attendance.size} subjects, ${r.slots.size} classes, " +
                     "${r.marks.size} marks, ${r.results.size} results, ${r.moduleItems.size} module items" +
                     if (p != null && !p.isEmpty) ", profile bhar gaya" else "")
             } else {
@@ -77,7 +79,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onDone(n)
         }
 
-    fun upsertSubject(s: Subject) = viewModelScope.launch { dao.upsertSubject(s) }
+    fun upsertSubject(s: Subject) = viewModelScope.launch {
+        val code = s.code.trim()
+        val conflict = dao.subjectByCode(code)
+        if (conflict != null && conflict.id != s.id) {
+            toast("A subject with this code already exists")
+            return@launch
+        }
+        val original = dao.subjectsOnce().firstOrNull { it.id == s.id }
+        val summary = summaries.value.firstOrNull { it.id == s.id }
+        if (original != null && summary != null) {
+            // Editor shows combined totals. Preserve local attendance rows separately.
+            dao.updateSubject(original.copy(name = s.name, code = code, credits = s.credits, leaves = s.leaves,
+                baseAttended = (s.baseAttended - summary.attended + original.baseAttended).coerceAtLeast(0),
+                baseTotal = (s.baseTotal - summary.total + original.baseTotal).coerceAtLeast(0),
+                updatedAt = System.currentTimeMillis()))
+        } else dao.upsertSubject(s.copy(code = code))
+    }
     fun deleteSubject(s: Subject) = viewModelScope.launch {
         summaries.value.firstOrNull { it.id == s.id }?.let {
             dao.deleteSubject(Subject(id = it.id, name = it.name, code = it.code))
@@ -98,10 +116,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportJson(): String = repo.exportJson()
     fun importJson(json: String, onDone: (Int) -> Unit = {}) = viewModelScope.launch {
         try { val n = repo.importJson(json); toast("Imported $n records"); onDone(n) }
-        catch (e: Exception) { toast("Import failed: ${e.message}") }
+        catch (e: Exception) { toast("Import failed. Check the file format.") }
     }
 
-    // ---- Security pack (app PIN lock; CUIMS password is never stored) ----
+    // ---- Security pack (app PIN lock; separate from optional CUIMS password) ----
     fun setPin(pin: String, onDone: () -> Unit = {}) = viewModelScope.launch {
         val salt = PinHasher.newSalt()
         val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin, salt) }
@@ -154,6 +172,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Wipe ALL local data: Room tables, profile/UID, PIN, WebView cookies/session/cache, files. */
     suspend fun wipeEverything() {
+        withContext(Dispatchers.IO) { com.aryan.custudentportal.security.PortalSecret.forget(appContext) }
         repo.clearAll()
         prefs.clear()
         secPrefs.clear()

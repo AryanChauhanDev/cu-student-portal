@@ -7,7 +7,7 @@ instantly from cache and update reactively when a sync lands.
 ## Engine settings
 
 - WAL journal mode, `foreign_keys=ON`, `synchronous=NORMAL`.
-- Schema exported to `app/schemas/` (version 1). No destructive fallback —
+- Schema exported to `app/schemas/` (version 2). No destructive fallback —
   future changes ship as explicit migrations.
 - All imports run in a single transaction (all-or-nothing) on the IO dispatcher;
   parsing happens off the main thread.
@@ -18,7 +18,7 @@ instantly from cache and update reactively when a sync lands.
 
 | Table | Purpose | Key constraints / indices |
 |---|---|---|
-| `subjects` | Subject + portal base totals | PK `id`, **unique `code`**, `source`, `updated_at` |
+| `subjects` | Subject + portal base totals | PK `id`, indexed `code` (v2 permits multiple blank codes, imports match nonblank codes first), `source`, `updated_at` |
 | `slots` | Timetable classes | FK `subject_id → subjects` (CASCADE), indices `subject_id`, `day_of_week`, **unique `(day_of_week, start_min, subject_id)`** |
 | `attendance_records` | Manual P/A/C marks | FK subject CASCADE, index `subject_id`, **unique `(subject_id, date)`** |
 | `assessments` | Marks entries | FK subject CASCADE, index `subject_id`, **unique `(subject_id, name, date)`** |
@@ -41,12 +41,12 @@ theme, target, photo **path** — the photo itself is a file, never a blob).
 
 Incremental merge, upsert by natural key (subject code; slot day+start+subject;
 assessment subject+name+date). **Manual data is never wiped.**
-Portal wins for totals, with a guard: in *merge* mode totals never shrink
+Auto Sync refreshes valid portal baselines, including downward corrections. Manual merge keeps the larger totals
 (`max(old, new)`); *replace* mode (explicit checkbox on the review screen)
 sets exact portal values. Every row carries provenance (`source`) and
 `updated_at`; every import writes a `sync_log` row shown as "last synced".
 
 ## Backup
 
-Versioned JSON export/import of all tables via the Storage Access Framework
-(Settings → Export/Import backup). Import is transactional.
+Passphrase-encrypted export of subjects, slots, assessments, results and modules via the Storage Access Framework
+(Settings → Export/Import backup). Import is transactional and accepts legacy v1 JSON. Manual attendance records, sync logs and credentials are excluded.

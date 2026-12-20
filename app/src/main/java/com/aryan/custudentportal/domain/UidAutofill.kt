@@ -21,7 +21,8 @@ object UidAutofill {
         val quoted = JSONObject.quote(uid.trim())
         return """
         (function(){
-          var val=$quoted;
+          if(!['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return 'notfound';
+          var uidValue=$quoted;
           function visible(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);}
           var els=document.querySelectorAll('input');
           for(var i=0;i<els.length;i++){
@@ -39,11 +40,11 @@ object UidAutofill {
           var already=!!target.value;
           if(!already){
             var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;
-            setter.call(target,val);
+            setter.call(target,uidValue);
             target.dispatchEvent(new Event('input',{bubbles:true}));
             target.dispatchEvent(new Event('change',{bubbles:true}));
             target.dispatchEvent(new KeyboardEvent('keyup',{bubbles:true}));
-            if(target.value!==val)return 'notfound';
+            if(target.value!==uidValue)return 'notfound';
           }
           if(window.__cuNextClicked)return already?'already':'filled';
           var btns=document.querySelectorAll('button,input[type=submit],input[type=button],a');

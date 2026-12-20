@@ -40,7 +40,9 @@ object LoginDetect {
     /** JS probe: returns JSON {pw,url,text}. Reads no input values. */
     const val PROBE_JS = """
 (function(){
-  var pw=document.querySelector('input[type=password]');
+  var pw=Array.from(document.querySelectorAll('input[type=password]')).some(function(e){
+    return e.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
+  });
   var txt=document.body?document.body.innerText:'';
   return JSON.stringify({pw:!!pw,url:location.href,text:txt.slice(0,12000)});
 })()
@@ -48,29 +50,37 @@ object LoginDetect {
 
     fun isLoggedIn(s: Signals): Boolean {
         if (s.hasPasswordField) return false
-        val text = s.text.lowercase()
+        if (!trusted(s.url)) return false
+        val text = s.text.lowercase().replace(Regex("""\s+"""), " ").trim()
+        if (text.isEmpty() && s.passwordWasPresent) return false
         // UID entry page: no password field yet, but it is NOT logged in.
         // Its markers ("enter user id" / registration) must veto weak signals.
         val onUidPage = text.contains("enter user id") || text.contains("enter userid")
+        if (onUidPage || text.contains("enter uid") || text.contains("enter captcha")) return false
         if (strongMarkers.any { text.contains(it) }) return true
-        if (onUidPage) return false
         if (menuMarkers.any { text.contains(it) }) return true
         if (isPortalContentUrl(s.url)) return true
         // Password step completed: field was there, now gone, and we are not
         // back on the UID page -> login went through.
-        if (s.passwordWasPresent) return true
+        if (s.passwordWasPresent && text.startsWith("welcome")) return true
         return false
     }
 
     /** cuchd.in URL whose path is a real content page, not login/root. */
+    fun trusted(url: String): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        uri.scheme == "https" && uri.host?.lowercase() in setOf("students.cuchd.in", "uims.cuchd.in") &&
+            uri.userInfo == null && uri.port in listOf(-1, 443)
+    }.getOrDefault(false)
+
     fun isPortalContentUrl(url: String): Boolean {
         val u = url.lowercase()
-        if (!u.contains("cuchd.in")) return false
+        if (!trusted(url)) return false
         val path = u.substringAfter("cuchd.in", "").substringBefore("?").substringBefore("#")
             .trim('/')
         if (path.isBlank()) return false
         val loginish = listOf("login", "signin", "sign-in", "auth", "forgot", "register")
         if (loginish.any { path.contains(it) }) return false
-        return true
+        return listOf("student/", "dashboard", "attendance", "timetable", "profile").any { path.startsWith(it) }
     }
 }

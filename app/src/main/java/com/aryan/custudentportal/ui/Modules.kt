@@ -59,8 +59,7 @@ fun PredictionScreen(vm: AppViewModel, back: () -> Unit) {
         }
         itemsIndexed(summaries, key = { _, s -> s.id }) { i, s ->
             val target = Logic.targetFor(s.name, s.code, profile.basicTarget, s.targetOverride)
-            val canMiss = Logic.canMiss(s.attended, s.total, target)
-            val must = Logic.mustAttend(s.attended, s.total, target)
+            val (canMiss, must) = com.aryan.custudentportal.domain.Forecast.predict(s.attended, s.total, target)
             Enter(i) {
                 PortalCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -356,16 +355,33 @@ fun SettingsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     var uid by remember(profile.uid) { mutableStateOf(profile.uid) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var backupKey by remember { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val key = backupKey
+        backupKey = ""
         if (uri != null) scope.launch {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportJson().toByteArray()) }
-            vm.toast("Backup export ho gaya")
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val sealedData = com.aryan.custudentportal.domain.BackupEnvelope.seal(vm.exportJson(), key)
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                        it.write(sealedData.toByteArray())
+                    }
+                }.isSuccess
+            }
+            vm.toast(if (ok) "Encrypted backup saved" else "Backup failed")
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
-            if (text != null) vm.importJson(text)
+        val key = backupKey
+        backupKey = ""
+        if (uri != null) scope.launch {
+            val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val data = requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader().use { it.readText() }
+                    com.aryan.custudentportal.domain.BackupEnvelope.open(data, key)
+                }.getOrNull()
+            }
+            if (json == null) vm.toast("Check backup and passphrase") else vm.importJson(json)
         }
     }
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),
@@ -408,13 +424,18 @@ fun SettingsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             Text("Data", style = MaterialTheme.typography.titleLarge); Spacer(Modifier.height(12.dp))
             Button(onClick = { go("sync") }, Modifier.fillMaxWidth()) { Text("CUIMS Sync") }
             Spacer(Modifier.height(10.dp))
+            Text("Use a separate passphrase of at least 12 characters. Keep it for restore. Leave blank for old unencrypted imports.")
+            OutlinedTextField(backupKey, { backupKey = it }, singleLine = true,
+                label = { Text("Backup passphrase") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { exportLauncher.launch("cu-student-portal-backup.json") }, Modifier.weight(1f)) { Text("Export backup") }
+                OutlinedButton(enabled = backupKey.trim().length >= 12, onClick = { exportLauncher.launch("cu-student-portal-backup.json") }, modifier = Modifier.weight(1f)) { Text("Export backup") }
                 OutlinedButton(onClick = { importLauncher.launch("application/json") }, Modifier.weight(1f)) { Text("Import backup") }
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = { vm.clearAll() }, Modifier.fillMaxWidth()) {
-                Text("Clear all local data", color = Palette.Red)
+                Text("Clear academic records", color = Palette.Red)
             }
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = {

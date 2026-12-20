@@ -106,9 +106,6 @@ fun AppRoot(vm: AppViewModel) {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    LaunchedEffect(profile.loggedIn, route) {
-        if (route == null) route = if (profile.loggedIn) "home" else "login"
-    }
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(it); vm.clearToast() }
     }
@@ -170,7 +167,7 @@ fun AppRoot(vm: AppViewModel) {
             )
             return
         }
-        profile.loggedIn && !sec.setupPrompted && !sec.pinEnabled -> {
+        current !in setOf("sync", "autosync") && profile.loggedIn && !sec.setupPrompted && !sec.pinEnabled -> {
             PinSetupScreen(
                 onSetPin = { pin -> vm.setPin(pin) },
                 onSkip = { vm.markSetupPrompted() }
