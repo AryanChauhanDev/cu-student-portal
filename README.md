@@ -39,10 +39,10 @@ before committing. Ordinary tests write to `app/build/screenshots`.
 - **Login-first, official portal** — "Login with CUIMS" opens the official
   CUIMS page (`uims.cuchd.in` / `students.cuchd.in`) inside the app. Use the key icon for optional local password saving and filling.
   Complete CAPTCHA and submit on the official page.
-- **Sync with review** — after login, open your Attendance / Timetable / Marks
-  page in the portal and tap "Sync my data from this page". The app reads the
-  visible tables (read-only), shows a review screen, and imports only after you
-  confirm. Paste-text import is a built-in fallback; subjects, timetable and attendance can also be edited in-app after login.
+- **Auto Sync and review** — after login, Auto Sync opens available academic
+  sections, reads visible records and reports which sections were saved. To
+  review a specific page, open it in CUIMS and tap **Review this page before
+  importing**. Paste-text import and local editing are also available.
 - **Home** — greeting and profile, course/mentor card, CGPA hide toggle, and
   8 quick-action modules: Messages, Prediction, Date Sheet, Leaves, Notices,
   Fees, Hostel & Mess, ID Card — all working local modules, no dead buttons.
@@ -87,10 +87,26 @@ before committing. Ordinary tests write to `app/build/screenshots`.
 3. Auto Sync looks for the profile and academic sections after login.
    The final report distinguishes saved sections from missing links, empty
    responses, expired sessions and failed saves. You can stay in CUIMS and
-   open a missing page for manual extraction, or return Home.
+   open a missing page for manual extraction, or return Home. **Copy sync
+   status** copies section outcomes and the app version without profile or
+   academic record contents.
 4. From then on the app works fully offline from its local database.
    Re-sync whenever you want fresh numbers; if the portal session expires,
    just log in again in the app.
+
+## Offline sync verification
+
+- `./gradlew :app:testDebugUnitTest` tests parsing, Room persistence and Compose
+  screens.
+- `node scripts/check-login.mjs` tests the embedded login, navigation and
+  extraction scripts using local fixtures.
+- On macOS, `scripts/check-webkit.sh` runs the production sync coordinator
+  through a real, offline WebKit document. Set `KOTLIN_COMPILER_CLASSPATH` and
+  `KOTLIN_TEST_CLASSPATH` to existing local compiler and test library JARs.
+  The optional argument writes generic response fixtures to the specified file.
+  The test starts on a mentor-only dashboard and exercises collapsed menus,
+  delayed content, same-origin frames, and all 12 section types. The Room test
+  replays its captured responses. No live CUIMS data or credentials are used.
 
 ## Privacy & security
 
