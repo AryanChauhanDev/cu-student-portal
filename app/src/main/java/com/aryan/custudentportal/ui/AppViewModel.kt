@@ -74,19 +74,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importParsed(r: ParseResult, replace: Boolean, source: String, onDone: (Int) -> Unit = {}) =
         viewModelScope.launch {
-            val n = repo.importParsed(r, replace, source)
-            val p = r.profile
-            if (n > 0 || (p != null && !p.isEmpty)) {
-                prefs.mergePortalProfile(p)
-                val skipped = r.warnings.filter { it.contains("skip kiya") }.map { it.substringBefore(":") }
-                if (skipped.isNotEmpty()) toast("Partial sync. Not refreshed: " + skipped.joinToString())
-                else toast("Sync ho gaya: ${r.attendance.size} subjects, ${r.slots.size} classes, " +
-                    "${r.marks.size} marks, ${r.results.size} results, ${r.moduleItems.size} module items" +
-                    if (p != null && !p.isEmpty) ", profile bhar gaya" else "")
-            } else {
-                toast("Kuch import nahi hua — data wala page khol kar phir Sync dabao")
+            val affected = com.aryan.custudentportal.domain.AutoSync.steps.filter {
+                it.navigate && com.aryan.custudentportal.domain.AutoSync.sectionCount(it, r) > 0
+            }.map { it.label }.toSet()
+            val safe = r.copy(attendance = r.attendance.filterNot { it.estimated },
+                incomplete = r.incomplete + (if (r.captureLimited) affected else emptySet()) +
+                    (if (r.attendance.any { it.estimated }) setOf("Attendance") else emptySet()))
+            var count = 0
+            val receipt = com.aryan.custudentportal.domain.SyncReceipt.persist(safe,
+                { repo.importParsed(safe, replace, source).also { count = it } },
+                { prefs.mergePortalProfile(safe.profile) })
+            if (safe.profile == null && receipt.values.any { it.startsWith("Saved") }) prefs.mergePortalProfile(null)
+            val states = receipt.map { (section, status) ->
+                "$section: " + if (section in safe.incomplete && status.startsWith("Saved")) "Partial · $status" else status
             }
-            onDone(n)
+            toast(if (states.isEmpty()) "No records saved. Check the portal page." else states.joinToString(" · "))
+            onDone(count)
         }
 
     fun upsertSubject(s: Subject) = viewModelScope.launch {

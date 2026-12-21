@@ -15,6 +15,46 @@ class PortalImportTest {
         assertEquals(ParsedProfile("Sample Student", "BSc", "A", "Dr Example"), result.profile)
     }
 
+    @Test fun wideProfileGridRequiresStudentUidForGenericName() {
+        val page = """{"tables":[[["Mentor Name","Dr Example"]],[["Student UID","Name","Programme Name","Section"],["TEST001","Sample Student","BSc","A"]]]}"""
+        assertEquals(ParsedProfile("Sample Student","BSc","A","Dr Example"),
+            CuimsParser.parseExtractorJson(page, "TEST001").profile)
+        assertEquals(LoginDetect.ACCOUNT_MISMATCH, CuimsParser.parseExtractorJson(page, "TEST002").problem)
+        assertEquals("", CuimsParser.parseExtractorJson(page).profile!!.name)
+        val unrelated = """{"tables":[[["Student UID","TEST001"],["Mentor Details"],["Name","Dr Example"]]]}"""
+        assertNull(CuimsParser.parseExtractorJson(unrelated, "TEST001").profile)
+    }
+
+    @Test fun attendanceAliasesAndZeroClasses() {
+        val page = """{"tables":[[["Subject Code and Name","Total Classes Conducted","Absent Lectures","Attendance (%)"],["CS101: Algorithms","20","4","80%"],["CS102: Physics","0","0","0%"]]]}"""
+        val parsed = CuimsParser.parseExtractorJson(page)
+        assertEquals(listOf("CS101","CS102"), parsed.attendance.map { it.code })
+        assertEquals(listOf(16,0), parsed.attendance.map { it.attended })
+        assertEquals(listOf(20,0), parsed.attendance.map { it.total })
+        assertTrue(parsed.incomplete.isEmpty())
+    }
+
+    @Test fun modulesDoNotAcceptNavigationOrUnpublishedRows() {
+        val page = """{"page_title":"Fees","text":"Dashboard\nMy Attendance\nPay Now\nNo data","tables":[[["Fee Type","Amount","Due Date"],["Sample Fee","1200","2026-12-28"],["Invalid Fee","not available","2026-12-28"]]]}"""
+        val parsed = CuimsParser.parseExtractorJson(page)
+        assertEquals("Sample Fee", parsed.moduleItems.single().title)
+        assertEquals(1200.0, parsed.moduleItems.single().amount, 0.0)
+        assertTrue("Fees" in parsed.incomplete)
+        assertTrue(parsed.attendance.isEmpty())
+        assertTrue(CuimsParser.parseExtractorJson("""{"page_title":"Messages","text":"Important Links\nStudent Facilitation\nNo records found"}""").moduleItems.isEmpty())
+    }
+
+    @Test fun feePaymentValuesAreNotInvented() {
+        val paid = CuimsParser.parseExtractorJson("""{"page_title":"Fees","tables":[[["Fee Type","Total Amount","Paid Amount","Due Amount"],["Tuition","1200","700","500"]]]}""")
+        assertEquals(700.0, paid.moduleItems.single().paid!!, 0.0)
+        val receipt = CuimsParser.parseExtractorJson("""{"page_title":"Fees","tables":[[["Receipt No","Paid Amount"],["SAMPLE-1","700"]]]}""")
+        assertEquals("Paid receipt", receipt.moduleItems.single().status)
+        assertEquals(700.0, receipt.moduleItems.single().paid!!, 0.0)
+        val invalid = CuimsParser.parseExtractorJson("""{"page_title":"Fees","tables":[[["Fee Type","Total Amount","Paid Amount","Due Amount"],["Tuition","1200","700","700"]]]}""")
+        assertTrue(invalid.moduleItems.isEmpty())
+        assertTrue("Fees" in invalid.incomplete)
+    }
+
     @Test fun reorderedAttendance() {
         val r = CuimsParser.parseExtractorJson("""{"tables":[[["Course Code","Course Name","Lectures Delivered","Absent","Lectures Attended","Attendance %"],["CS101","Algorithms","30","6","24","80%"]]]}""")
         assertEquals(listOf(ParsedAttendance("Algorithms","CS101",24,30,80.0)),r.attendance)

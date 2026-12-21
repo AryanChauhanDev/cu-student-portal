@@ -5,12 +5,17 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.aryan.custudentportal.ui.*
 import com.aryan.custudentportal.data.*
+import com.aryan.custudentportal.domain.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -93,6 +98,74 @@ class ScreenshotTest {
             }
             Prefs(app).save(Profile(name = "Student", course = "B.Tech (Sample)",
                 section = "CSE-A", mentor = "Sample Mentor", loggedIn = true))
+        }
+    }
+
+    @Test fun importedBrowserRecordsAppearOnAppScreens() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val v = vm()
+        val captures = org.json.JSONObject(requireNotNull(javaClass.getResourceAsStream("/browser-responses.json"))
+            .bufferedReader().use { it.readText() })
+        val parsed = AutoSync.merge(AutoSync.steps.map { step ->
+            AutoSync.onlySection(step, CuimsParser.parseWebViewResponse(captures.getString(step.label), "TEST001"))
+        }, emptyList())
+        runBlocking {
+            val dao = PortalDb.get(app).dao()
+            dao.clearSubjects()
+            dao.clearResults()
+            dao.clearModules()
+            dao.clearSync()
+            Prefs(app).save(Profile(uid = "TEST001"))
+            check(v.repo.importParsed(parsed, false, "cuims-autosync") == 12)
+            Prefs(app).mergePortalProfile(parsed.profile)
+        }
+
+        val screen = mutableStateOf("home")
+        // Marks includes animated UI; advance animations explicitly rather than waiting for perpetual idleness.
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CuTheme(dark = true) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    when (screen.value) {
+                        "home" -> HomeScreen(v) {}
+                        "timetable" -> TimetableScreen(v) {}
+                        "marks" -> MarksScreen(v) {}
+                        "result" -> ResultScreen(v) {}
+                        else -> ModuleScreen(v, screen.value) {}
+                    }
+                }
+            }
+        }
+        fun awaitText(text: String) {
+            compose.waitUntil(10_000) {
+                compose.mainClock.advanceTimeBy(200)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        fun show(page: String) { compose.runOnUiThread { screen.value = page } }
+
+        awaitText("Sample Student")
+        awaitText("Section: A")
+        awaitText("BSc")
+        awaitText("Dr Example")
+        awaitText("Algorithms")
+        awaitText("8/10")
+        show("timetable")
+        awaitText("Mon")
+        compose.onNodeWithText("Mon").performClick()
+        awaitText("Algorithms")
+        awaitText("9:00 AM")
+        show("marks")
+        awaitText("2 exams")
+        awaitText("Unit 1")
+        show("result")
+        awaitText("Sem 4")
+        awaitText("Algorithms")
+        for ((kind, title) in listOf("datesheet" to "Algorithms", "notices" to "Sample holiday",
+            "messages" to "Sample update", "fees" to "Tuition", "leaves" to "Medical", "hostel" to "Sample Hostel")) {
+            show(kind)
+            awaitText(title)
         }
     }
 

@@ -72,7 +72,7 @@ data class ParsedSlot(val day: Int, val startMin: Int, val endMin: Int, val subj
 data class ParsedMark(val subject: String, val code: String, val exam: String, val marks: Double, val maxMarks: Double)
 data class ParsedResultRow(val semester: Int, val subject: String, val code: String, val grade: String, val gradePoint: Double, val credits: Int)
 data class ParsedModuleItem(val kind: String, val title: String, val body: String = "",
-    val date: String = "", val amount: Double = 0.0)
+    val date: String = "", val amount: Double = 0.0, val paid: Double? = null, val status: String = "")
 data class ParsedProfile(val name: String = "", val course: String = "", val section: String = "", val mentor: String = "") {
     fun combine(other: ParsedProfile) = ParsedProfile(
         name.ifBlank { other.name }, course.ifBlank { other.course },
@@ -97,7 +97,8 @@ data class ParseResult(
     /** dashboard | attendance | timetable | marks | unknown */
     val problem: String? = null,
     val incomplete: Set<String> = emptySet(),
-    val pageType: String = "unknown"
+    val pageType: String = "unknown",
+    val captureLimited: Boolean = false
 ) {
     val isEmpty get() = attendance.isEmpty() && slots.isEmpty() && marks.isEmpty() &&
         results.isEmpty() && moduleItems.isEmpty() && (profile == null || profile.isEmpty)
@@ -108,17 +109,17 @@ object AutoSync {
     data class Step(val label: String, val keywords: List<String>, val navigate: Boolean)
     val steps = listOf(
         Step("Profile", emptyList(), navigate = false),
-        Step("Attendance", listOf("attendance", "my attendance", "attendance details", "subject wise attendance", "attendance summary"), navigate = true),
-        Step("Timetable", listOf("timetable", "time table"), navigate = true),
-        Step("Marks", listOf("marks", "internal marks", "my marks", "assessment marks", "continuous assessment"), navigate = true),
+        Step("Attendance", listOf("attendance", "subject wise attendance", "attendance subject wise", "attendance summary", "student attendance", "attendance record", "attendance percentage"), navigate = true),
+        Step("Timetable", listOf("timetable", "time table", "class timetable", "class time table", "weekly timetable", "weekly time table"), navigate = true),
+        Step("Marks", listOf("marks", "internal marks", "assessment marks", "continuous assessment", "internal assessment", "sessional marks", "sessional", "mst marks", "subject wise marks"), navigate = true),
         Step("Syllabus", listOf("syllabus", "course content", "course plan"), navigate = true),
-        Step("Result", listOf("result", "results", "semester result", "semester wise result", "grade card", "marksheet"), navigate = true),
+        Step("Result", listOf("result", "results", "semester result", "semester wise result", "grade card", "marksheet", "mark sheet", "examination result", "academic result", "semester grade card"), navigate = true),
         Step("Date Sheet", listOf("date sheet", "exam schedule", "admit card", "datesheet"), navigate = true),
         Step("Notices", listOf("notices", "notice", "announcements"), navigate = true),
         Step("Messages", listOf("messages", "inbox"), navigate = true),
-        Step("Fees", listOf("fees", "fee", "payment"), navigate = true),
-        Step("Leaves", listOf("leaves", "leave"), navigate = true),
-        Step("Hostel & Mess", listOf("hostel", "mess"), navigate = true)
+        Step("Fees", listOf("fees", "fee", "fee details", "fee status", "fee receipt", "payment history"), navigate = true),
+        Step("Leaves", listOf("leaves", "leave", "leave status", "leave history"), navigate = true),
+        Step("Hostel & Mess", listOf("hostel", "mess", "hostel and mess", "hostel details", "mess details"), navigate = true)
     )
     val moduleKinds = mapOf("Date Sheet" to "datesheet", "Notices" to "notices",
         "Messages" to "messages", "Fees" to "fees", "Leaves" to "leaves", "Hostel & Mess" to "hostel",
@@ -222,7 +223,7 @@ object CuimsParser {
 
     /** Label-value profile extraction from dashboard/profile visible text. */
     fun parseProfile(text: String): ParsedProfile {
-        val labels = """student(?:'s)? name|name of student|programme? name|program name|programme|program|course name|course|class section|section|mentor name|class mentor|faculty mentor|mentor|uid|semester|batch|roll"""
+        val labels = """student(?:'s)? name|name of student|student full name|programme? name|program name|degree programme|degree|programme|program|course name|course|class section|section name|section|mentor name|class mentor|faculty mentor|mentor|student uid|uid|semester|batch|roll"""
         val boundary = Regex("""(?i)\b($labels)\s*:""")
         val lines = text.replace(boundary, "\n$1:").lines().map { it.trim() }.filter { it.isNotBlank() }
         val fields = mutableMapOf<String,String>()
@@ -238,11 +239,47 @@ object CuimsParser {
         }
         fun field(vararg keys: String) = keys.firstNotNullOfOrNull { fields[it] }.orEmpty()
         return ParsedProfile(
-            name = field("student name", "student's name", "name of student"),
-            course = field("program name","programme name","programme","program","course name","course"),
-            section = field("section","class section"),
+            name = field("student name", "student's name", "name of student", "student full name"),
+            course = field("program name","programme name","degree programme","degree","programme","program","course name","course"),
+            section = field("section","class section","section name"),
             mentor = field("mentor name","class mentor","faculty mentor","mentor")
         )
+    }
+
+    private class ProfileAccountMismatch : Exception()
+
+    private fun profileGrid(rows: List<List<String>>, expectedUid: String): ParsedProfile {
+        val pairs = mutableListOf<Pair<String, String>>()
+        fun norm(value: String) = value.trim().trimEnd(':').trim().lowercase()
+        val studentIds = setOf("uid", "student uid", "university id", "student university id")
+        val labels = studentIds + setOf("student name", "student's name", "name of student", "student full name",
+            "name", "programme", "programme name", "program", "program name", "degree", "degree programme",
+            "course", "course name", "section", "class section", "section name", "mentor", "mentor name",
+            "class mentor", "faculty mentor")
+        fun addGroup(group: List<Pair<String, String>>) {
+            val ids = group.filter { it.first in studentIds }.map { it.second.trim() }
+            if (ids.any { LoginDetect.conflicts("UID: $it", expectedUid) }) throw ProfileAccountMismatch()
+            val identity = expectedUid.isNotBlank() && ids.any { it.equals(expectedUid.trim(), true) } &&
+                ids.all { it.equals(expectedUid.trim(), true) }
+            for ((label, value) in group) {
+                when {
+                    label == "name" && identity -> pairs += "Student Name" to value
+                    label != "name" && label !in studentIds -> pairs += label to value
+                }
+            }
+        }
+        for ((index, row) in rows.withIndex()) {
+            if (row.count { norm(it) in labels } >= 2 && row.all { norm(it) in labels || it.isBlank() }) {
+                val values = rows.getOrNull(index + 1)
+                if (values != null && values.size == row.size)
+                    addGroup(row.zip(values).map { norm(it.first) to it.second }.filter { it.first in labels })
+            } else {
+                addGroup((0 until row.lastIndex).mapNotNull { i ->
+                    if (norm(row[i]) in labels && norm(row[i + 1]) !in labels) norm(row[i]) to row[i + 1] else null
+                })
+            }
+        }
+        return parseProfile(pairs.joinToString("\n") { (label, value) -> "$label: $value" })
     }
 
     private val monthNums = mapOf("jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5,
@@ -527,42 +564,112 @@ object CuimsParser {
 (function(){
   try{
     if(!['https://students.cuchd.in','https://uims.cuchd.in'].includes(location.origin))return JSON.stringify({error:'origin'});
-    if(Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length && getComputedStyle(e).visibility!=='hidden'))return JSON.stringify({error:'login'});
-    if(/\b(enter\s+(user\s*id|uid|captcha)|session\s+expired|sign\s+in\s+again)\b/i.test(document.body?.innerText||''))return JSON.stringify({error:'login'});
-    var out={source:'cuims-webview',exported_at:new Date().toISOString(),page_title:document.title,url:location.origin+location.pathname,tables:[],blocks:[],headings:[]};
-    var tables=document.querySelectorAll('table,[role=table],[role=grid]');
-    out.tables_found=tables.length;
-    for(var i=0;i<tables.length && out.tables.length<12;i++){
-      if(!tables[i].getClientRects().length)continue;
-      var rows=[];var trs=tables[i].querySelectorAll('tr,[role=row]');
-      for(var j=0;j<trs.length && rows.length<200;j++){
-        if(!trs[j].getClientRects().length)continue;
-        var cells=[];var tds=trs[j].querySelectorAll('th,td,[role=columnheader],[role=cell],[role=gridcell]');
-        for(var k=0;k<tds.length;k++){cells.push((tds[k].innerText||'').replace(/\s+/g,' ').trim());}
-        if(cells.some(function(c){return c.length>0;}))rows.push(cells);
+    const visible=e=>{
+      if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden')return false;
+      const closed=e.closest?.('details:not([open])');
+      return !closed || closed.querySelector('summary')?.contains(e);
+    };
+    const docs=[document];
+    for(let i=0;i<docs.length && docs.length<12;i++){
+      for(const frame of docs[i].querySelectorAll('iframe,frame')){
+        if(!visible(frame))continue;
+        try{
+          if(frame.contentWindow && (frame.contentWindow.location.origin===location.origin || ['about:blank','about:srcdoc'].includes(frame.contentWindow.location.href)) && frame.contentDocument)
+            docs.push(frame.contentDocument);
+        }catch(_){}
+        if(docs.length>=12)break;
       }
-      if(rows.length>0)out.tables.push(rows);
     }
-    // Div/card grids (CUIMS may not use <table>): leaf-ish visible blocks with digits.
-    var seen={};
-    var els=document.querySelectorAll('div,li,section,article,tr');
-    for(var i=0;i<els.length && out.blocks.length<300;i++){
-      var el=els[i];
-      if(el.querySelectorAll('div,li,section,article').length>4)continue;
-      var t=(el.innerText||'').replace(/\s+/g,' ').trim();
-      if(t.length<8||t.length>220)continue;
-      if(!/\d/.test(t))continue;
-      if(seen[t])continue;seen[t]=1;
-      out.blocks.push(t);
+    for(const doc of docs){
+      if(Array.from(doc.querySelectorAll('input[type=password]')).some(visible))return JSON.stringify({error:'login'});
+      if(/\b(enter\s+(user\s*id|uid|captcha)|session\s+expired|sign\s+in\s+again)\b/i.test(doc.body?.innerText||''))return JSON.stringify({error:'login'});
+      if(doc.readyState==='loading' || Array.from(doc.querySelectorAll('[aria-busy=true]')).some(visible))
+        return JSON.stringify({error:'loading'});
     }
-    var hs=document.querySelectorAll('h1,h2,h3,h4,[class*=title],[class*=heading]');
-    for(var i=0;i<hs.length && out.headings.length<8;i++){
-      var h=(hs[i].innerText||'').replace(/\s+/g,' ').trim();
-      if(h.length>=3&&h.length<=80&&out.headings.indexOf(h)<0)out.headings.push(h);
+    const out={source:'cuims-webview',page_title:document.title,url:location.origin+location.pathname,
+      tables:[],blocks:[],headings:[],tables_found:0,truncated:false,text:''};
+    const tableSelector='table,[role=table],[role=grid]';
+    const rowSelector='tr,[role=row]';
+    const cellSelector='th,td,[role=columnheader],[role=rowheader],[role=cell],[role=gridcell]';
+    const clean=t=>(t||'').replace(/\s+/g,' ').trim();
+    const seen=new Set();
+    for(const doc of docs){
+      // Only read the selected semester (a public academic filter), never login inputs.
+      for(const select of doc.querySelectorAll('select')){
+        if(!visible(select))continue;
+        const label=[select.id,select.name,select.getAttribute('aria-label'),
+          ...Array.from(select.labels||[]).map(e=>e.innerText)].join(' ');
+        if(!/semester|(?:^|[^a-z])sem(?:[^a-z]|$)/i.test(label))continue;
+        out.semester_filter=true;
+        const selected=select.selectedOptions?.[0]?.textContent?.trim()||'';
+        const match=selected.match(/^(?:semester\s*[-:]?\s*)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+semester)?$/i);
+        if(match && Number(match[1])>=1 && Number(match[1])<=12)out.semester=Number(match[1]);
+      }
+      const text=doc.body?.innerText||'';
+      out.text+=(out.text?'\n':'')+text;
+      if(out.text.length>100000){out.text=out.text.slice(0,100000);out.truncated=true;}
+      if(doc.title && doc!==document && out.headings.length<24)out.headings.push(doc.title);
+      for(const table of doc.querySelectorAll(tableSelector)){
+        if(!visible(table))continue;
+        out.tables_found++;
+        if(out.tables.length>=40){out.truncated=true;continue;}
+        const rows=[], spans=[];
+        for(const row of table.querySelectorAll(rowSelector)){
+          if(!visible(row)||row.closest(tableSelector)!==table)continue;
+          if(rows.length>=500){out.truncated=true;break;}
+          // A layout-table cell containing its own table is processed separately.
+          const cells=Array.from(row.querySelectorAll(cellSelector)).filter(cell=>cell.closest(rowSelector)===row);
+          if(cells.some(cell=>cell.querySelector(tableSelector)))continue;
+          const values=[];
+          let column=0;
+          function carry(){
+            while(spans[column] && spans[column].remaining>0){
+              values.push(spans[column].value);
+              spans[column].remaining--;
+              column++;
+            }
+          }
+          for(const cell of cells){
+            if(!visible(cell))continue;
+            carry();
+            const value=clean(cell.innerText);
+            const width=Math.max(1,Math.min(32,cell.colSpan||Number(cell.getAttribute('aria-colspan'))||1));
+            const height=Math.max(1,Math.min(500,cell.rowSpan||Number(cell.getAttribute('aria-rowspan'))||1));
+            for(let c=0;c<width;c++){
+              values.push(value);
+              spans[column]={value,remaining:height-1};
+              column++;
+            }
+          }
+          carry();
+          if(values.some(Boolean))rows.push(values);
+        }
+        if(rows.length)out.tables.push(rows);
+      }
+      // Visible label/value definition lists and compact cards.
+      for(const el of doc.querySelectorAll('dt')){
+        const value=el.nextElementSibling;
+        if(visible(el)&&value?.tagName==='DD'&&visible(value)){
+          const pair=[clean(el.innerText),clean(value.innerText)];
+          if(pair.every(Boolean)&&out.tables.length<40)out.tables.push([pair]);
+        }
+      }
+      for(const el of doc.querySelectorAll('div,li,section,article,tr')){
+        if(!visible(el)||el.querySelectorAll('div,li,section,article').length>4)continue;
+        const t=clean(el.innerText);
+        if(t.length<8||t.length>220||!/\d/.test(t)||seen.has(t))continue;
+        if(out.blocks.length>=500){out.truncated=true;break;}
+        seen.add(t);
+        out.blocks.push(t);
+      }
+      for(const el of doc.querySelectorAll('h1,h2,h3,h4,[role=heading],[class*=title],[class*=heading]')){
+        if(!visible(el))continue;
+        const h=clean(el.innerText);
+        if(h.length>=3&&h.length<=80&&!out.headings.includes(h)&&out.headings.length<24)out.headings.push(h);
+      }
     }
-    out.text=(document.body?document.body.innerText:'').slice(0,60000);
     return JSON.stringify(out);
-  }catch(e){return JSON.stringify({error:String(e)});}
+  }catch(_){return JSON.stringify({error:'extract'});}
 })()
 """.trimIndent()
 
@@ -580,15 +687,21 @@ object CuimsParser {
     fun parseExtractorJson(json: String, expectedUid: String = ""): ParseResult {
         return try {
             val obj = org.json.JSONObject(json)
-            if (obj.has("error")) return ParseResult(problem = if (obj.optString("error") == "login") "Sign in again" else "Extraction failed")
+            if (obj.has("error")) return ParseResult(problem = when (obj.optString("error")) {
+                "login" -> "Sign in again"
+                "loading" -> "Still loading"
+                else -> "Extraction failed"
+            })
             if (LoginDetect.conflicts(obj.optString("text"), expectedUid))
                 return ParseResult(problem = LoginDetect.ACCOUNT_MISMATCH)
             val sb = StringBuilder()
             var rowsFound = 0
             val mapped = PortalTables()
-            val semester = Regex("""(?i)\bsem(?:ester)?\s*[:\-]?\s*(\d{1,2})\b""")
-                .find(obj.optString("text"))?.groupValues?.get(1)?.toIntOrNull()
-            val profileCells = StringBuilder()
+            val semester = obj.optInt("semester").takeIf { it in 1..12 } ?:
+                if (obj.optBoolean("semester_filter")) null else Regex("""(?i)\bsem(?:ester)?\s*[:\-]?\s*(\d{1,2})\b""")
+                    .find(obj.optString("text"))?.groupValues?.get(1)?.toIntOrNull()
+            var profile = ParsedProfile()
+            val grids = mutableListOf<List<List<String>>>()
             val tables = obj.optJSONArray("tables")
             if (tables != null) for (i in 0 until tables.length()) {
                 val rows = tables.optJSONArray(i) ?: continue
@@ -599,11 +712,20 @@ object CuimsParser {
                     val parts = (0 until cells.length()).map { cells.optString(it) }
                     grid += parts
                 }
+                grids += grid
                 if (grid.any { LoginDetect.conflicts(it.joinToString("\t"), expectedUid) })
                     return ParseResult(problem = LoginDetect.ACCOUNT_MISMATCH)
-                mapped.read(grid, semester)
+                // Each grid has its own schema. Profile labels must never be inferred from academic headers.
+                val kind = mapped.read(grid, semester)
+                if (kind == null) {
+                    val pairs = grid.flatMap { row -> (0 until row.lastIndex).map { i ->
+                        row[i] + "\t" + row[i + 1]
+                    } }
+                    if (pairs.any { LoginDetect.conflicts(it, expectedUid) })
+                        return ParseResult(problem = LoginDetect.ACCOUNT_MISMATCH)
+                    profile = profile.combine(profileGrid(grid, expectedUid))
+                }
                 for (parts in grid) {
-                    if (parts.size == 2) profileCells.appendLine(parts.joinToString("\t"))
                     sb.appendLine(parts.joinToString("  "))
                 }
             }
@@ -634,19 +756,35 @@ object CuimsParser {
                 pageHay.contains("hostel") || pageHay.contains("mess") -> "hostel"
                 else -> ""
             }
-            val pageMods = if (moduleKind.isNotBlank() && moduleKind != "datesheet")
-                parseModulePage(moduleKind, obj.optString("text")) else emptyList()
-            val allMods = (structured.moduleItems + fromText.moduleItems + pageMods)
-                .distinctBy { "${it.kind}-${it.title.lowercase()}-${it.date}" }
+            val moduleTables = grids.map { PortalModuleTables.read(moduleKind, it) }
+            val hasModuleTable = moduleTables.any { it.recognized }
+            val pageMods = when {
+                hasModuleTable -> moduleTables.flatMap { it.items }
+                // For text-only syllabi keep explicit unit/topic lines. Generic menu text is never a record.
+                moduleKind == "syllabus" -> parseModulePage(moduleKind, obj.optString("text"))
+                moduleKind == "datesheet" -> (structured.moduleItems + fromText.moduleItems).filter { it.kind == "datesheet" }
+                else -> emptyList()
+            }
+            val allMods = pageMods.distinctBy { "${it.kind}-${it.title.lowercase()}-${it.date}" }
+            val incomplete = mapped.incomplete.toMutableSet()
+            if (moduleTables.any { it.incomplete }) AutoSync.moduleKinds.entries
+                .firstOrNull { it.value == moduleKind }?.key?.let { incomplete += it }
             val resRows = if (mapped.recognized.isNotEmpty()) mapped.results.distinct() else (structured.results + fromText.results)
                 .associateBy { "${it.semester}-${(it.code.ifBlank { it.subject }).lowercase()}" }.values.toList()
             // Academic headers such as "Course Name" are not profile labels.
-            val profileText = if (mapped.recognized.isEmpty()) obj.optString("text") else ""
-            val prof = parseProfile(profileCells.toString() + profileText).takeUnless { it.isEmpty }
+            val bodyProfile = parseProfile(obj.optString("text"))
+            val safeBodyProfile = if (mapped.recognized.isEmpty()) bodyProfile else
+                ParsedProfile(name = bodyProfile.name, mentor = bodyProfile.mentor)
+            val prof = profile.combine(safeBodyProfile).takeUnless { it.isEmpty }
             ParseResult(
-                att, slots, marks, resRows, allMods, prof,
+                if (moduleKind.isBlank() || "Attendance" in mapped.recognized) att else emptyList(),
+                if (moduleKind.isBlank() || "Timetable" in mapped.recognized) slots else emptyList(),
+                if (moduleKind.isBlank() || "Marks" in mapped.recognized) marks else emptyList(),
+                if (moduleKind.isBlank() || "Result" in mapped.recognized) resRows else emptyList(),
+                allMods, prof,
                 (structured.warnings + fromText.warnings).distinct(),
-                incomplete = mapped.incomplete,
+                incomplete = incomplete,
+                captureLimited = obj.optBoolean("truncated"),
                 pageTitle = obj.optString("page_title"),
                 pageUrl = obj.optString("url"),
                 tablesFound = obj.optInt("tables_found", tables?.length() ?: 0),
@@ -658,6 +796,8 @@ object CuimsParser {
                     obj.optString("text"), att.isNotEmpty(), slots.isNotEmpty(), marks.isNotEmpty() || resRows.isNotEmpty()
                 )
             )
+        } catch (_: ProfileAccountMismatch) {
+            ParseResult(problem = LoginDetect.ACCOUNT_MISMATCH)
         } catch (e: Exception) {
             ParseResult(problem = "Invalid page response")
         }

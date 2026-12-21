@@ -54,10 +54,29 @@ for (const label of ["Internal Marks","Subject-wise Attendance","Semester Result
   let clicks=0;
   const item={innerText:label,getClientRects:visible,getAttribute:()=>null,click(){clicks++}};
   const p=page(origin,"none");
-  p.context.document.querySelectorAll=s=>s==="input[type=password]"?[]:[item];
+  p.context.document.querySelectorAll=s=>s.startsWith('a,button')?[item]:[];
   const actual=vm.runInNewContext(script("PortalMenu"),p.context)(["internal marks","subject wise attendance","semester result","leave"]);
   assert.equal(clicks,/Submit|Apply/.test(label)?0:1);
   assert.equal(actual,clicks?"clicked":"notfound");
+  count++;
+}
+for (const [href,allowed] of [
+  ["https://students.cuchd.in/attendance",true],
+  ["https://uims.cuchd.in/attendance",true],
+  ["https://example.invalid/attendance",false],
+  ["https://students.cuchd.in.example.invalid/attendance",false],
+  ["https://someone@students.cuchd.in/attendance",false],
+  ["https://students.cuchd.in/submitAttendance",false],
+  ["javascript:alert(1)",false],
+  ["javascript:__doPostBack('Attendance','')",true]
+]) {
+  let clicks=0;
+  const item={innerText:"Attendance",getClientRects:visible,getAttribute:key=>key==="href"?href:null,click(){clicks++}};
+  const p=page(origin,"none");
+  p.context.document.querySelectorAll=s=>s.startsWith('a,button')?[item]:[];
+  const actual=vm.runInNewContext(script("PortalMenu"),p.context)(["attendance"]);
+  assert.equal(actual,allowed?"clicked":"notfound");
+  assert.equal(clicks,allowed?1:0);
   count++;
 }
 for(const scenario of ["next","submit","captcha","untrusted","foreign","mismatch","empty","hidden","other field"]){

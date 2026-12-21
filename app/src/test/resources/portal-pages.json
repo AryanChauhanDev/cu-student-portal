@@ -1,7 +1,181 @@
 {
-  "profile": [["Mentor Name","Dr Example"],["Student Name","Sample Student"],["Programme Name","BSc"],["Section","A"]],
-  "attendance": [["Course Name","Course Code","Present","Total"],["Algorithms","CS101","8","10"]],
-  "timetable": [["Day","Course Name","Course Code","Start Time","End Time","Room","Faculty Name","Group","Type"],["Mon","Algorithms","CS101","9:00 AM","9:50 AM","A-2","Sample Teacher","B","Lecture"]],
-  "marks": [["Course Name","Course Code","Exam","Obtained","Max Marks"],["Algorithms","CS101","Quiz 1","9","10"]],
-  "result": [["Semester","Course Code","Course Title","Grade","Grade Point","Credits"],["4","CS101","Algorithms","A","8","3"]]
+  "profile": [
+    [
+      "Mentor Name",
+      "Dr Example"
+    ],
+    [
+      "Student Name",
+      "Sample Student"
+    ],
+    [
+      "Programme Name",
+      "BSc"
+    ],
+    [
+      "Section",
+      "A"
+    ]
+  ],
+  "attendance": [
+    [
+      "Course Name",
+      "Course Code",
+      "Present",
+      "Total"
+    ],
+    [
+      "Algorithms",
+      "CS101",
+      "8",
+      "10"
+    ]
+  ],
+  "timetable": [
+    [
+      "Day",
+      "Course Name",
+      "Course Code",
+      "Start Time",
+      "End Time",
+      "Room",
+      "Faculty Name",
+      "Group",
+      "Type"
+    ],
+    [
+      "Mon",
+      "Algorithms",
+      "CS101",
+      "9:00 AM",
+      "9:50 AM",
+      "A-2",
+      "Sample Teacher",
+      "B",
+      "Lecture"
+    ]
+  ],
+  "marks": [
+    [
+      "Course Name",
+      "Course Code",
+      "Exam",
+      "Obtained",
+      "Max Marks"
+    ],
+    [
+      "Algorithms",
+      "CS101",
+      "Quiz 1",
+      "9",
+      "10"
+    ],
+    [
+      "Algorithms",
+      "CS101",
+      "Quiz 2",
+      "7",
+      "10"
+    ]
+  ],
+  "result": [
+    [
+      "Semester",
+      "Course Code",
+      "Course Title",
+      "Grade",
+      "Grade Point",
+      "Credits"
+    ],
+    [
+      "4",
+      "CS101",
+      "Algorithms",
+      "A",
+      "8",
+      "3"
+    ]
+  ],
+  "syllabus": [
+    [
+      "Topic",
+      "Details"
+    ],
+    [
+      "Unit 1",
+      "Sample algorithms"
+    ]
+  ],
+  "datesheet": [
+    [
+      "Course Name",
+      "Course Code",
+      "Exam Date",
+      "Time"
+    ],
+    [
+      "Algorithms",
+      "CS101",
+      "2026-12-28",
+      "9:00 AM"
+    ]
+  ],
+  "notices": [
+    [
+      "Notice Title",
+      "Date",
+      "Details"
+    ],
+    [
+      "Sample holiday",
+      "2026-12-28",
+      "Sample notice"
+    ]
+  ],
+  "messages": [
+    [
+      "Subject",
+      "Received Date",
+      "Sender"
+    ],
+    [
+      "Sample update",
+      "2026-12-28",
+      "Sample Faculty"
+    ]
+  ],
+  "fees": [
+    [
+      "Fee Type",
+      "Amount",
+      "Due Date"
+    ],
+    [
+      "Tuition",
+      "1200",
+      "2026-12-28"
+    ]
+  ],
+  "leaves": [
+    [
+      "Leave Type",
+      "From Date",
+      "Status"
+    ],
+    [
+      "Medical",
+      "2026-12-28",
+      "Approved"
+    ]
+  ],
+  "hostel": [
+    [
+      "Hostel Name",
+      "Room No"
+    ],
+    [
+      "Sample Hostel",
+      "A-12"
+    ]
+  ]
 }

@@ -112,7 +112,12 @@ fun ModuleScreen(vm: AppViewModel, kind: String, back: () -> Unit) {
         item {
             TopBar(title, back) { IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, "Add") } }
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (kind == "fees" && items.isNotEmpty()) {
+            if (kind == "fees" && items.isNotEmpty() && items.any {
+                    it.status in setOf("Payment status unavailable", "Due amount only", "Paid receipt")
+                }) {
+                Text("Full fee totals unavailable. Individual portal entries are shown below.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (kind == "fees" && items.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 val total = items.sumOf { it.amount }; val paid = items.sumOf { it.paid }
                 PortalCard(Modifier.fillMaxWidth()) {
@@ -139,7 +144,10 @@ fun ModuleScreen(vm: AppViewModel, kind: String, back: () -> Unit) {
                                 Text(item.body, style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             val meta = listOf(item.date, item.status,
-                                if (kind == "fees") "₹${"%,.0f".format(item.paid)} / ₹${"%,.0f".format(item.amount)}" else "",
+                                if (kind == "fees") when (item.status) {
+                                    "Payment status unavailable", "Due amount only", "Paid receipt" -> "₹${"%,.0f".format(item.amount)}"
+                                    else -> "₹${"%,.0f".format(item.paid)} / ₹${"%,.0f".format(item.amount)}"
+                                } else "",
                                 if (kind == "datesheet" && item.date.isNotBlank()) countdown(item.date) else ""
                             ).filter { it.isNotBlank() }.joinToString(" · ")
                             if (meta.isNotBlank()) { Spacer(Modifier.height(6.dp))

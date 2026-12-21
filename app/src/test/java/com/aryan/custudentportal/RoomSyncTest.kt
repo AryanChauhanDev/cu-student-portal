@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RoomSyncTest {
-    @Test fun browserFixturesReachStoredProfileAndAcademicFlows() {
+    @Test fun actualOfflineBrowserResponsesReachEveryStoredSection() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(app, PortalDb::class.java).build()
         try {
@@ -24,28 +24,26 @@ class RoomSyncTest {
                 val repo = Repo(db)
                 val prefs = Prefs(app)
                 prefs.save(Profile(uid = "TEST001"))
-                // Same DOM grids as scripts/check-extractor.mjs, wrapped as evaluateJavascript responses.
-                val pages = org.json.JSONObject(requireNotNull(RoomSyncTest::class.java.getResourceAsStream("/portal-pages.json"))
+                val captures = org.json.JSONObject(requireNotNull(RoomSyncTest::class.java.getResourceAsStream("/browser-responses.json"))
                     .bufferedReader().use { it.readText() })
-                var current = "profile"
+                var current: AutoSync.Step? = null
                 val report = PortalSync(extract = {
-                    val grid = pages.getJSONArray(current)
-                    val text = (0 until grid.length()).joinToString("\n") { i ->
-                        val row = grid.getJSONArray(i)
-                        (0 until row.length()).joinToString("\t") { row.getString(it) }
-                    }
-                    val json = org.json.JSONObject().put("text", text)
-                        .put("tables", org.json.JSONArray().put(grid))
-                    CuimsParser.parseWebViewResponse(org.json.JSONObject.quote(json.toString()), "TEST001")
+                    val raw = current?.let { captures.getString(it.label) }
+                        ?: org.json.JSONObject.quote("""{"tables":[[["Mentor Name","Dr Example"]]]}""")
+                    CuimsParser.parseWebViewResponse(raw, "TEST001")
                 }, navigate = { keys ->
-                    keys.firstOrNull { pages.has(it) }?.let { current = it; true } ?: false
+                    val target = AutoSync.steps.firstOrNull { it.keywords == keys } ?: AutoSync.steps.first()
+                    current = target
+                    PortalMenu.Action.OPENED
                 }, pause = {}, persist = { parsed ->
                     SyncReceipt.persist(parsed, { repo.importParsed(parsed, false, "cuims-autosync") },
                         { prefs.mergePortalProfile(parsed.profile) })
                 }).run { _, _ -> }
                 assertEquals("Saved", report["Profile"])
-                for (section in listOf("Attendance", "Timetable", "Marks", "Result"))
-                    assertEquals(section, "Saved (1)", report[section])
+                assertEquals("Saved (2)", report["Marks"])
+                for (section in AutoSync.steps.filter { it.navigate && it.label != "Marks" })
+                    assertEquals(section.label, "Saved (1)", report[section.label])
+
                 val profile = prefs.profile.first()
                 assertTrue(profile.loggedIn)
                 assertEquals("Sample Student", profile.name)
@@ -53,9 +51,18 @@ class RoomSyncTest {
                 assertEquals("BSc", profile.course)
                 assertEquals("A", profile.section)
                 assertEquals(8, repo.summaries.first().single().attended)
+                assertEquals(10, repo.summaries.first().single().total)
                 assertEquals(540, db.dao().slotsOnce().single().startMin)
-                assertEquals(9.0, repo.assessments.first().single().marks, 0.0)
+                assertEquals(listOf(7.0,9.0), repo.assessments.first().map { it.marks }.sorted())
                 assertEquals("A", repo.results.first().single().grade)
+                val modules = repo.allModuleItems.first()
+                assertEquals(AutoSync.moduleKinds.values.toSet(), modules.map { it.kind }.toSet())
+                assertEquals(1200.0, modules.single { it.kind == "fees" }.amount, 0.0)
+                assertEquals("2026-12-28", modules.single { it.kind == "datesheet" }.date)
+                assertEquals("Approved", modules.single { it.kind == "leaves" }.status)
+                assertEquals("Payment status unavailable", modules.single { it.kind == "fees" }.status)
+                for (step in AutoSync.steps.filter { it.navigate })
+                    assertNotNull(step.label, db.dao().lastSectionSync(step.label).first())
             }
         } finally { db.close() }
     }

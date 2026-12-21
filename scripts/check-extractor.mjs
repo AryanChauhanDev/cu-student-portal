@@ -14,10 +14,16 @@ const site = "https://students.cuchd.in";
 function run(origin, rows, text, password = false) {
   const table = {
     getClientRects: visible,
-    querySelectorAll: () => [{getClientRects:hidden}, ...rows.map(row => ({
-      getClientRects: visible,
-      querySelectorAll: () => row.map(innerText => ({innerText}))
-    }))]
+    querySelectorAll: () => [{getClientRects:hidden}, ...rows.map(values => {
+      const row = {
+        getClientRects: visible, closest: selector => selector.startsWith("table,")?table:null,
+        querySelectorAll: () => values.map(innerText => ({
+          innerText, getClientRects:visible, closest:selector=>selector.startsWith("tr,")?row:null, querySelector:()=>null,
+          getAttribute:()=>null
+        }))
+      };
+      return row;
+    })]
   };
   const document = {
     body: {innerText:text}, title:"Sample",

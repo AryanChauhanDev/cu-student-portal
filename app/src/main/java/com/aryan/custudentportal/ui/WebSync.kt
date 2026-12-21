@@ -53,6 +53,8 @@ import org.json.JSONObject
 object CuimsWebViewHolder {
     var webView: WebView? = null
     var loadedOnce: Boolean = false
+    data class Dashboard(val index: Int, val url: String, val uid: String)
+    var dashboard: Dashboard? = null
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -116,17 +118,16 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         }
     }
 
-    suspend fun clickNav(keywords: List<String>): Boolean {
-        val wv = webView ?: return false
-        val latch = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        wv.evaluateJavascript(PortalMenu.click(keywords)) { r ->
-            latch.complete(r != null && r.contains("clicked"))
-        }
-        return kotlinx.coroutines.withTimeoutOrNull(4000) { latch.await() } ?: false
+    suspend fun clickNav(keywords: List<String>): PortalMenu.Action {
+        val wv = webView ?: return PortalMenu.Action.RETRY
+        val latch = kotlinx.coroutines.CompletableDeferred<PortalMenu.Action>()
+        wv.evaluateJavascript(PortalMenu.click(keywords)) { latch.complete(PortalMenu.decode(it)) }
+        return kotlinx.coroutines.withTimeoutOrNull(4000) { latch.await() } ?: PortalMenu.Action.RETRY
     }
 
     suspend fun probeSignals(): LoginDetect.Signals? {
         val wv = webView ?: return null
+        if (!LoginDetect.trusted(wv.url.orEmpty())) return null
         val latch = kotlinx.coroutines.CompletableDeferred<String>()
         wv.evaluateJavascript(LoginDetect.PROBE_JS) { raw ->
             val json = try {
@@ -148,6 +149,21 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         } catch (e: Exception) { null }
     }
 
+    fun isDashboard(sig: LoginDetect.Signals): Boolean {
+        if (!LoginDetect.isLoggedIn(sig)) return false
+        val path = runCatching { java.net.URI(sig.url).path.orEmpty() }.getOrDefault("")
+        return path.contains("dashboard", true) ||
+            sig.text.contains("important links", true) && sig.text.contains("student facilitation", true)
+    }
+
+    fun rememberDashboard(sig: LoginDetect.Signals) {
+        if (!isDashboard(sig) || LoginDetect.conflicts(sig.text, vm.profile.value.uid)) return
+        val history = webView?.copyBackForwardList() ?: return
+        val item = history.currentItem ?: return
+        if (history.currentIndex >= 0 && item.url == sig.url)
+            CuimsWebViewHolder.dashboard = CuimsWebViewHolder.Dashboard(history.currentIndex, item.url, vm.profile.value.uid.trim())
+    }
+
     fun startAutoSync() {
         if (autoRunning || reviewing || result != null || diag != null) return
         if (!portalLoggedIn) {
@@ -160,27 +176,32 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         diag = null
         autoJob = scope.launch {
             try {
-                // If a detail page has no menu, return only to the exact authenticated
-                // dashboard history entry seen at the start, never to a login POST.
-                val start = webView?.copyBackForwardList()
-                val dashboard = probeSignals()?.let { signal ->
-                    LoginDetect.isLoggedIn(signal) &&
-                        listOf("important links", "student facilitation", "my university email")
-                            .any { signal.text.contains(it, true) }
-                } == true
-                suspend fun openSection(keys: List<String>): Boolean {
-                    if (loading) return false
-                    if (clickNav(keys)) return true
-                    val view = webView ?: return false
-                    if (!dashboard || start == null || start.currentIndex < 0) return false
+                // Reuse a confirmed dashboard history entry even when the user reopens
+                // the sync screen on a detail page. Never return to an unknown login POST.
+                probeSignals()?.let { rememberDashboard(it) }
+                suspend fun openSection(keys: List<String>): PortalMenu.Action {
+                    if (loading) return PortalMenu.Action.RETRY
+                    val action = clickNav(keys)
+                    if (action != PortalMenu.Action.UNAVAILABLE) return action
+                    val view = webView ?: return PortalMenu.Action.UNAVAILABLE
+                    val signals = probeSignals() ?: return PortalMenu.Action.RETRY
+                    if (!LoginDetect.trusted(signals.url) || LoginDetect.isLoginForm(signals)) return PortalMenu.Action.BLOCKED
+                    if (isDashboard(signals)) return PortalMenu.Action.UNAVAILABLE
+                    // Prefer an actual dashboard link before using history.
+                    when (clickNav(listOf("dashboard", "student dashboard", "home"))) {
+                        PortalMenu.Action.OPENED, PortalMenu.Action.EXPANDED, PortalMenu.Action.RETRY ->
+                            return PortalMenu.Action.RETRY
+                        PortalMenu.Action.BLOCKED -> return PortalMenu.Action.BLOCKED
+                        PortalMenu.Action.UNAVAILABLE -> Unit
+                    }
+                    val bookmark = CuimsWebViewHolder.dashboard ?: return PortalMenu.Action.UNAVAILABLE
+                    if (!bookmark.uid.equals(vm.profile.value.uid.trim(), true)) return PortalMenu.Action.BLOCKED
                     val history = view.copyBackForwardList()
-                    val offset = start.currentIndex - history.currentIndex
-                    if (offset >= 0 || history.getItemAtIndex(start.currentIndex)?.url != start.currentItem?.url)
-                        return false
-                    val signals = probeSignals() ?: return false
-                    if (!LoginDetect.trusted(signals.url) || LoginDetect.isLoginForm(signals)) return false
+                    val offset = bookmark.index - history.currentIndex
+                    if (offset >= 0 || history.getItemAtIndex(bookmark.index)?.url != bookmark.url)
+                        return PortalMenu.Action.UNAVAILABLE
                     view.goBackOrForward(offset)
-                    return false
+                    return PortalMenu.Action.RETRY
                 }
                 outcomes = PortalSync(
                     extract = {
@@ -212,6 +233,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
 
     fun handleSignals(sig: LoginDetect.Signals, triggerAuto: Boolean = true) {
         if (LoginDetect.conflicts(sig.text, vm.profile.value.uid)) {
+            CuimsWebViewHolder.dashboard = null
             portalLoggedIn = false
             if (!autoTriggered) vm.toast(LoginDetect.ACCOUNT_MISMATCH)
             autoTriggered = true
@@ -219,7 +241,10 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         }
         if (!LoginDetect.isLoggedIn(sig)) {
             portalLoggedIn = false
-            if (LoginDetect.isLoginForm(sig)) autoTriggered = false
+            if (LoginDetect.isLoginForm(sig)) {
+                CuimsWebViewHolder.dashboard = null
+                autoTriggered = false
+            }
         }
         if (sig.hasPasswordField) {
             passwordSeen = true
@@ -230,6 +255,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         if (LoginDetect.isLoggedIn(sig)) {
             val justLoggedIn = !portalLoggedIn
             portalLoggedIn = true
+            rememberDashboard(sig)
             passwordSeen = false
 
             if (triggerAuto && !reviewing && result == null && diag == null && !autoTriggered && !autoRunning && !showReport) {
@@ -386,11 +412,11 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(url.contains("students"), { url = "https://students.cuchd.in"; webView?.loadUrl(url) },
+            FilterChip(url.contains("students"), { url = "https://students.cuchd.in"; CuimsWebViewHolder.dashboard = null; webView?.loadUrl(url) },
                 label = { Text("students.cuchd.in", style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(32.dp))
             FilterChip(url.contains("uims"), {
-                url = "https://uims.cuchd.in"; portalLoggedIn = false
+                url = "https://uims.cuchd.in"; portalLoggedIn = false; CuimsWebViewHolder.dashboard = null
                 vm.toast("Domain badla hai — dobara login karna pad sakta hai")
                 webView?.loadUrl(url)
             },
@@ -434,6 +460,14 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            if (autoRunning && request?.isForMainFrame == true &&
+                                !LoginDetect.trusted(request.url.toString())) {
+                                error = "Navigation left CUIMS"
+                                return true
+                            }
+                            return false
+                        }
                         override fun onPageStarted(v: WebView?, u: String?, f: android.graphics.Bitmap?) {
                             loginGeneration++; attemptedForm = null
                             error = null; portalLoggedIn = false; loading = true; currentUrl = u ?: ""
@@ -549,6 +583,13 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                         Text("$section · $status", color = if (status.startsWith("Saved")) Palette.Green else Palette.Orange)
                     }
                     Text("For missing data, choose Stay in CUIMS, open the section and tap Review this page before importing. Older data may still appear.")
+                    TextButton(onClick = {
+                        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+                        val summary = outcomes.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CUIMS sync report", "App version $version\n$summary"))
+                        vm.toast("Sync status copied. No student data included.")
+                    }) { Text("Copy sync status") }
                 }
             },
             dismissButton = { TextButton(onClick = { showReport = false }) { Text("Stay in CUIMS") } },
@@ -623,7 +664,9 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.importParsed(r, replace, "cuims-webview") { result = null; go("home") }
+                    vm.importParsed(r, replace, "cuims-webview") { saved ->
+                        if (saved > 0 || vm.profile.value.loggedIn) result = null
+                    }
                 }) { Text("Confirm import") }
             },
             dismissButton = { TextButton(onClick = { result = null }) { Text("Cancel") } })

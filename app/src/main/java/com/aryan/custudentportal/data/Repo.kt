@@ -126,8 +126,8 @@ class Repo(private val db: PortalDb) {
                     if (existing == null) {
                         dao.upsertSubject(Subject(name = a.name, code = a.code, baseAttended = a.attended, baseTotal = a.total, source = source))
                     } else {
-                        val refresh = replace || (source == "cuims-autosync" &&
-                            existing.source.startsWith("cuims-") && a.total > 0 && a.attended in 0..a.total)
+                        val refresh = replace || (source.startsWith("cuims-") &&
+                            existing.source.startsWith("cuims-") && a.total >= 0 && a.attended in 0..a.total)
                         val att = if (refresh) a.attended else maxOf(existing.baseAttended, a.attended)
                         val tot = if (refresh) a.total else maxOf(existing.baseTotal, a.total)
                         dao.updateSubject(existing.copy(
@@ -162,7 +162,8 @@ class Repo(private val db: PortalDb) {
                     val existing = dao.moduleByKindTitleDate(mi.kind, mi.title, mi.date)
                     dao.upsertModuleItem(ModuleItem(
                         id = existing?.id ?: 0, kind = mi.kind, title = mi.title, body = mi.body,
-                        date = mi.date, amount = mi.amount, source = source))
+                        date = mi.date, amount = mi.amount, paid = mi.paid ?: 0.0,
+                        status = mi.status, source = source))
                     count++
                 }
                 if (count > 0) {

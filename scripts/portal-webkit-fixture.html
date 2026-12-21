@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self' about:">
+<title>Dashboard</title>
+<style>
+  body { font: 16px sans-serif; } [hidden] { display: none !important; }
+  iframe { width: 550px; height: 400px; }
+</style>
+<button type="button" aria-label="Open menu" aria-controls="menu" aria-expanded="false" onclick="toggleMenu()">☰</button>
+<nav id="menu" hidden>
+<template id="links">
+  <details id="academic">
+    <summary>Academics</summary>
+    <button type="button" data-section="profile">Student Details</button>
+    <button type="button" data-section="attendance">Attendance (Subject Wise)</button>
+    <button type="button" data-section="timetable">Class Time Table</button>
+    <button type="button" data-section="marks">Internal Assessment</button>
+    <button type="button" data-section="result">Semester Grade Card</button>
+    <button type="button" data-section="syllabus">Course Content</button>
+    <button type="button" data-section="datesheet">Exam Schedule</button>
+  </details>
+  <details id="services">
+    <summary>Student Services</summary>
+    <button type="button" data-section="notices">Announcements</button>
+    <button type="button" data-section="messages">Inbox</button>
+    <button type="button" data-section="fees">Fee Status</button>
+    <button type="button" data-section="leaves">Leave History</button>
+    <button type="button" data-section="hostel">Hostel and Mess</button>
+  </details>
+  <form onsubmit="window.invalidAction=true;return false">
+    <button type="submit">Marks</button>
+  </form>
+  <a href="https://example.invalid/attendance">Attendance</a>
+</template>
+</nav>
+<main id="content">
+  <h1>Dashboard</h1>
+  <p>Important Links</p>
+  <table><tr><td>Mentor Name</td><td>Dr Example</td></tr></table>
+</main>
+<script>
+const pages = __PAGES__;
+const names = {profile:"Student Details", attendance:"Attendance", timetable:"Time Table", marks:"Internal Marks",
+  result:"Semester Result", syllabus:"Syllabus", datesheet:"Date Sheet", notices:"Notices", messages:"Messages",
+  fees:"Fee Details", leaves:"Leave Status", hostel:"Hostel"};
+const nav = document.querySelector("#menu");
+const toggle = document.querySelector("[aria-controls=menu]");
+const content = document.querySelector("#content");
+window.invalidAction = false;
+function toggleMenu() {
+  if(document.querySelector("#links")){
+    const links=document.querySelector("#links");
+    links.replaceWith(links.content.cloneNode(true));
+    for(const button of document.querySelectorAll("[data-section]"))
+      button.addEventListener("click",()=>openSection(button.dataset.section));
+  }
+  nav.hidden = !nav.hidden;
+  toggle.setAttribute("aria-expanded", String(!nav.hidden));
+}
+function table(rows) {
+  const element = document.createElement("table");
+  rows.forEach((row,i) => {
+    const tr = element.insertRow();
+    row.forEach(value => {
+      const cell = document.createElement(i===0 ? "th" : "td");
+      cell.textContent = value;
+      tr.appendChild(cell);
+    });
+  });
+  return element;
+}
+function openSection(key) {
+  nav.hidden = true;
+  toggle.setAttribute("aria-expanded","false");
+  content.setAttribute("aria-busy","true");
+  content.textContent="Loading...";
+  document.title=names[key];
+  setTimeout(()=>{
+    const heading=document.createElement("h1");
+    heading.textContent=names[key];
+    const grid = table(key==="result" ? pages[key].map(row=>row.slice(1)) : key==="profile" ? [["Student UID","Name","Programme Name","Section","Mentor Name"],
+      ["TEST001","Sample Student","BSc","A","Dr Example"]] : pages[key]);
+    if(key==="marks"){
+      grid.rows[1].cells[0].rowSpan=2;
+      grid.rows[1].cells[1].rowSpan=2;
+      grid.rows[2].deleteCell(0);
+      grid.rows[2].deleteCell(0);
+    }
+    const hidden = table([["Subject","Present","Total"],["Hidden Subject","1","2"]]);
+    hidden.hidden=true;
+    content.replaceChildren(heading,hidden);
+    if(key==="result"){
+      const select=document.createElement("select");
+      select.setAttribute("aria-label","Semester");
+      select.innerHTML="<option>Semester 1</option><option selected>Semester 4</option>";
+      content.appendChild(select);
+    }
+    if(key==="marks"||key==="result") {
+      const frame=document.createElement("iframe");
+      frame.srcdoc="<meta charset=utf-8><h1>"+names[key]+"</h1>"+grid.outerHTML;
+      content.appendChild(frame);
+    } else if(key==="attendance"){
+      const wrapper=document.createElement("table");
+      wrapper.insertRow().insertCell().appendChild(grid);
+      content.appendChild(wrapper);
+    } else content.appendChild(grid);
+    content.setAttribute("aria-busy","false");
+  }, key==="attendance" ? 1050 : 450);
+}
+</script>

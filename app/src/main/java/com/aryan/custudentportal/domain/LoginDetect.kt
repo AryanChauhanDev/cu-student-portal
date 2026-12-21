@@ -33,21 +33,32 @@ object LoginDetect {
     )
 
     /** Menu markers: only trusted when not on the UID entry page. */
-    val menuMarkers = listOf("attendance", "timetable", "time table", "date sheet")
+    val menuMarkers = listOf("attendance", "timetable", "time table", "date sheet", "internal marks", "grade card", "semester result", "syllabus", "fee details", "leave status", "student name", "course code")
 
     val markers = strongMarkers + menuMarkers
 
     /** JS probe: returns JSON {pw,url,text}. Reads no input values. */
     const val PROBE_JS = """
 (function(){
-  var pw=Array.from(document.querySelectorAll('input[type=password]')).some(function(e){
-    return e.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
-  });
-  var txt=document.body?document.body.innerText:'';
-  if(!pw && Array.from(document.querySelectorAll('input')).some(e=>
+  var docs=[document];
+  for(var i=0;i<docs.length && docs.length<12;i++){
+    for(const frame of docs[i].querySelectorAll('iframe,frame')){
+      if(!frame.getClientRects().length||getComputedStyle(frame).visibility==='hidden')continue;
+      try{
+        if(frame.contentWindow && (frame.contentWindow.location.origin===location.origin ||
+           ['about:blank','about:srcdoc'].includes(frame.contentWindow.location.href)) && frame.contentDocument)
+          docs.push(frame.contentDocument);
+      }catch(_){}
+      if(docs.length>=12)break;
+    }
+  }
+  var pw=docs.some(doc=>Array.from(doc.querySelectorAll('input[type=password]')).some(e=>
+    e.getClientRects().length && getComputedStyle(e).visibility!=='hidden'));
+  var txt=docs.map(doc=>doc.body?.innerText||'').join('\n');
+  if(!pw && docs.some(doc=>Array.from(doc.querySelectorAll('input')).some(e=>
       /^(text|email)$/.test(e.type) && e.getClientRects().length &&
       /^(enter)?(user(id|name)?|uid|loginid|txtuserid|txtuid|txtusername)$/i.test((e.id||e.name||e.placeholder||'').replace(/[ _-]/g,'')) &&
-      e.form && Array.from(e.form.querySelectorAll('button,input[type=submit],input[type=button]')).some(b=>/^next$/i.test((b.innerText||b.value||'').trim()))))
+      e.form && Array.from(e.form.querySelectorAll('button,input[type=submit],input[type=button]')).some(b=>/^next$/i.test((b.innerText||b.value||'').trim())))))
       txt='Enter UID '+txt;
   return JSON.stringify({pw:!!pw,url:location.href,text:txt.slice(0,12000)});
 })()
@@ -99,6 +110,6 @@ object LoginDetect {
         if (path.isBlank()) return false
         val loginish = listOf("login", "signin", "sign-in", "auth", "forgot", "register")
         if (loginish.any { path.contains(it) }) return false
-        return listOf("student/", "dashboard", "attendance", "timetable", "profile").any { path.startsWith(it) }
+        return listOf("student/", "dashboard", "attendance", "timetable", "profile", "marks", "result", "syllabus", "datesheet").any { path.startsWith(it) }
     }
 }

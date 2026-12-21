@@ -1,6 +1,7 @@
 package com.aryan.custudentportal
 
 import com.aryan.custudentportal.domain.*
+import com.aryan.custudentportal.domain.PortalMenu.Action
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,7 +15,7 @@ class PortalSyncTest {
             val parsed = CuimsParser.parseWebViewResponse(raw, "TEST001")
             assertTrue(parsed.isEmpty)
             assertNotNull(parsed.problem)
-            val report = PortalSync({ parsed }, { false }, {}, { error("unexpected write") }).run { _,_ -> }
+            val report = PortalSync({ parsed }, { Action.UNAVAILABLE }, {}, { error("unexpected write") }).run { _,_ -> }
             assertEquals(12, report.size)
             assertTrue(report.values.all { it == parsed.problem })
         }
@@ -29,9 +30,9 @@ class PortalSyncTest {
     }
 
     @Test fun emptyOrMissingNeverSaves() = runBlocking {
-        val report = PortalSync({ ParseResult() }, { "attendance" in it }, {},
+        val report = PortalSync({ ParseResult() }, { if ("attendance" in it) Action.OPENED else Action.UNAVAILABLE }, {},
             { error("No persistence expected") }).run { _,_ -> }
-        assertEquals("No recognized rows",report["Attendance"])
+        assertTrue(report["Attendance"]!!.startsWith("No recognized rows"))
         assertEquals("Link unavailable",report["Marks"])
         assertFalse(report.values.any { it.startsWith("Saved") })
     }
@@ -46,7 +47,7 @@ class PortalSyncTest {
             else if (++polls < 3) ParseResult()
             else ParseResult(attendance = listOf(row))
         }, { keys ->
-            ("attendance" in keys && ++attempts == 2).also { if (it) clicked = true }
+            if ("attendance" in keys && ++attempts == 2) { clicked = true; Action.OPENED } else Action.UNAVAILABLE
         }, {}, { r ->
             assertEquals(listOf(row),r.attendance)
             SyncReceipt.persist(r, { committed = true; 1 }, { full })
@@ -80,16 +81,16 @@ class PortalSyncTest {
     @Test fun estimatedAttendanceAndMentorAloneAreNotSuccess() = runBlocking {
         val page = CuimsParser.parse("Mentor Name: Dr Example\nAlgorithms 26CAT-611 82%")
         assertTrue(page.attendance.single().estimated)
-        val report = PortalSync({ page }, { false }, {}, { r ->
+        val report = PortalSync({ page }, { Action.UNAVAILABLE }, {}, { r ->
             SyncReceipt.persist(r, { error("unexpected rows") }, { r.profile!! })
         }).run { _,_ -> }
         assertEquals("Incomplete profile",report["Profile"])
-        assertEquals("Link unavailable",report["Attendance"])
+        assertEquals("No valid rows. Check portal values",report["Attendance"])
     }
 
     @Test fun mixedValidityCannotProduceCompleteSuccess() = runBlocking {
         val page = CuimsParser.parseExtractorJson("""{"tables":[[["Subject","Present","Total","Attendance %"],["Physics","8","10","80%"],["Biology","8","10","20%"]]]}""")
-        val report = PortalSync({ page }, { false }, {}, { r ->
+        val report = PortalSync({ page }, { Action.UNAVAILABLE }, {}, { r ->
             assertEquals("Physics",r.attendance.single().name)
             assertTrue("Attendance" in r.incomplete)
             SyncReceipt.persist(r,{ 1 },{ error("unexpected profile") })
