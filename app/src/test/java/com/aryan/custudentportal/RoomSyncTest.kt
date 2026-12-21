@@ -16,6 +16,50 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RoomSyncTest {
+    @Test fun browserFixturesReachStoredProfileAndAcademicFlows() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(app, PortalDb::class.java).build()
+        try {
+            runBlocking {
+                val repo = Repo(db)
+                val prefs = Prefs(app)
+                prefs.save(Profile(uid = "TEST001"))
+                // Same DOM grids as scripts/check-extractor.mjs, wrapped as evaluateJavascript responses.
+                val pages = org.json.JSONObject(requireNotNull(RoomSyncTest::class.java.getResourceAsStream("/portal-pages.json"))
+                    .bufferedReader().use { it.readText() })
+                var current = "profile"
+                val report = PortalSync(extract = {
+                    val grid = pages.getJSONArray(current)
+                    val text = (0 until grid.length()).joinToString("\n") { i ->
+                        val row = grid.getJSONArray(i)
+                        (0 until row.length()).joinToString("\t") { row.getString(it) }
+                    }
+                    val json = org.json.JSONObject().put("text", text)
+                        .put("tables", org.json.JSONArray().put(grid))
+                    CuimsParser.parseWebViewResponse(org.json.JSONObject.quote(json.toString()), "TEST001")
+                }, navigate = { keys ->
+                    keys.firstOrNull { pages.has(it) }?.let { current = it; true } ?: false
+                }, pause = {}, persist = { parsed ->
+                    SyncReceipt.persist(parsed, { repo.importParsed(parsed, false, "cuims-autosync") },
+                        { prefs.mergePortalProfile(parsed.profile) })
+                }).run { _, _ -> }
+                assertEquals("Saved", report["Profile"])
+                for (section in listOf("Attendance", "Timetable", "Marks", "Result"))
+                    assertEquals(section, "Saved (1)", report[section])
+                val profile = prefs.profile.first()
+                assertTrue(profile.loggedIn)
+                assertEquals("Sample Student", profile.name)
+                assertEquals("Dr Example", profile.mentor)
+                assertEquals("BSc", profile.course)
+                assertEquals("A", profile.section)
+                assertEquals(8, repo.summaries.first().single().attended)
+                assertEquals(540, db.dao().slotsOnce().single().startMin)
+                assertEquals(9.0, repo.assessments.first().single().marks, 0.0)
+                assertEquals("A", repo.results.first().single().grade)
+            }
+        } finally { db.close() }
+    }
+
     @Test fun repeatedImportsPreserveLinkedRecordsAndRefreshCorrections() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(context, PortalDb::class.java).build()

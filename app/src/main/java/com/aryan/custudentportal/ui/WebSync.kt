@@ -75,12 +75,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var portalLoggedIn by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf<ParseResult?>(null) }
-    // Guided one-tap sync: user picks Attendance/Timetable/Marks, app navigates
-    // via the portal menu link, then auto-extracts on the new page -> review.
-    var pendingTarget by remember { mutableStateOf<String?>(null) }
-    var guidedBusy by remember { mutableStateOf(false) }
-    val extractRef = remember { mutableStateOf<() -> Unit>({}) }
-    val guidedRef = remember { mutableStateOf<(String) -> Unit>({}) }
+    var reviewing by remember { mutableStateOf(false) }
     // Auto Sync sequence state
     var autoRunning by remember { mutableStateOf(false) }
     var autoStep by remember { mutableStateOf("") }
@@ -90,69 +85,35 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     var autoTriggered by remember { mutableStateOf(false) }
     var autoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    fun extractNow() {
-        val wv = webView
-        if (wv == null) { vm.toast("Portal abhi load ho raha hai"); guidedBusy = false; return }
-        loading = true
-        wv.evaluateJavascript(CuimsParser.EXTRACT_JS) { raw ->
-            scope.launch {
-                val parsed = withContext(Dispatchers.Default) {
-                    val json = try {
-                        if (raw == null || raw == "null") "{}"
-                        else JSONObject("{\"v\":$raw}").optString("v")
-                    } catch (e: Exception) { "{}" }
-                    CuimsParser.parseExtractorJson(json, vm.profile.value.uid)
-                }
-                loading = false
-                guidedBusy = false
-                if (parsed.problem != null) vm.toast(parsed.problem)
-                else if (parsed.isEmpty) {
-                    diag = parsed
-                } else {
-                    result = parsed
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-            }
-        }
-    }
-    extractRef.value = { extractNow() }
-
-    fun guidedSync(label: String) {
-        val wv = webView
-        if (wv == null) { vm.toast("Portal abhi load ho raha hai"); return }
-        diag = null
-        guidedBusy = true
-        pendingTarget = label
-        wv.evaluateJavascript(PortalMenu.click(listOf(label.lowercase()))) { r ->
-            if (r == null || !r.contains("clicked")) {
-                pendingTarget = null
-                guidedBusy = false
-                vm.toast("$label ka link is page par nahi mila — portal menu (☰) se kholo, phir Sync dabao")
-            } else {
-                vm.toast("$label page khul raha hai… data khud sync hoga")
-                // Safety: if navigation never finishes, extract whatever is open.
-                scope.launch {
-                    delay(12000)
-                    if (pendingTarget == label) { pendingTarget = null; extractRef.value() }
-                }
-            }
-        }
-    }
-    guidedRef.value = { guidedSync(it) }
-
     suspend fun extractSuspend(): ParseResult {
-        val wv = webView ?: return ParseResult()
-        val latch = kotlinx.coroutines.CompletableDeferred<String>()
-        wv.evaluateJavascript(CuimsParser.EXTRACT_JS) { raw ->
-            val json = try {
-                if (raw == null || raw == "null") "{}"
-                else JSONObject("{\"v\":$raw}").optString("v")
-            } catch (e: Exception) { "{}" }
-            latch.complete(json)
+        val wv = webView ?: return ParseResult(problem = "No page response")
+        val latch = kotlinx.coroutines.CompletableDeferred<String?>()
+        wv.evaluateJavascript(CuimsParser.EXTRACT_JS) { latch.complete(it) }
+        return kotlinx.coroutines.withTimeoutOrNull(8000) {
+            val raw = latch.await()
+            val uid = vm.profile.value.uid
+            withContext(Dispatchers.Default) { CuimsParser.parseWebViewResponse(raw, uid) }
+        } ?: ParseResult(problem = "Extraction timed out")
+    }
+
+    fun reviewPage() {
+        if (!portalLoggedIn || autoRunning || reviewing || loading || error != null) return
+        reviewing = true
+        scope.launch {
+            try {
+                val parsed = extractSuspend()
+                when {
+                    parsed.problem != null -> vm.toast(parsed.problem)
+                    parsed.isEmpty -> diag = parsed
+                    else -> {
+                        result = parsed
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+            } finally {
+                reviewing = false
+            }
         }
-        val json = kotlinx.coroutines.withTimeoutOrNull(8000) { latch.await() } ?: return ParseResult(problem = "Extraction timed out")
-        if (json == "{}") return ParseResult(problem = "No page response")
-        return withContext(Dispatchers.Default) { CuimsParser.parseExtractorJson(json, vm.profile.value.uid) }
     }
 
     suspend fun clickNav(keywords: List<String>): Boolean {
@@ -188,7 +149,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     }
 
     fun startAutoSync() {
-        if (autoRunning) return
+        if (autoRunning || reviewing || result != null || diag != null) return
         if (!portalLoggedIn) {
             vm.toast("Pehle login karo — login hote hi Auto Sync khud chalega")
             return
@@ -271,7 +232,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             portalLoggedIn = true
             passwordSeen = false
 
-            if (triggerAuto && !autoTriggered && !autoRunning && !showReport) {
+            if (triggerAuto && !reviewing && result == null && diag == null && !autoTriggered && !autoRunning && !showReport) {
                 autoTriggered = true
                 if (justLoggedIn) vm.toast("Login ho gaya — Auto Sync shuru ho raha hai")
                 startAutoSync()
@@ -283,7 +244,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     // logged-in dashboard + tap = "Pehle login karo"). If detection is still
     // uncertain but no password/UID page is showing, user tap is not sufficient.
     fun onAutoSyncTap() {
-        if (autoRunning) return
+        if (autoRunning || reviewing || result != null || diag != null) return
         scope.launch {
             val sig = if (loading || error != null) null else probeSignals()
             if (sig != null) handleSignals(sig, triggerAuto = false)
@@ -344,7 +305,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     LaunchedEffect(webView) {
         if (webView == null) return@LaunchedEffect
         while (true) {
-            if (!showReport && !autoRunning && !loading && error == null) probeSignals()?.let {
+            if (!showReport && !autoRunning && !reviewing && !loading && error == null) probeSignals()?.let {
                 handleSignals(it)
                 if (LoginDetect.conflicts(it.text, vm.profile.value.uid)) return@let
                 if (!it.hasPasswordField) {
@@ -436,16 +397,11 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                 label = { Text("uims.cuchd.in", style = MaterialTheme.typography.labelSmall) },
                 modifier = Modifier.height(32.dp))
         }
-        if (portalLoggedIn) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("Login ho gaya ✓ Auto Sync sab data khud le aayega — Profile, Attendance, Timetable, Marks, Result.",
-                    style = MaterialTheme.typography.bodySmall, color = Palette.Green)
-                Spacer(Modifier.height(6.dp))
-                Button(onClick = { tapRef.value() }, enabled = !autoRunning,
-                    modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Outlined.Sync, null); Spacer(Modifier.width(8.dp))
-                    Text("Auto Sync — sab data ek saath", style = MaterialTheme.typography.labelLarge)
-                }
+        if (!autoRunning && portalLoggedIn) {
+            TextButton(onClick = { reviewPage() },
+                enabled = !loading && !reviewing && error == null && LoginDetect.trusted(currentUrl),
+                modifier = Modifier.fillMaxWidth()) {
+                Text(if (reviewing) "Reading page…" else "Review this page before importing")
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -485,12 +441,6 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                         override fun onPageFinished(v: WebView?, u: String?) {
                             loading = false; currentUrl = u ?: ""
                             CookieManager.getInstance().flush()
-                            // Guided sync: user chose a target, we navigated via the
-                            // portal menu — now auto-extract once the page settles.
-                            if (pendingTarget != null) {
-                                pendingTarget = null
-                                scope.launch { delay(1500); extractRef.value() }
-                            }
                             if (error == null && !autoRunning) scope.launch { probeSignals()?.let { handleSignals(it) } }
                         }
                         override fun onReceivedError(v: WebView?, req: WebResourceRequest?, e: WebResourceError?) {
@@ -551,7 +501,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
             }
         }
         Text(
-            "Login ke baad sab data khud sync hoga — website ghumna nahi padega.",
+            "Auto Sync checks available sections. Review the report for saved data.",
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -559,7 +509,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         Button(onClick = { tapRef.value() }, enabled = !autoRunning,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 12.dp).height(54.dp), shape = RoundedCornerShape(14.dp)) {
             Icon(Icons.Outlined.Sync, null); Spacer(Modifier.width(8.dp))
-            Text("Auto Sync — sab data ek saath", style = MaterialTheme.typography.labelLarge)
+            Text("Auto Sync", style = MaterialTheme.typography.labelLarge)
         }
         if (showPaste) {
             Spacer(Modifier.height(12.dp))
@@ -588,7 +538,8 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         val saved = outcomes.values.count { it.startsWith("Saved") }
         AlertDialog(onDismissRequest = { showReport = false },
             title = { Text(when (saved) {
-                0 -> "No complete section confirmed"
+                0 -> if (outcomes.values.any { it.startsWith("Partial") || it == "Incomplete profile" })
+                    "Incomplete sync" else "No saves confirmed"
                 AutoSync.steps.size -> "Sync saved"
                 else -> "Partial sync"
             }) },
@@ -597,7 +548,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                     outcomes.forEach { (section, status) ->
                         Text("$section · $status", color = if (status.startsWith("Saved")) Palette.Green else Palette.Orange)
                     }
-                    Text("Missing data? Open that page in CUIMS and use page sync. Unrefreshed sections may show older data.")
+                    Text("For missing data, choose Stay in CUIMS, open the section and tap Review this page before importing. Older data may still appear.")
                 }
             },
             dismissButton = { TextButton(onClick = { showReport = false }) { Text("Stay in CUIMS") } },
@@ -611,22 +562,22 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         if (isDashboard)
-                            "Auto Sync me koi data nahi mila. Dobara try karo — sahi pages khud khulenge, data khud sync hoga."
+                            "Open the section in the portal menu, then review that page."
                         else
-                            "Auto Sync me koi data nahi mila. Login pakka karke dobara Auto Sync dabao.",
+                            "No recognized data on this page. Check that the records are visible in CUIMS.",
                         style = MaterialTheme.typography.bodyMedium)
                     if (portalLoggedIn) {
                         Button(onClick = { diag = null; tapRef.value() },
                                 Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp)) {
-                                Text("Auto Sync — sab data ek saath", style = MaterialTheme.typography.labelLarge)
+                                Text("Auto Sync", style = MaterialTheme.typography.labelLarge)
                             }
                     }
-                    Text("Abhi khula page: ${d.pageTitle.ifBlank { "(title nahi mila)" }} (${d.pageType})",
+                    Text("Page type: ${d.pageType}",
                         style = MaterialTheme.typography.bodySmall)
                     Text("Host: ${android.net.Uri.parse(d.pageUrl.ifBlank { currentUrl }).host.orEmpty()}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Tables: ${d.tablesFound} · Rows: ${d.rowsFound} · Subjects: 0" +
-                        if (d.filteredCount > 0) " · ${d.filteredCount} bakwas rows filter hue" else "",
+                        if (d.filteredCount > 0) " · ${d.filteredCount} rows skipped" else "",
                         style = MaterialTheme.typography.bodySmall)
                     if (!portalLoggedIn)
                         Text("Lagta hai login abhi pura nahi hua — pehle UID, password aur captcha bhar kar login karo.",
@@ -648,7 +599,7 @@ fun CuimsSyncScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = Palette.Green)
                     }
                     if (r.filteredCount > 0)
-                        Text("${r.filteredCount} bakwas rows filter hue (survey/documents/notice) — import nahi honge.",
+                        Text("${r.filteredCount} rows skipped (survey/documents/notice) — import nahi honge.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     r.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Orange) }
                     r.attendance.take(20).forEach { a ->

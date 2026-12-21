@@ -9,6 +9,25 @@ class PortalSyncTest {
     private val row = ParsedAttendance("Algorithms","CS101",24,30,80.0)
     private val full = ParsedProfile("Sample Student","BSc","A","Dr Example")
 
+    @Test fun webViewEvaluationFailuresAreNotEmptyPages() = runBlocking {
+        for (raw in listOf(null, "null", "undefined", "{}", "42", "\"{}\"", "\"oops\"")) {
+            val parsed = CuimsParser.parseWebViewResponse(raw, "TEST001")
+            assertTrue(parsed.isEmpty)
+            assertNotNull(parsed.problem)
+            val report = PortalSync({ parsed }, { false }, {}, { error("unexpected write") }).run { _,_ -> }
+            assertEquals(12, report.size)
+            assertTrue(report.values.all { it == parsed.problem })
+        }
+    }
+
+    @Test fun webViewErrorsAndUidConflictsSurviveResponseDecoding() {
+        fun decoded(json: String) = CuimsParser.parseWebViewResponse(org.json.JSONObject.quote(json), "TEST001")
+        assertEquals(LoginDetect.ACCOUNT_MISMATCH, decoded("""{"text":"Student UID: TEST002"}""").problem)
+        assertEquals("Sign in again", decoded("""{"error":"login"}""").problem)
+        assertEquals("Extraction failed", decoded("""{"error":"origin"}""").problem)
+        assertNull(decoded("""{"tables":[]}""").problem)
+    }
+
     @Test fun emptyOrMissingNeverSaves() = runBlocking {
         val report = PortalSync({ ParseResult() }, { "attendance" in it }, {},
             { error("No persistence expected") }).run { _,_ -> }

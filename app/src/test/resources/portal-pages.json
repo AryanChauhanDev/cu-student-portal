@@ -1,0 +1,7 @@
+{
+  "profile": [["Mentor Name","Dr Example"],["Student Name","Sample Student"],["Programme Name","BSc"],["Section","A"]],
+  "attendance": [["Course Name","Course Code","Present","Total"],["Algorithms","CS101","8","10"]],
+  "timetable": [["Day","Course Name","Course Code","Start Time","End Time","Room","Faculty Name","Group","Type"],["Mon","Algorithms","CS101","9:00 AM","9:50 AM","A-2","Sample Teacher","B","Lecture"]],
+  "marks": [["Course Name","Course Code","Exam","Obtained","Max Marks"],["Algorithms","CS101","Quiz 1","9","10"]],
+  "result": [["Semester","Course Code","Course Title","Grade","Grade Point","Credits"],["4","CS101","Algorithms","A","8","3"]]
+}

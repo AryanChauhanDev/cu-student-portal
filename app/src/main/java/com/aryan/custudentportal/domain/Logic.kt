@@ -533,9 +533,11 @@ object CuimsParser {
     var tables=document.querySelectorAll('table,[role=table],[role=grid]');
     out.tables_found=tables.length;
     for(var i=0;i<tables.length && out.tables.length<12;i++){
-      if(!tables[i].getClientRects().length)continue;\n      var rows=[];var trs=tables[i].querySelectorAll('tr,[role=row]');
+      if(!tables[i].getClientRects().length)continue;
+      var rows=[];var trs=tables[i].querySelectorAll('tr,[role=row]');
       for(var j=0;j<trs.length && rows.length<200;j++){
-        if(!trs[j].getClientRects().length)continue;\n        var cells=[];var tds=trs[j].querySelectorAll('th,td,[role=columnheader],[role=cell],[role=gridcell]');
+        if(!trs[j].getClientRects().length)continue;
+        var cells=[];var tds=trs[j].querySelectorAll('th,td,[role=columnheader],[role=cell],[role=gridcell]');
         for(var k=0;k<tds.length;k++){cells.push((tds[k].innerText||'').replace(/\s+/g,' ').trim());}
         if(cells.some(function(c){return c.length>0;}))rows.push(cells);
       }
@@ -563,6 +565,16 @@ object CuimsParser {
   }catch(e){return JSON.stringify({error:String(e)});}
 })()
 """.trimIndent()
+
+    /** evaluateJavascript returns a JSON-quoted string, or null on script failure. */
+    fun parseWebViewResponse(raw: String?, expectedUid: String): ParseResult {
+        if (raw == null || raw == "null") return ParseResult(problem = "No page response")
+        val payload = try {
+            org.json.JSONArray("[$raw]").get(0) as? String
+        } catch (_: org.json.JSONException) { null }
+        if (payload.isNullOrBlank() || payload == "{}") return ParseResult(problem = "Invalid page response")
+        return parseExtractorJson(payload, expectedUid)
+    }
 
     /** Convert extractor JSON (tables + div blocks + text) into ParseResult with diagnostics. */
     fun parseExtractorJson(json: String, expectedUid: String = ""): ParseResult {

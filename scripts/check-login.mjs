@@ -88,3 +88,4 @@ for(const scenario of ["next","submit","captcha","untrusted","foreign","mismatch
   count++;
 }
 console.log(count+" browser fixtures passed");
+import "./check-extractor.mjs";
