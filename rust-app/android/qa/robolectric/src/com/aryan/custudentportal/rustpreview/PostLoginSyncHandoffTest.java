@@ -612,4 +612,26 @@ public class PostLoginSyncHandoffTest {
             s.reply(wire("staged-wrong-observed-link-attendance"));s.noMoreReadsOrWrites(PROFILE);
         }
     }
+
+    @Test public void unavailableProfileChainSectionSkipsWithoutInventingSavedRows() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.beginProfileBoundCollection();
+            assertArrayEquals(new String[]{"staged-capture","attendance"},s.take());
+            s.reply(wire("transition-capture-attendance"));
+            assertArrayEquals(new String[]{"staged-menu-link","attendance"},s.take());
+            s.reply(NO_SECTION); // explicit unavailable is not an identity-boundary rejection
+            for(int i=0;i<10;i++) {
+                String[] ask=s.take();assertEquals("staged-capture",ask[0]);
+                assertNotEquals("attendance",ask[1]);s.reply(wire(ask[1]));
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue(academicFiles(s.dir).isEmpty());s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue(academicFiles(s.dir).isEmpty());s.reply(wire("bootstrap-profile-identity"));settle(1000);
+            if(ShadowAlertDialog.getLatestAlertDialog()!=null) ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            s.c.windowFocusChanged(true);waitFor(s.activity,"Unlock saved academics");
+            assertNull(field(s.activity,"portal").get(s.activity));
+            saveSyntheticDatabaseReceipt("unavailable-attendance-partial",s.dir);
+        }
+    }
 }
