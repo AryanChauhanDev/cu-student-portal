@@ -246,6 +246,29 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     u8::from(s.auto.begin(&origin, Instant::now()))
 }
 #[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeBeginAutoSectionsFromIdentity(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    origin: JString,
+    wire: JString,
+    root: JString,
+    g: jlong,
+) -> jni::sys::jboolean {
+    let Some(s) = session(h) else { return 0 };
+    let Ok(mut s) = s.lock() else { return 0 };
+    s.invalidate();
+    let (Some(origin), Some(wire), Some(root), Ok(epoch)) = (
+        string(&mut env, &origin, 64),
+        string(&mut env, &wire, 1024),
+        string(&mut env, &root, 4096),
+        u64::try_from(g),
+    ) else {
+        return 0;
+    };
+    u8::from(s.auto.begin_after_identity(&origin, &wire, Path::new(&root), epoch, Instant::now()))
+}
+#[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSectionStage(
     mut env: JNIEnv,
     _: JClass,

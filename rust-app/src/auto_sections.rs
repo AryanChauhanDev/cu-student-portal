@@ -73,6 +73,42 @@ impl AutoSections {
         });
         true
     }
+    /// One-shot automatic preview starts only after a fresh verified official
+    /// identity. This read-only check never binds a new account or opens its
+    /// academic store; a final confirmed write is still independently guarded.
+    pub(crate) fn begin_after_identity(
+        &mut self,
+        origin: &str,
+        wire: &str,
+        root: &Path,
+        epoch: u64,
+        now: Instant,
+    ) -> bool {
+        self.end();
+        let Ok(uid) = confirmed_visible_identity(origin, wire) else {
+            return false;
+        };
+        if epoch == 0 {
+            return false;
+        }
+        match crate::account_alias::bound_after_system_unlock(root) {
+            Ok(None) => {}
+            Ok(Some(alias))
+                if crate::account_alias::existing_binding(root, &uid)
+                    .is_ok_and(|found| found == Some(alias)) => {}
+            _ => return false,
+        }
+        if !self.begin(origin, now) {
+            return false;
+        }
+        let Some(state) = self.state.as_mut() else {
+            return false;
+        };
+        state.uid = Some(uid);
+        state.last_epoch = epoch;
+        true
+    }
+
     fn current(&mut self, origin: &str, epoch: u64, now: Instant) -> Option<&mut State> {
         if !self.state.as_ref().is_some_and(|s| {
             origin == s.origin && now < s.until && epoch > 0 && epoch >= s.last_epoch
@@ -238,5 +274,92 @@ impl AutoSections {
             })
             .collect();
         Ok(BatchReceipt { groups })
+    }
+}
+
+#[cfg(all(test, unix))]
+mod handoff_tests {
+    use super::*;
+    use serde_json::json;
+    use std::{os::unix::fs::DirBuilderExt, path::PathBuf};
+
+    const ORIGIN: &str = "https://students.cuchd.in";
+    const OWNER: &str = "QAPORTAL771";
+    const OTHER: &str = "QAPORTAL772";
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static ID: AtomicUsize = AtomicUsize::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "cu-auto-handoff-{}-{}",
+                std::process::id(),
+                ID.fetch_add(1, Ordering::Relaxed),
+            ));
+            std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    fn identity(uid: &str) -> String {
+        json!({"ok":true, "origin":ORIGIN, "studentUid":uid}).to_string()
+    }
+    fn profile(uid: &str) -> String {
+        json!({"ok":true,"origin":ORIGIN,"studentUid":uid,"section":"profile",
+            "selectedSemester":null,"officialCgpa":null,
+            "profile":[["Student Name","Synthetic Student"]],
+            "tables":[],"truncated":false,"rejectedRows":0}).to_string()
+    }
+
+    #[test]
+    fn post_login_auto_handoff_is_read_only_and_pins_student_and_epoch() {
+        let f = Fixture::new();
+        let now = Instant::now();
+        let mut flow = AutoSections::default();
+        let android_wire = serde_json::to_string(&identity(OWNER)).unwrap();
+        assert!(flow.begin_after_identity(ORIGIN, &android_wire, &f.0, 9, now));
+        assert!(std::fs::read_dir(&f.0).unwrap().next().is_none());
+        assert_eq!(flow.stage(Section::Profile, &profile(OWNER), ORIGIN, 8, now), AutoRead::WrongAccount);
+        assert!(!flow.begin_after_identity(ORIGIN, &android_wire, &f.0, 0, now));
+
+        assert!(flow.begin_after_identity(ORIGIN, &android_wire, &f.0, 9, now));
+        assert_eq!(flow.stage(Section::Profile, &profile(OTHER), ORIGIN, 9, now), AutoRead::WrongAccount);
+        assert!(flow.summary(now).is_err());
+
+        assert!(flow.begin_after_identity(ORIGIN, &android_wire, &f.0, 9, now));
+        assert_eq!(flow.stage(Section::Profile, &profile(OWNER), ORIGIN, 9, now), AutoRead::Ready);
+        assert!(std::fs::read_dir(&f.0).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn post_login_auto_handoff_denies_foreign_malformed_and_signed_out_documents() {
+        let f = Fixture::new();
+        let now = Instant::now();
+        let binding = crate::account_alias::bind_confirmed(&f.0, OWNER).unwrap();
+        let dir = f.0.join("cu-account-alias-v1");
+        let database = std::fs::read(dir.join("aliases.sqlite")).unwrap();
+        let lock = std::fs::read(dir.join("registry.lock")).unwrap();
+        let mut flow = AutoSections::default();
+        assert!(flow.begin_after_identity(ORIGIN, &identity(OWNER), &f.0, 1, now));
+        for denied in [
+            identity(OTHER),
+            identity(OWNER).replace(ORIGIN, "https://uims.cuchd.in"),
+            json!({"ok":false,"error":"sign_in"}).to_string(),
+            json!({"ok":false,"error":"missing_student_uid"}).to_string(),
+            json!({"ok":false,"error":"ambiguous_student_uid"}).to_string(),
+            "{}".into(),
+        ] {
+            assert!(!flow.begin_after_identity(ORIGIN, &denied, &f.0, 1, now));
+            assert_eq!(flow.stage(Section::Profile, &profile(OWNER), ORIGIN, 1, now), AutoRead::WrongAccount);
+        }
+        assert_eq!(crate::account_alias::existing_binding(&f.0, OWNER).unwrap(), Some(binding));
+        assert_eq!(std::fs::read(dir.join("aliases.sqlite")).unwrap(), database);
+        assert_eq!(std::fs::read(dir.join("registry.lock")).unwrap(), lock);
+        assert_eq!(std::fs::read_dir(&f.0).unwrap().count(), 1);
     }
 }

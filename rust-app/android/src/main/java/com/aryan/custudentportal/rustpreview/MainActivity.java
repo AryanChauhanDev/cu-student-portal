@@ -158,6 +158,8 @@ public final class MainActivity extends Activity {
     private static native String nativeCommitSectionWithOfflineSession(
             long session, String key, String wire, String origin, String root, long epoch, long offlineHandle);
     private static native boolean nativeBeginAutoSections(long session, String origin);
+    private static native boolean nativeBeginAutoSectionsFromIdentity(
+            long session, String origin, String wire, String root, long epoch);
     private static native int nativeAutoSectionStage(long session, String key, String wire, String origin, String root, long epoch);
     private static native String nativeSectionLink(long session, String key, String wire, String origin, String canonicalPath, String root, long epoch);
     private static native String nativeAutoSummary(long session);
@@ -206,6 +208,9 @@ public final class MainActivity extends Activity {
             return nativeCommitSectionWithOfflineSession(session, key, wire, origin, root, epoch, handle);
         }
         @Override public boolean beginAuto(long session, String origin) { return nativeBeginAutoSections(session, origin); }
+        @Override public boolean beginAutoFromIdentity(long session, String origin, String wire, String root, long epoch) {
+            return nativeBeginAutoSectionsFromIdentity(session,origin,wire,root,epoch);
+        }
         @Override public int autoStage(long session, String key, String wire, String origin, String root, long epoch) {
             return nativeAutoSectionStage(session, key, wire, origin, root, epoch);
         }
@@ -1357,8 +1362,9 @@ public final class MainActivity extends Activity {
     private void showOfficialPortal(String officialEntry) {
         portal = new WebView(this);
         setupWebView(portal, true);
-        // No JS interface or credential access. Only the packaged read-only
-        // capture is evaluated, after an explicit Review or Save tap.
+        // No JS interface or credential access. Only fixed packaged capture
+        // code is evaluated on a committed official document for this explicit
+        // user-opened Login or Sync visit, or on an explicit review tap.
         portal.setSaveEnabled(false);
         portal.setWebChromeClient(new LeastPrivilegeChromeClient());
         portal.setWebViewClient(new OfficialPortalClient());
@@ -1367,7 +1373,7 @@ public final class MainActivity extends Activity {
         attendanceSession=nativeNewAttendanceSession();
         reviewGate.open(portal,attendanceSession,resumed);
         present(portalLayout());
-        updateReviewControls("Attendance review is optional. Sign in on CUIMS yourself.");
+        updateReviewControls("Sign in on CUIMS yourself. After verification, CUIMS sync saves supported records on this device.");
         portal.loadUrl(officialEntry);
     }
 

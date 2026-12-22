@@ -16,7 +16,9 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import com.aryan.custudentportal.rustpreview.OfficialSectionController.Document;
 import com.aryan.custudentportal.rustpreview.OfficialSectionController.Read;
@@ -46,6 +48,7 @@ final class PortalSections {
         String review(long session, String key, String wire, String origin, long epoch);
         String commit(long session, String key, String wire, String origin, String root, long epoch,long offlineHandle);
         boolean beginAuto(long session, String origin);
+        boolean beginAutoFromIdentity(long session, String origin, String wire, String root, long epoch);
         int autoStage(long session, String key, String wire, String origin, String root, long epoch);
         String approveLink(long session, String key, String wire, String origin, String path, String root, long epoch);
         String summary(long session);
@@ -61,6 +64,9 @@ final class PortalSections {
     private static final long FLOW_MILLIS = 5 * 60 * 1000L;
     private static final long NAVIGATION_TIMEOUT_MILLIS = 12_000L;
     private static final long READ_SETTLE_MILLIS = 350L;
+    private static final int MAX_IDENTITY_RECHECKS = 4;
+    private static final int MAX_IDENTITY_WIRE = 1024;
+    private static final long IDENTITY_RECHECK_MILLIS = 500L;
     private final Activity activity;
     private final Handler ui;
     private final ExecutorService worker;
@@ -77,6 +83,8 @@ final class PortalSections {
     private boolean starting;
     private boolean retired;
     private boolean overlayShown;
+    private boolean loginPreviewArmed;
+    private Document loginProbeDocument;
     private Flow flow;
 
     private int chosen=Section.ATTENDANCE.ordinal();
@@ -100,6 +108,9 @@ final class PortalSections {
         close();
         pane = view;
         asset = packagedAsset;
+        // Only called when the user opens CUIMS through native Login or Sync.
+        // One foreground handoff per visit. No background collection or rearm.
+        loginPreviewArmed = packagedAsset != null;
     }
 
     View controls() {
@@ -129,7 +140,10 @@ final class PortalSections {
             @Override public void run() { save(); }
         });
         cancel = button(row, "Cancel review", new Runnable() {
-            @Override public void run() { cancel("Review closed. Closing it does not undo a Save already accepted."); }
+            @Override public void run() {
+                disarmLoginPreview();
+                cancel("Sync or review closed. Closing it does not undo a save already accepted.");
+            }
         });
         panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         progress = new TextView(activity);
@@ -137,7 +151,7 @@ final class PortalSections {
         UiChrome.text(progress, UiChrome.dialogDark(activity), false);
         progress.setPadding(UiChrome.dp(activity, 4), UiChrome.dp(activity, 4), UiChrome.dp(activity, 4), 0);
         panel.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        refresh("Auto Sync may open a standard Academics navigation menu. It does not submit forms or save records. Custom menus need your tap.");
+        refresh("After you sign in, this app checks and saves supported records for your verified account. It never submits CUIMS forms.");
         return panel;
     }
 
@@ -189,7 +203,8 @@ final class PortalSections {
         save.setVisibility(canSave ? View.VISIBLE : View.GONE);
         save.setEnabled(canSave);
         save.setText(flow != null && flow.auto ? "Save collected records" : "Save reviewed rows");
-        cancel.setVisibility(!idle || overlayShown ? View.VISIBLE : View.GONE);
+        cancel.setText(loginPreviewArmed || flow != null && flow.autoCommit ? "Cancel sync" : "Cancel review");
+        cancel.setVisibility(!idle || overlayShown || loginPreviewArmed ? View.VISIBLE : View.GONE);
         if (message != null) progress.setText(message);
     }
 
@@ -232,6 +247,7 @@ final class PortalSections {
             else takeStep(current, next);
         } else {
             refresh(null);
+            queueLoginPreview();
         }
     }
 
@@ -244,17 +260,21 @@ final class PortalSections {
         documentEpoch++;
         committedUrl = sameDocument ? url : null;
         cancel("The visible page changed. Start a fresh section review.");
+        if (sameDocument) queueLoginPreview();
     }
 
     void pause() {
+        disarmLoginPreview();
         cancel("Section review ended when the app left the foreground.");
     }
 
     void resume() {
         refresh(null);
+        queueLoginPreview();
     }
 
     void close() {
+        disarmLoginPreview();
         cancel(null);
         pane = null; asset = null; committedUrl = null; documentEpoch = 0;
         selector = null; manual = null; auto = null; save = null; cancel = null; progress = null;
@@ -294,21 +314,94 @@ final class PortalSections {
     boolean hasActiveReview() { return starting || flow != null || overlayShown; }
 
     void stopForOtherReview() {
+        disarmLoginPreview();
         cancel("Section review closed. Closing does not undo any Save already accepted.");
     }
 
-    private void begin(final boolean automatic) {
+    private void disarmLoginPreview() {
+        loginPreviewArmed = false;
+        loginProbeDocument = null;
+    }
+
+    private void queueLoginPreview() {
+        final Document doc = currentDocument();
+        if (!loginPreviewArmed || doc == null || flow != null || starting || doc.same(loginProbeDocument)) return;
+        loginProbeDocument = doc;
+        ui.postDelayed(() -> probeLogin(doc, 0), READ_SETTLE_MILLIS);
+    }
+
+    private boolean loginProbeIsCurrent(Document doc) {
+        return loginPreviewArmed && !starting && flow == null && doc == loginProbeDocument
+                && doc.same(currentDocument()) && host.checkScreen() == DeviceAdmission.Verdict.ALLOW;
+    }
+
+    private void probeLogin(final Document doc, final int rechecks) {
+        if (!loginProbeIsCurrent(doc)) return;
+        pane.evaluateJavascript(expression("identity", null, doc.origin), wire -> {
+            if (!loginProbeIsCurrent(doc)) return;
+            JSONObject parsed = smallWireObject(wire);
+            if (parsed == null) return;
+            if (Boolean.TRUE.equals(parsed.opt("ok")) && parsed.length() == 3
+                    && parsed.has("studentUid") && doc.origin.equals(parsed.opt("origin"))) {
+                // This shape only selects the worker preflight. Native must
+                // parse it, match any existing account, and seed this run's
+                // identity before any collection or navigation can begin.
+                begin(true, wire);
+            } else if (pendingIdentity(parsed) && rechecks < MAX_IDENTITY_RECHECKS) {
+                ui.postDelayed(() -> probeLogin(doc, rechecks + 1), IDENTITY_RECHECK_MILLIS);
+            } else if (pendingIdentity(parsed)) {
+                refresh("CUIMS did not show a Student UID yet. Open your CUIMS profile, then try Auto Sync preview. Nothing was saved.");
+            } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "sign_in".equals(parsed.opt("error"))) {
+                // No polling a login form. Wait for the next document commit.
+                refresh("Complete sign-in on CUIMS. Sync starts after the app verifies your student account.");
+            } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "ambiguous_student_uid".equals(parsed.opt("error"))) {
+                disarmLoginPreview();
+                refresh("CUIMS showed conflicting student IDs. Nothing was saved.");
+            }
+        });
+    }
+
+    private static JSONObject smallWireObject(String wire) {
+        if (wire == null || wire.length() < 2 || wire.length() > MAX_IDENTITY_WIRE
+                || wire.charAt(0) != '"' || wire.charAt(wire.length() - 1) != '"') return null;
+        try {
+            Object inside = new JSONTokener(wire).nextValue();
+            return inside instanceof String ? new JSONObject((String) inside) : null;
+        } catch (JSONException invalid) {
+            return null;
+        }
+    }
+
+    private static boolean pendingIdentity(JSONObject wire) {
+        return wire != null && wire.length() == 2 && Boolean.FALSE.equals(wire.opt("ok"))
+                && ("missing_student_uid".equals(wire.opt("error")) || "not_ready".equals(wire.opt("error")));
+    }
+
+    private static boolean missingIdentity(String wire) {
+        final JSONObject parsed = smallWireObject(wire);
+        return pendingIdentity(parsed) && "missing_student_uid".equals(parsed.opt("error"));
+    }
+
+    private void begin(boolean automatic) { begin(automatic, null); }
+
+    private void begin(final boolean automatic, final String visibleIdentity) {
         final Document doc = currentDocument();
         final WebView expected = pane;
         final PortalPaneLease grant=host.grant(expected);
         if (grant==null || doc == null || asset == null || flow != null || starting) return;
+        final boolean autoCommit = visibleIdentity != null;
+        final Document probe = loginProbeDocument;
+        if (autoCommit && (probe == null || !probe.same(doc) || !loginProbeIsCurrent(probe))) return;
+        disarmLoginPreview();
+        final String root = autoCommit ? host.privatePath() : null;
         final int picked = chosen;
         if (picked < 0 || picked >= Section.values().length) return;
         final Section target = Section.values()[picked];
         host.beforeSectionFlow();
         starting = true;
         final long serial = ++startSerial;
-        refresh(automatic ? "Checking up to 12 sections; a standard Academics menu may expand. No records are saved."
+        refresh(autoCommit ? "Checking the signed-in student account before sync."
+                : automatic ? "Checking up to 12 sections; this preview does not save records."
                 : "Checking the visible " + LABELS[target.ordinal()] + " page.");
         submit(new Runnable() {
             @Override public void run() {
@@ -319,7 +412,9 @@ final class PortalSections {
                     id = 0;
                 }
                 final long handle = id;
-                final boolean permitted = id > 0 && (!automatic || backend.beginAuto(id, doc.origin));
+                final boolean permitted = id > 0 && (autoCommit
+                        ? root != null && backend.beginAutoFromIdentity(id, doc.origin, visibleIdentity, root, doc.epoch)
+                        : !automatic || backend.beginAuto(id, doc.origin));
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (serial != startSerial || pane != expected || !doc.same(currentDocument())) {
@@ -329,10 +424,12 @@ final class PortalSections {
                         starting = false;
                         if (!permitted || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
                             end(handle);
-                            refresh("Private section review could not be started. Nothing was saved.");
+                            refresh(autoCommit
+                                    ? "CUIMS sync could not verify that student for this app account. Nothing was saved."
+                                    : "Private section review could not be started. Nothing was saved.");
                             return;
                         }
-                        final Flow begun = new Flow(handle, automatic,grant);
+                        final Flow begun = new Flow(handle, automatic,grant,autoCommit);
                         flow = begun;
                         ui.postDelayed(new Runnable() {
                             @Override public void run() {
@@ -352,7 +449,12 @@ final class PortalSections {
         });
     }
 
-    private void capture(final Flow current, final Ticket ticket, String action, String key) {
+    private void capture(Flow current, Ticket ticket, String action, String key) {
+        capture(current, ticket, action, key, 0);
+    }
+
+    private void capture(final Flow current, final Ticket ticket, final String action, final String key,
+                         final int rechecks) {
         final Document doc = currentDocument();
         final WebView expected = pane;
         if (!live(current, doc) || !current.controller.isPending(ticket, doc)
@@ -365,6 +467,19 @@ final class PortalSections {
             @Override public void onReceiveValue(final String wire) {
                 final Document after = currentDocument();
                 if (!live(current, after) || !current.controller.isPending(ticket, after)) return;
+                if (ticket.task == Task.AUTO_READ && rechecks < MAX_IDENTITY_RECHECKS && missingIdentity(wire)) {
+                    // The committed document may finish before its account
+                    // banner loads. Re-read ONLY this unconsumed read ticket.
+                    // A persistent absence still goes unchanged to native and
+                    // aborts. No retry for ambiguity, sign-in, or wrong UID.
+                    ui.postDelayed(() -> {
+                        Document same = currentDocument();
+                        if (live(current, same) && current.controller.isPending(ticket, same)) {
+                            capture(current, ticket, action, key, rechecks + 1);
+                        }
+                    }, IDENTITY_RECHECK_MILLIS);
+                    return;
+                }
                 final String root = host.privatePath();
                 submit(new Runnable() {
                     @Override public void run() {
@@ -403,6 +518,7 @@ final class PortalSections {
             case AUTO_READ:
                 int value = backend.autoStage(current.handle, ticket.section.key, bounded, ticket.origin(), root, ticket.documentEpoch());
                 if (value >= 0 && value < Read.values().length) reply.read = Read.values()[value];
+                reply.identityMissing = reply.read == Read.WRONG_ACCOUNT && missingIdentity(wire);
                 break;
             case AUTO_LINK:
                 if (canonical != null) reply.path = backend.approveLink(current.handle, ticket.section.key, bounded, ticket.origin(),
@@ -447,7 +563,13 @@ final class PortalSections {
                     if (reply.read == Read.READY) current.reviewed.add(ticket.section);
                     Step read = current.controller.didAutoRead(ticket, doc, syntheticDelivery);
                     if (read == null) {
-                        cancel("Auto preview stopped at a sign-in or account boundary. Nothing was saved.");
+                        if (reply.read == Read.HUMAN_STEP) {
+                            cancel("CUIMS needs sign-in again. Finish signing in, then start a fresh sync. Nothing was saved.");
+                        } else if (reply.identityMissing) {
+                            cancel("CUIMS did not show the Student UID on this page. Open your CUIMS profile, then try again. Nothing was saved.");
+                        } else {
+                            cancel("CUIMS could not confirm the same student account. Nothing was saved.");
+                        }
                         break;
                     }
                     if (read.ready || (read.read != null && read.read.section != ticket.section)) current.finished.add(ticket.section);
@@ -621,6 +743,7 @@ final class PortalSections {
     private static final class Reply {
         final Ticket ticket;
         boolean blocked;
+        boolean identityMissing;
         boolean writeAttempted;
         String html;
         String path;
@@ -631,6 +754,7 @@ final class PortalSections {
     private final class Flow implements OfficialSectionController.NativeAccess {
         final long handle;
         final boolean auto;
+        final boolean autoCommit;
         final PortalPaneLease grant;
         final long expires = SystemClock.elapsedRealtime() + FLOW_MILLIS;
         final OfficialSectionController controller = new OfficialSectionController(this);
@@ -642,7 +766,9 @@ final class PortalSections {
         boolean reviewReady;
         boolean saveRequested;
 
-        Flow(long handle,boolean auto,PortalPaneLease grant) { this.handle=handle; this.auto=auto; this.grant=grant; }
+        Flow(long handle,boolean auto,PortalPaneLease grant,boolean autoCommit) {
+            this.handle=handle; this.auto=auto; this.grant=grant; this.autoCommit=autoCommit;
+        }
 
         synchronized boolean valid() { return !cancelled && SystemClock.elapsedRealtime() < expires; }
         synchronized void disarm() { cancelled = true; }
@@ -652,8 +778,8 @@ final class PortalSections {
             return true;
         }
         String counts() {
-            return "Auto Sync preview: " + finished.size() + "/12 checked, "
-                    + reviewed.size() + " reviewable. No automatic saves.";
+            return (autoCommit ? "CUIMS sync: " : "Auto Sync preview: ") + finished.size() + "/12 checked, "
+                    + reviewed.size() + " supported. Nothing saved yet.";
         }
         @Override public void invalidate(long ignoredFlow) {
             submit(new Runnable() {
