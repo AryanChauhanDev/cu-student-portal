@@ -25,7 +25,7 @@ BASELINE_HOST_FIXTURES = {
 TYPES = {
     "jboolean":"Z", "jint":"I", "jlong":"J", "i32":"I", "jstring":"Ljava/lang/String;",
     "JString":"Ljava/lang/String;", "JByteArray":"[B", "JCharArray":"[C",
-    "jbyteArray":"[B", "jintArray":"[I", "void":"V",
+    "jbyteArray":"[B", "jintArray":"[I", "jlongArray":"[J", "void":"V",
 }
 RUST_NATIVE = re.compile(r'pub extern "system" fn (Java_[A-Za-z\d_]+)\(\s*([^)]*?)\s*\)(?:\s*->\s*([\w:]+))?\s*\{', re.S)
 
