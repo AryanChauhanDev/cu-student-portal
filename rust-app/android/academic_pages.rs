@@ -592,7 +592,7 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         }
     }
     let mut s = String::from(
-        r#"<section class="performance-sheet" aria-labelledby="performance-radar"><div class="performance-heading"><h2 id="performance-radar">Performance radar</h2>"#,
+        r#"<section class="performance-sheet" aria-labelledby="performance-radar"><div class="performance-heading"><div><p class="analytics-eyebrow">ASSESSMENT OVERVIEW</p><h2 id="performance-radar">Performance radar</h2></div>"#,
     );
     if valid.len() < 3 {
         s.push_str("</div>");
@@ -602,10 +602,11 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         s.push_str("</section>");
         return s;
     }
-    const RADIUS: f64 = 66.0;
+    const RADIUS: f64 = 68.0;
     let mut polygon = String::new();
     let mut axes = String::new();
     let mut table = String::new();
+    let mut legend = String::new();
     let mut points = String::new();
     let mut chart_labels = String::new();
     let mut choices = String::new();
@@ -628,6 +629,7 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         );
     }
     for (i, (name, id, f, exams)) in valid.iter().enumerate() {
+        let ordinal = i + 1;
         let angle =
             std::f64::consts::TAU * i as f64 / valid.len() as f64 - std::f64::consts::FRAC_PI_2;
         let (x, y) = (angle.cos(), angle.sin());
@@ -639,45 +641,44 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         );
         let (cx, cy) = (100. + RADIUS * x * f, 100. + RADIUS * y * f);
         let _ = write!(polygon, "{cx:.2},{cy:.2} ");
-        let mut chars = name.chars();
-        let mut short: String = chars.by_ref().take(10).collect();
-        if chars.next().is_some() {
-            short.push('…');
-        }
-        let lx = 100. + 92. * x;
-        let ly = (100. + 84. * y).clamp(12., 184.);
-        let align = if x < -0.25 {
-            "start"
-        } else if x > 0.25 {
-            "end"
-        } else {
-            "middle"
-        };
-        // A crowded chart still has every visible point and the full-text picker.
-        if valid.len() <= 8 {
+        // Full course names always stay in the visible key, never clipped into SVG labels.
+        // Dense charts still show all points; the full key remains usable without the plot.
+        if valid.len() <= 12 {
+            let lx = 100. + 84. * x;
+            let ly = 100. + 84. * y;
             let _ = write!(
                 chart_labels,
-                r#"<text x="{lx:.1}" y="{ly:.1}" text-anchor="{align}" class="axis-label"><tspan x="{lx:.1}">{}</tspan><tspan x="{lx:.1}" dy="9" class="axis-score">{:.0}%</tspan></text>"#,
-                esc(&short),
-                100. * f
+                r#"<g class="radar-axis-index" aria-hidden="true"><rect x="{:.1}" y="{:.1}" width="18" height="14" rx="5"/><text x="{lx:.1}" y="{:.1}" text-anchor="middle">{ordinal:02}</text></g>"#,
+                lx - 9.,
+                ly - 7.,
+                ly + 2.7
             );
         }
+        let percent = 100. * f;
+        let name_text = esc(name);
+        let key = format!(
+            r#"<span class="radar-key-number" aria-hidden="true">{ordinal:02}</span><span class="radar-key-name">{name_text}</span><strong class="radar-key-score">{percent:.1}%</strong>"#
+        );
         if *id > 0 {
             let unit = if *exams == 1 { "exam" } else { "exams" };
-            let label = esc(&format!("{name}: {:.1}% ({exams} {unit})", 100. * f));
+            let label = esc(&format!("{name}: {percent:.1}% ({exams} {unit})"));
             let _ = write!(
                 points,
                 r#"<circle cx="{cx:.2}" cy="{cy:.2}" r="3.2" class="radar-dot"/>"#
             );
             let _ = write!(
                 choices,
-                r#"<input type="radio" id="radar-point-{id}" class="radar-pick" name="radar-subject" aria-label="{label}" aria-controls="picked-{id}" style="--x:{:.2}%;--y:{:.2}%"><output id="picked-{id}" class="radar-selection" aria-live="polite">{label}</output>"#,
+                r#"<input type="radio" id="radar-point-{ordinal}" class="radar-pick" name="radar-subject" aria-label="{label}" aria-controls="picked-{ordinal}" style="--x:{:.2}%;--y:{:.2}%"><output id="picked-{ordinal}" class="radar-selection" aria-live="polite">{label}</output>"#,
                 cx / 2.,
                 cy / 2.
             );
             let _ = write!(
+                legend,
+                r#"<li><label class="radar-key-row" for="radar-point-{ordinal}">{key}</label></li>"#
+            );
+            let _ = write!(
                 table,
-                r#"<li><label for="radar-point-{id}">{label}</label>"#
+                r#"<li><label for="radar-point-{ordinal}">{label}</label>"#
             );
             link(
                 &mut table,
@@ -686,6 +687,8 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
                 false,
             );
             table.push_str("</li>");
+        } else {
+            let _ = write!(legend, r#"<li><div class="radar-key-row">{key}</div></li>"#);
         }
     }
     let avg = valid.iter().map(|r| r.2).sum::<f64>() * 100. / valid.len() as f64;
@@ -693,9 +696,17 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         s,
         r#"<p class="radar-average">{avg:.1}% average</p></div><p class="radar-coverage analytics-hint">Across {} subjects with complete assessments.</p>
         <div class="radar-control" role="radiogroup" aria-label="Select a subject on the marks radar"><svg role="img" aria-label="Subject marks radar" class="radar" viewBox="0 0 200 200" width="200" height="200">{rings}{axes}<polygon points="{polygon}" class="radar-fill" stroke-width="1.8"/>{chart_labels}{points}</svg>{choices}</div>
-        <p class="analytics-hint">Tap a point, or choose a subject below.</p><details class="radar-index"><summary>Subject percentages</summary><ul>{table}</ul></details></section>"#,
+        <div class="radar-key-heading"><strong>Course key</strong><span>Tap a course to select it</span></div>
+        <ol class="radar-key" aria-label="Full course names and percentages">{legend}</ol>"#,
         valid.len()
     );
+    if !table.is_empty() {
+        let _ = write!(
+            s,
+            r#"<details class="radar-index"><summary>Exam counts &amp; course links</summary><ul>{table}</ul></details>"#
+        );
+    }
+    s.push_str("</section>");
     s
 }
 
@@ -829,27 +840,41 @@ fn results(a: &AccountScreens) -> String {
         s.push_str(r#"<section class="analytics-empty"><h2>No semester results yet</h2><p>No saved result rows.</p><p>Results appear here after CUIMS publishes them and you review the import.</p></section></div>"#);
         return s;
     }
-    let cgpa = if a.cgpa_hidden {
-        "Hidden".into()
+    let known_score = if a.cgpa_hidden {
+        None
     } else {
-        a.cgpa
-            .filter(|v| v.is_finite() && (0.0..=10.0).contains(v))
-            .map_or_else(|| "Unavailable".into(), |v| format!("{v:.2}"))
+        a.cgpa.filter(|v| v.is_finite() && (0.0..=10.0).contains(v))
     };
-    let (state, is_missing) = if a.cgpa_hidden {
-        ("Hidden by your privacy settings.", " result-overview-muted")
-    } else if cgpa == "Unavailable" {
+    let (cgpa, state, is_missing) = if a.cgpa_hidden {
         (
+            "Hidden".into(),
+            "Hidden by your privacy settings.",
+            " result-overview-muted",
+        )
+    } else if let Some(v) = known_score {
+        (
+            format!("{v:.2}"),
+            "University-reported value from saved records.",
+            "",
+        )
+    } else {
+        (
+            "Unavailable".into(),
             "No cumulative GPA was reported in the saved records.",
             " result-overview-muted",
         )
-    } else {
-        ("University-reported value from saved records.", "")
     };
     let _ = write!(
         s,
-        r#"<section class="result-overview{is_missing}" aria-label="Cumulative result"><p class="cumulative">Reported CGPA: <strong>{cgpa}</strong></p><p class="analytics-hint">{state}</p></section>"#
+        r#"<section class="result-overview{is_missing}" aria-label="Cumulative result"><p class="analytics-eyebrow">ACADEMIC RECORD</p><p class="cumulative">Reported CGPA: <strong>{cgpa}</strong></p>"#
     );
+    if let Some(value) = known_score {
+        let _ = write!(
+            s,
+            r#"<div class="result-scale"><meter min="0" max="10" value="{value}" aria-label="Reported CGPA on a ten-point scale"></meter><span aria-hidden="true">/ 10</span></div>"#
+        );
+    }
+    let _ = write!(s, r#"<p class="analytics-hint">{state}</p></section>"#);
     let mut semesters = BTreeMap::new();
     for r in rows {
         semesters
@@ -857,7 +882,6 @@ fn results(a: &AccountScreens) -> String {
             .or_insert_with(Vec::new)
             .push(r);
     }
-    s.push_str(r#"<section class="semester-list" aria-labelledby="saved-semesters"><h2 id="saved-semesters">Semester results</h2>"#);
     let mut progress = String::new();
     if !a.cgpa_hidden && semesters.keys().filter(|n| n.is_some()).count() > 1 {
         progress.push_str(r#"<details class="result-progress"><summary>Progress across saved semesters</summary><p>Credit-weighted cumulative trend from saved grades, not the university’s reported CGPA.</p><ul>"#);
@@ -882,26 +906,40 @@ fn results(a: &AccountScreens) -> String {
         }
         progress.push_str("</ul></details>");
     }
+    s.push_str(r#"<section class="semester-list" aria-labelledby="saved-semesters"><h2 id="saved-semesters">Semester results</h2><fieldset class="semester-picker"><legend>Choose a semester</legend>"#);
+    let mut panels = String::new();
+    let mut selectors = String::new();
     for (idx, (term, mut rows)) in semesters.into_iter().rev().enumerate() {
         rows.sort_by_cached_key(|r| (r.subject.to_lowercase(), r.code.to_lowercase()));
-        let heading = term.map_or_else(
-            || "Semester not reported".into(),
-            |n| format!("Semester {n}"),
+        let (key, heading) = term.map_or_else(
+            || ("unreported".into(), "Semester not reported".into()),
+            |n| (n.to_string(), format!("Semester {n}")),
         );
-        let opened = if idx == 0 { " open" } else { "" };
+        let checked = if idx == 0 { " checked" } else { "" };
         let count = rows.len();
         let unit = if count == 1 { "course" } else { "courses" };
         let _ = write!(
             s,
-            r#"<details class="term" name="semester-selector"{opened}><summary><h3>{heading}</h3><span class="semester-count">{count} {unit}</span></summary><div class="term-content">"#
+            r#"<input type="radio" class="semester-radio" name="semester-selector" id="semester-choice-{key}" aria-controls="semester-result-{key}" aria-label="{heading}"{checked}><label class="semester-tab" for="semester-choice-{key}"><span role="heading" aria-level="3" id="semester-label-{key}">{heading}</span><small>{count} {unit}</small></label>"#
+        );
+        // Only validated semester numbers or the closed "unreported" key reach this selector.
+        // Native radios retain keyboard/assistive semantics; this does not navigate the WebView.
+        let _ = write!(
+            selectors,
+            "#semester-choice-{key}:checked ~ .semester-panels > #semester-result-{key} {{ display: block; }}"
+        );
+        let _ = write!(
+            panels,
+            r#"<section id="semester-result-{key}" class="semester-panel" aria-labelledby="semester-label-{key}">"#
         );
         if term.is_some() {
             let weighted = crate::academics::weighted_grade(
                 rows.iter().map(|r| (r.points, r.credits.map(u32::from))),
             );
             let n = weighted.map_or_else(|| "Unavailable".into(), |v| format!("{v:.2}"));
-            let _ = write!(s, r#"<p class="semester-gpa">SGPA from saved grade points and credits: <strong>{n}</strong></p>"#);
+            let _ = write!(panels, r#"<p class="semester-gpa">SGPA from saved grade points and credits: <strong>{n}</strong></p>"#);
         }
+        panels.push_str(r#"<div class="grade-ledger-heading" aria-hidden="true"><span>COURSE</span><span>GRADE</span></div>"#);
         for r in rows {
             let badge = if r.grade.trim().is_empty() {
                 "Unavailable"
@@ -914,14 +952,14 @@ fn results(a: &AccountScreens) -> String {
                 ""
             };
             let _ = write!(
-                s,
-                r#"<article class="grade-card"><div><h4>{}</h4>"#,
+                panels,
+                r#"<article class="grade-card"><div><h4>{}</h4><div class="grade-meta">"#,
                 esc(&r.subject)
             );
-            optional(&mut s, "Course code", Some(&r.code));
+            optional(&mut panels, "Course code", Some(&r.code));
             let _ = write!(
-                s,
-                r#"<p>Credits: {}</p></div><div class="grade-value"><span class="grade-pill{grade_style}" aria-label="Grade: {}">{}</span>"#,
+                panels,
+                r#"<p>Credits: {}</p></div></div><div class="grade-value"><span class="grade-pill{grade_style}" aria-label="Grade: {}">{}</span>"#,
                 r.credits
                     .map_or_else(|| "Unavailable".into(), |n| n.to_string()),
                 esc(badge),
@@ -932,13 +970,14 @@ fn results(a: &AccountScreens) -> String {
                 .filter(|v| (0.0..=10.0).contains(v))
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "Unavailable".into());
-            let _ = write!(s, "<p>Grade points: {text}</p></div></article>");
+            let _ = write!(panels, "<p>Grade points: {text}</p></div></article>");
         }
-        s.push_str("</div></details>");
+        panels.push_str("</section>");
     }
-    s.push_str("</section>");
-    s.push_str(&progress);
-    s.push_str("</div>");
+    let _ = write!(
+        s,
+        r#"<div class="semester-panels">{panels}</div></fieldset></section><style>{selectors}</style>{progress}</div>"#
+    );
     s
 }
 fn money(paise: u64) -> String {

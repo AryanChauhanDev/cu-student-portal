@@ -7,7 +7,9 @@
     --analytics-muted: #c7bdc2;
     --analytics-red: #ff8091;
     --analytics-red-wash: #3e1f28;
-    --analytics-skeleton: #554550;
+    --analytics-skeleton: #554950;
+    --analytics-report: #241518;
+    --analytics-report-line: #553139;
     color: var(--analytics-text);
     display: grid;
     gap: 1rem;
@@ -23,6 +25,8 @@
     --analytics-red: #a51839;
     --analytics-red-wash: #f9e0e6;
     --analytics-skeleton: #b7a3ac;
+    --analytics-report: #fff0f3;
+    --analytics-report-line: #d9aab6;
 }
 .analytics-screen h2 {
     font-size: 1.12rem;
@@ -54,13 +58,21 @@
 .analytics-screen .analytics-toolbar a::before {
     content: "";
     display: inline-block;
-    inline-size: .63rem;
-    block-size: .63rem;
-    border: .12rem solid var(--analytics-red);
-    border-inline-end-color: transparent;
-    border-radius: 100%;
-    transform: rotate(-24deg);
+    inline-size: .95rem;
+    block-size: .95rem;
     flex: none;
+    background: var(--analytics-red);
+    --refresh-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 8a8 8 0 0 0-13-2L3 9m0 0V4m0 5h5m-3 7a8 8 0 0 0 13 2l3-3m0 0v5m0-5h-5'/%3E%3C/svg%3E");
+    -webkit-mask: var(--refresh-mark) center / contain no-repeat;
+    mask: var(--refresh-mark) center / contain no-repeat;
+}
+.analytics-screen .analytics-eyebrow {
+    margin: 0 0 .28rem;
+    color: var(--analytics-muted);
+    font-size: .66rem;
+    font-weight: 740;
+    letter-spacing: .12em;
+    line-height: 1.3;
 }
 .analytics-screen .analytics-count,
 .analytics-screen .analytics-hint {
@@ -88,12 +100,12 @@
 }
 .marks-screen .performance-heading {
     display: flex;
-    align-items: baseline;
+    align-items: end;
     flex-wrap: wrap;
-    gap: .35rem .6rem;
+    gap: .55rem .6rem;
     justify-content: space-between;
 }
-.marks-screen .radar-coverage { margin-top: .35rem; }
+.marks-screen .radar-coverage { margin-top: .48rem; }
 .marks-screen .radar-average {
     font-size: .82rem;
     line-height: 1.4;
@@ -101,14 +113,14 @@
     color: var(--analytics-red);
     border-radius: .6rem;
     display: table;
-    padding: .28rem .48rem;
+    padding: .32rem .52rem;
     margin: 0;
-    font-weight: 680;
+    font-weight: 720;
     font-variant-numeric: tabular-nums;
 }
 .marks-screen .radar-control {
-    width: min(100%, 20.5rem);
-    margin: .4rem auto .15rem;
+    width: min(100%, 16.9rem);
+    margin: .45rem auto .65rem;
     min-width: 0;
 }
 .marks-screen .radar-control .radar {
@@ -130,13 +142,76 @@
     stroke: var(--analytics-surface);
     stroke-width: .9;
 }
-.marks-screen .axis-label {
-    fill: var(--analytics-muted);
-    font-size: 7px;
+.marks-screen .radar-axis-index rect {
+    fill: var(--analytics-inset);
+    stroke: var(--analytics-skeleton);
+    stroke-width: .6;
 }
-.marks-screen .axis-score {
+.marks-screen .radar-axis-index text {
     fill: var(--analytics-text);
+    font-family: Inter, system-ui, sans-serif;
+    font-size: 7.2px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.marks-screen .radar-key-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .15rem .55rem;
+    color: var(--analytics-muted);
+    font-size: .72rem;
+    margin-block: 0 .44rem;
+}
+.marks-screen .radar-key-heading strong { color: var(--analytics-text); }
+.marks-screen .radar-key {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.45rem), 1fr));
+    list-style: none;
+    gap: .34rem;
+    padding: 0;
+    margin: 0;
+}
+.marks-screen .radar-key li { min-width: 0; }
+.marks-screen .radar-key-row {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: .38rem;
+    height: 100%;
+    min-height: 44px;
+    padding: .32rem .36rem;
+    margin: 0;
+    box-sizing: border-box;
+    border-radius: .56rem;
+    border: 1px solid var(--analytics-line);
+    background: var(--analytics-inset);
+    font-size: .72rem;
+    line-height: 1.3;
+}
+.marks-screen label.radar-key-row { cursor: pointer; }
+.marks-screen label.radar-key-row:hover { border-color: var(--analytics-skeleton); }
+.marks-screen label.radar-key-row:active { background: var(--analytics-red-wash); }
+.marks-screen .radar-key-number {
+    display: grid;
+    place-items: center;
+    min-width: 1.27rem;
+    min-height: 1.27rem;
+    padding: 0 .12rem;
+    box-sizing: border-box;
+    border: 1px solid var(--analytics-skeleton);
+    border-radius: .25rem;
+    color: var(--analytics-muted);
+    font-size: .61rem;
+    font-variant-numeric: tabular-nums;
+}
+.marks-screen .radar-key-name {
+    overflow-wrap: anywhere;
+    font-weight: 650;
+}
+.marks-screen .radar-key-score {
+    color: var(--analytics-red);
+    text-align: end;
     font-variant-numeric: tabular-nums;
 }
 .marks-screen input.radar-pick {
@@ -171,7 +246,6 @@
 }
 .analytics-screen .radar-index > summary,
 .analytics-screen .assessment-entry > summary,
-.analytics-screen .term > summary,
 .analytics-screen .result-progress > summary {
     min-height: 2.75rem;
     display: flex;
@@ -244,7 +318,6 @@
 }
 .analytics-screen .assessment-entry,
 .analytics-screen .marks-syllabus article,
-.analytics-screen .term,
 .analytics-screen .result-progress {
     margin: 0;
     padding: 0;
@@ -254,12 +327,10 @@
     background: var(--analytics-surface);
     min-width: 0;
 }
-.analytics-screen .assessment-entry > summary,
-.analytics-screen .term > summary {
+.analytics-screen .assessment-entry > summary {
     min-height: 3.5rem;
 }
-.analytics-screen .assessment-entry > summary,
-.analytics-screen .term > summary {
+.analytics-screen .assessment-entry > summary {
     overflow-wrap: anywhere;
 }
 .marks-screen .assessment-label {
@@ -324,58 +395,147 @@
     margin: .28rem 0 0;
 }
 .results-screen .result-overview {
-    border-inline-start: 3px solid var(--analytics-red);
+    padding: 1.05rem 1rem .85rem;
+    border-color: var(--analytics-report-line);
+    background: var(--analytics-report);
 }
 .results-screen .result-overview > .cumulative {
     display: flex;
     flex-wrap: wrap;
-    gap: .4rem .8rem;
+    gap: .35rem .7rem;
     align-items: baseline;
     justify-content: space-between;
     color: var(--analytics-text);
     margin: 0;
     padding: 0;
     background: none;
-    font-weight: 650;
-    font-size: .88rem;
+    font-weight: 620;
+    font-size: .92rem;
 }
 .results-screen .result-overview strong {
     color: var(--analytics-red);
-    font-size: 1.5rem;
-    line-height: 1.15;
+    font-size: 2.5rem;
+    letter-spacing: -.063em;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
 }
-.results-screen .result-overview-muted { border-inline-start-color: var(--analytics-line); }
-.results-screen .result-overview-muted strong { color: var(--analytics-muted); font-size: 1rem; }
-.results-screen .result-overview .analytics-hint {
-    margin-top: .4rem;
+.results-screen .result-overview-muted {
+    background: var(--analytics-surface);
+    border-color: var(--analytics-line);
 }
-.results-screen .term > summary h3 {
-    margin: 0;
-    font-size: .94rem;
-    line-height: 1.35;
-}
-.results-screen .semester-count {
-    margin-left: auto;
+.results-screen .result-overview-muted strong {
     color: var(--analytics-muted);
-    font-size: .75rem;
-    font-weight: 500;
-    white-space: nowrap;
+    font-size: 1rem;
+    letter-spacing: -.015em;
 }
-.results-screen .term > summary::after { margin-inline-start: .2rem; }
-.results-screen .term-content { padding: 0 .8rem .28rem; }
+.results-screen .result-overview .analytics-hint { margin-top: .52rem; }
+.results-screen .result-scale {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .48rem;
+    color: var(--analytics-muted);
+    font-weight: 650;
+    font-size: .72rem;
+}
+.results-screen .result-scale meter { flex: 1 1 auto; min-width: 0; }
+.results-screen .result-scale > span { flex: none; white-space: nowrap; }
+.results-screen .semester-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .38rem;
+    min-inline-size: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+}
+.results-screen .semester-picker legend {
+    margin-bottom: .42rem;
+    padding: 0;
+    color: var(--analytics-muted);
+    font-size: .74rem;
+    font-weight: 600;
+}
+.results-screen .semester-radio {
+    position: absolute;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.results-screen .semester-tab {
+    display: grid;
+    align-content: center;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: .39rem .65rem;
+    border: 1px solid var(--analytics-line);
+    border-radius: .62rem;
+    background: var(--analytics-surface);
+    color: var(--analytics-text);
+    font-size: .79rem;
+    font-weight: 690;
+    line-height: 1.3;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.results-screen .semester-tab small {
+    color: var(--analytics-muted);
+    font-size: .68rem;
+    font-weight: 530;
+}
+.results-screen .semester-radio:checked + .semester-tab {
+    border-color: var(--analytics-red);
+    background: var(--analytics-red-wash);
+    color: var(--analytics-red);
+}
+.results-screen .semester-radio:focus-visible + .semester-tab {
+    outline: 2px solid var(--focus, currentColor);
+    outline-offset: 2px;
+}
+.results-screen .semester-panels { flex: 0 0 100%; min-width: 0; margin-top: .26rem; }
+.results-screen .semester-panel {
+    display: none;
+    padding: .76rem .82rem .16rem;
+    border: 1px solid var(--analytics-line);
+    border-radius: .85rem;
+    background: var(--analytics-surface);
+    min-width: 0;
+}
 .results-screen .semester-gpa {
-    border-radius: .55rem;
-    padding: .55rem .6rem;
-    margin: 0 0 .38rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .18rem .5rem;
+    border-radius: .5rem;
+    padding: .55rem .62rem;
+    margin: 0 0 .5rem;
     color: var(--analytics-text);
     background: var(--analytics-inset);
-    font-size: .8rem;
+    font-size: .76rem;
     line-height: 1.4;
 }
 .results-screen .semester-gpa strong {
     color: var(--analytics-red);
+    font-size: .96rem;
     font-variant-numeric: tabular-nums;
+}
+.results-screen .grade-ledger-heading {
+    display: flex;
+    justify-content: space-between;
+    padding: .2rem 0;
+    color: var(--analytics-muted);
+    font-size: .63rem;
+    font-weight: 740;
+    letter-spacing: .12em;
 }
 .results-screen .grade-card {
     display: grid;
@@ -399,6 +559,11 @@
     font-size: .73rem;
     color: var(--analytics-muted);
     line-height: 1.4;
+}
+.results-screen .grade-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .05rem .48rem;
 }
 .results-screen .grade-value {
     text-align: end;
@@ -431,17 +596,17 @@
     font-size: .8rem;
     padding: 0 0 .3rem;
 }
-.results-screen .result-progress meter {
+.results-screen :is(.result-progress,.result-scale) meter {
     display: block;
     width: 100%;
     min-height: .8rem;
     accent-color: var(--analytics-red);
 }
-.results-screen .result-progress meter::-webkit-meter-optimum-value {
+.results-screen :is(.result-progress,.result-scale) meter::-webkit-meter-optimum-value {
     background: var(--analytics-red);
     border-radius: .4rem;
 }
-.results-screen .result-progress meter::-webkit-meter-bar {
+.results-screen :is(.result-progress,.result-scale) meter::-webkit-meter-bar {
     background: var(--analytics-inset);
     border: 1px solid var(--analytics-line);
     border-radius: .4rem;
@@ -456,20 +621,24 @@
     .analytics-screen .radar-grid { stroke: GrayText; }
     .analytics-screen .radar-fill { fill: Highlight; stroke: Highlight; }
     .analytics-screen .radar-dot { fill: Highlight; stroke: Canvas; }
-    .analytics-screen .axis-label,
-    .analytics-screen .axis-score { fill: CanvasText; }
+    .analytics-screen .radar-axis-index text { fill: CanvasText; }
+    .analytics-screen .radar-axis-index rect { fill: Canvas; stroke: CanvasText; }
+    .results-screen .semester-radio:checked + .semester-tab { border-color: Highlight; }
 }
 @media (prefers-reduced-motion: no-preference) {
     .analytics-screen summary::after { transition: transform 160ms ease-out; }
+    @keyframes cu-radar-enter { from { opacity: .7; } to { opacity: 1; } }
+    @keyframes cu-analytics-enter { from { opacity: .84; } to { opacity: 1; } }
+    .marks-screen .assessment-entry, .results-screen .semester-panel {
+        animation: cu-analytics-enter 160ms ease-out;
+    }
     @supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
-        .results-screen .term, .results-screen .result-progress { interpolate-size: allow-keywords; }
-        .results-screen .term::details-content,
+        .results-screen .result-progress { interpolate-size: allow-keywords; }
         .results-screen .result-progress::details-content {
             block-size: 0;
             overflow: clip;
             transition: block-size 180ms ease-out, content-visibility 180ms allow-discrete;
         }
-        .results-screen .term[open]::details-content,
         .results-screen .result-progress[open]::details-content { block-size: auto; }
     }
 }
