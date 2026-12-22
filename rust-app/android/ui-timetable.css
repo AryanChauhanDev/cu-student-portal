@@ -1,6 +1,8 @@
-/* Timetable: legacy day cards, a calm class list, and explicit data state. */
+/* Timetable: a selectable week and a time-first class timeline. */
 .timetable-panel {
-    --tt-panel:#141414;
+    --tt-panel:#141314;
+    --tt-week:#0f0e0f;
+    --tt-heart:#de7085;
     --tt-line:#333134;
     --tt-type:#f6f3f4;
     --tt-muted:#c0babe;
@@ -25,6 +27,8 @@
 }
 :root[data-theme="light"] .timetable-panel {
     --tt-panel:#fffcf4;
+    --tt-week:#f5eee2;
+    --tt-heart:#922841;
     --tt-line:#cfc1b1;
     --tt-type:#282124;
     --tt-muted:#5f5559;
@@ -59,17 +63,31 @@
     justify-content:space-between;
     flex-wrap:wrap;
     gap:.35rem .75rem;
-    margin:.5rem 0 .72rem;
+    margin:.52rem 0 .82rem;
+    border-block-start:1px solid var(--tt-line);
+    padding-block-start:.83rem;
 }
 .timetable-panel .timetable-day-head { min-inline-size:0; }
+.timetable-panel .timetable-eyebrow {
+    display:block;
+    margin-block-end:.23rem;
+    color:var(--tt-heart);
+    font-size:.68rem;
+    font-weight:720;
+    letter-spacing:.09em;
+    line-height:1.32;
+    text-transform:uppercase;
+}
 .timetable-panel .timetable-day-head h2 {
     display:flex;
     align-items:center;
     flex-wrap:wrap;
     gap:.52rem;
     margin:0;
-    font-size:1.12rem;
-    line-height:1.32;
+    font-size:1.34rem;
+    font-weight:725;
+    letter-spacing:-.025em;
+    line-height:1.24;
 }
 .timetable-panel .timetable-day-head svg { color:var(--tt-muted); flex:none; }
 .timetable-panel .timetable-today {
@@ -81,7 +99,7 @@
     font-weight:680;
 }
 .timetable-panel .timetable-count {
-    margin:.24rem 0 0;
+    margin:.29rem 0 0;
     color:var(--tt-muted);
     font-size:.82rem;
     font-variant-numeric:tabular-nums;
@@ -109,10 +127,13 @@
 .timetable-panel .timetable-current { margin:.1rem 0 .62rem; }
 .timetable-panel nav.timetable-days {
     display:grid;
-    grid-template-columns:repeat(7,minmax(0,1fr));
-    gap:.36rem;
-    margin:0 0 .85rem;
-    padding:.19rem;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(44px,2.67rem)),1fr));
+    gap:.26rem;
+    margin:0 0 .64rem;
+    padding:.27rem;
+    border:1px solid var(--tt-line);
+    border-radius:1rem;
+    background:var(--tt-week);
     overflow:visible;
 }
 .timetable-panel nav.timetable-days a {
@@ -123,12 +144,13 @@
     align-items:center;
     gap:.32rem;
     min-width:0;
-    min-block-size:3.72rem;
+    min-inline-size:44px;
+    min-block-size:max(44px,3.03rem);
     margin:0;
     padding:.37rem .12rem;
-    border:1px solid var(--tt-line);
-    border-radius:.78rem;
-    background:var(--tt-panel);
+    border:1px solid transparent;
+    border-radius:.67rem;
+    background:transparent;
     color:var(--tt-type);
     font-size:.8rem;
     font-weight:640;
@@ -158,7 +180,65 @@
     background:var(--tt-selected-count);
     color:#fff;
 }
-.timetable-panel .timetable-cards { display:grid; gap:.65rem; }
+.timetable-panel .timetable-plan {
+    display:flex;
+    align-items:center;
+    gap:.62rem;
+    margin-block:1.01rem .56rem;
+}
+.timetable-panel .timetable-plan h3 {
+    margin:0;
+    flex:none;
+    color:var(--tt-muted);
+    font-size:.76rem;
+    font-weight:690;
+    letter-spacing:.055em;
+    text-transform:uppercase;
+}
+.timetable-panel .timetable-plan::after {
+    content:"";
+    flex:1;
+    block-size:1px;
+    background:var(--tt-line);
+}
+.timetable-panel .timetable-cards {
+    display:grid;
+    gap:.68rem;
+    margin:0;
+    padding:0;
+    list-style:none;
+}
+.timetable-panel .timetable-slot {
+    position:relative;
+    min-inline-size:0;
+    padding-inline-start:1rem;
+    --tt-node:var(--tt-line);
+}
+.timetable-panel .timetable-slot.is-now { --tt-node:var(--tt-now-line); }
+.timetable-panel .timetable-slot.is-next { --tt-node:var(--tt-next-line); }
+.timetable-panel .timetable-slot::before {
+    content:"";
+    position:absolute;
+    inset-inline-start:.24rem;
+    inset-block-start:1.08rem;
+    box-sizing:border-box;
+    inline-size:.47rem;
+    block-size:.47rem;
+    border:1px solid var(--tt-node);
+    border-radius:50%;
+    background:var(--tt-week);
+}
+.timetable-panel .timetable-slot.is-now::before,
+.timetable-panel .timetable-slot.is-next::before { background:var(--tt-node); }
+.timetable-panel .timetable-slot:not(:last-child)::after {
+    content:"";
+    position:absolute;
+    inset-inline-start:.446rem;
+    inset-block-start:1.57rem;
+    inset-block-end:-1.73rem;
+    inline-size:1px;
+    background:var(--tt-line);
+}
 .timetable-panel .schedule-card,
 .timetable-panel .timetable-empty,
 .timetable-panel .timetable-edit {
@@ -171,42 +251,58 @@
 }
 .timetable-panel .schedule-card {
     display:grid;
-    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-columns:minmax(0,1fr) fit-content(34%);
     align-items:start;
-    column-gap:.6rem;
-    row-gap:.15rem;
+    column-gap:.52rem;
+    row-gap:.14rem;
+    padding:.74rem .88rem;
 }
 .timetable-panel .schedule-card.is-now {
-    border-inline-start:.23rem solid var(--tt-now-line);
+    border-inline-start:.18rem solid var(--tt-now-line);
 }
 .timetable-panel .schedule-card.is-next {
-    border-inline-start:.23rem solid var(--tt-next-line);
+    border-inline-start:.18rem solid var(--tt-next-line);
 }
 .timetable-panel .schedule-card h3,
 .timetable-panel .timetable-empty h3 {
     grid-column:1;
     margin:0;
-    font-size:1.03rem;
-    font-weight:670;
-    line-height:1.33;
+    font-size:1.06rem;
+    font-weight:700;
+    line-height:1.31;
+    overflow-wrap:anywhere;
+}
+.timetable-panel .schedule-card h3 {
+    grid-column:1;
+    grid-row:2;
+    margin-block-start:.06rem;
 }
 .timetable-panel .schedule-card > p {
     grid-column:1/-1;
+    grid-row:1;
     display:block;
     margin:0;
     color:var(--tt-muted);
-    font-size:.84rem;
-    font-weight:580;
+    font-size:.8rem;
+    font-weight:640;
     font-variant-numeric:tabular-nums;
+}
+.timetable-panel .timetable-countdown {
+    grid-column:1;
+    color:var(--tt-muted);
+    font-size:.76rem;
+    font-variant-numeric:tabular-nums;
+    line-height:1.48;
 }
 .timetable-panel .schedule-card.is-now > p { color:var(--tt-now-ink); }
 .timetable-panel .schedule-card.is-next > p { color:var(--tt-next-ink); }
 .timetable-panel .timetable-kind {
     grid-column:2;
-    grid-row:1;
+    grid-row:2;
+    justify-self:end;
     display:block;
     box-sizing:border-box;
-    max-inline-size:8rem;
+    max-inline-size:100%;
     padding:.14rem .48rem;
     border-radius:.42rem;
     background:var(--tt-day-fill);
@@ -223,10 +319,10 @@
 .timetable-panel .timetable-details {
     grid-column:1/-1;
     display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));
+    grid-template-columns:repeat(auto-fit,minmax(min(7.1rem,100%),1fr));
     gap:.48rem .8rem;
-    margin:.48rem 0 0;
-    padding-top:.5rem;
+    margin:.43rem 0 0;
+    padding-top:.48rem;
     border-top:1px solid var(--tt-line);
     font-size:.8rem;
     line-height:1.4;
@@ -252,30 +348,24 @@
 }
 .timetable-panel a:focus-visible,
 .timetable-panel summary:focus-visible { outline:2px solid var(--tt-focus); outline-offset:1px; }
-@media(max-width:380px) {
-    .timetable-panel nav.timetable-days { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    .timetable-panel nav.timetable-days a { min-block-size:3rem; }
-    .timetable-panel .timetable-kind { max-inline-size:5.5rem; }
+@media(max-width:350px) {
+    .timetable-panel .schedule-card { grid-template-columns:minmax(0,1fr); }
+    .timetable-panel .timetable-kind { grid-column:1; grid-row:auto; justify-self:start; }
 }
 @media(prefers-reduced-motion:no-preference) {
     .timetable-panel nav.timetable-days a,
     .timetable-panel .timetable-add,
     .timetable-panel .timetable-current,
     .timetable-panel .timetable-empty a {
-        transition:background-color 130ms ease-out,border-color 130ms ease-out,transform 95ms ease-out;
+        transition:background-color 130ms ease-out,border-color 130ms ease-out;
     }
-    .timetable-panel nav.timetable-days a:active,
-    .timetable-panel .timetable-add:active,
-    .timetable-panel .timetable-current:active,
-    .timetable-panel .timetable-empty a:active { transform:translateY(1px); }
     .primary-screen .timetable-panel .schedule-card { animation:timetable-enter 165ms ease-out both; }
-    .primary-screen .timetable-panel .schedule-card:nth-child(2) { animation-delay:20ms; }
-    .primary-screen .timetable-panel .schedule-card:nth-child(3) { animation-delay:40ms; }
-    .primary-screen .timetable-panel .schedule-card:nth-child(4) { animation-delay:60ms; }
+    .primary-screen .timetable-slot:nth-child(2) .schedule-card { animation-delay:18ms; }
+    .primary-screen .timetable-slot:nth-child(3) .schedule-card { animation-delay:36ms; }
 }
 @keyframes timetable-enter {
-    from { transform:translateY(3px); opacity:.90; }
-    to { transform:none; opacity:1; }
+    from { opacity:.91; }
+    to { opacity:1; }
 }
 @media(hover:hover) {
     .timetable-panel nav.timetable-days a:not([aria-current="page"]):hover,

@@ -377,10 +377,13 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
     let mut s = String::from(r#"<section class="timetable-panel" aria-label="Weekly schedule"><div class="timetable-toolbar">"#);
     if let Some(d) = day {
         let label = d.label();
+        let full_label = [
+            "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+        ][usize::from(d.iso()) - 1];
         let today_tag = if today == day { " · Today" } else { "" };
         let _ = write!(
             s,
-            r#"<div class="timetable-day-head"><h2 aria-label="{label}{today_tag}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M3.5 10h17M8 14h2m4 0h2m-8 3h2"/></svg><span>{label}</span>"#
+            r#"<div class="timetable-day-head"><span class="timetable-eyebrow">Weekly schedule</span><h2 aria-label="{label}{today_tag}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M3.5 10h17M8 14h2m4 0h2m-8 3h2"/></svg><span>{full_label}</span>"#
         );
         if today == day {
             s.push_str(r#"<span class="timetable-today"><span class="timetable-sr"> · </span>Today</span>"#);
@@ -459,7 +462,7 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
                 rows.iter()
                     .position(|r| r.start > m && r.start < r.end && r.end <= 1440)
             });
-            s.push_str(r#"<div class="timetable-cards">"#);
+            s.push_str(r#"<div class="timetable-plan"><h3>Class timeline</h3></div><ol class="timetable-cards" role="list" aria-label="Classes in start-time order">"#);
             for (i, r) in rows.into_iter().enumerate() {
                 let valid = r.start < r.end && r.end <= 1440;
                 let (marker, state) =
@@ -472,7 +475,7 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
                     };
                 let _ = write!(
                     s,
-                    r#"<article class="schedule-card {state}"><h3>{}</h3>"#,
+                    r#"<li class="timetable-slot {state}"><article class="schedule-card {state}"><h3>{}</h3>"#,
                     if r.subject.trim().is_empty() {
                         "Subject unavailable".into()
                     } else {
@@ -483,6 +486,21 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
                     let _ = write!(s, "<p>{marker}{} – {}</p>", time(r.start), time(r.end));
                 } else {
                     s.push_str("<p>Time unavailable.</p>");
+                }
+                if let Some(in_minutes) = minute.and_then(|m| {
+                    if state == "is-now" {
+                        r.end.checked_sub(m).map(|left| (left, "left"))
+                    } else if state == "is-next" {
+                        r.start.checked_sub(m).map(|until| (until, "until class"))
+                    } else {
+                        None
+                    }
+                }) {
+                    let (count, timing) = in_minutes;
+                    let _ = write!(
+                        s,
+                        r#"<span class="timetable-countdown">{count} min {timing}</span>"#
+                    );
                 }
                 if !r.kind.trim().is_empty() {
                     let kind = match r.kind.trim().to_ascii_lowercase().as_str() {
@@ -523,9 +541,9 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
                     timetable_detail(&mut s, "Course code", &r.code);
                     s.push_str("</dl>");
                 }
-                s.push_str("</article>");
+                s.push_str("</article></li>");
             }
-            s.push_str("</div>");
+            s.push_str("</ol>");
         }
     }
     if a.local.native.editors {
