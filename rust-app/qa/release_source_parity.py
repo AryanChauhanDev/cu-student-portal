@@ -18,9 +18,9 @@ from parity import PIN, git, git_tree, json_file, verify_inventory
 
 REFERENCE_RELEASE_SOURCE = "0da40c19c8aa24eaaabbb090311a7577eab24198"
 # Includes the reviewed offline-session Marks assertions; no fixture exemption.
-RELEASE_INPUT_SHA256 = "841d51f2da8762c8ca52b66d75c4305e961dd066deb263c53ebb655fe621b404"
+RELEASE_INPUT_SHA256 = "3dabe6cc99f8480aefd851e4b3fc8b45f412ae426a9e5dfdccd04a08a09282bf"
 # Root README is the sole approved legacy-documentation refresh; exact blob pinned.
-PROJECT_README_BLOB = "bb5e54b2a1d6b1f5f8032bc4a299d1787a2ebfe5"
+PROJECT_README_BLOB = "185b9e6baeb518305f80f66dac02651f0d479546"
 SELF_FILES = frozenset({
     "rust-app/qa/release_source_parity.py",
     "rust-app/qa/test_release_source_parity.py",
@@ -263,17 +263,17 @@ def audit(repo):
             if needle not in docs[path]:
                 raise ValueError(f"missing exact source anchor: {path}::{needle}")
     manifest = ET.fromstring(docs[A+"src/main/AndroidManifest.xml"])
-    if (manifest.get(ANDROID+"versionName") != "1.9" or manifest.get(ANDROID+"versionCode") != "13"):
+    if (manifest.get(ANDROID+"versionName") != "1.9.1-identity-preview" or manifest.get(ANDROID+"versionCode") != "14"):
         raise ValueError("Android preview version differs")
     if manifest.attrib.get("package") != "com.aryan.custudentportal.rustpreview":
         raise ValueError("legacy and preview package identity must be distinct")
     gradle_text = git(repo, "show", f"{head}:{A}webkit-preview/build.gradle").decode("utf-8")
     sdk_script = git(repo, "show", f"{head}:{A}build-preview.sh").decode("utf-8")
-    packaged_id = "com.aryan.custudentportal.rustpreview.syncrepair"
+    packaged_id = "com.aryan.custudentportal.rustpreview.identityrepair"
     launcher = manifest.find("./application/activity")
     if (f"applicationId '{packaged_id}'" not in gradle_text
             or "--rename-manifest-package " + packaged_id not in sdk_script
-            or "versionCode 13" not in gradle_text or "versionName '1.9'" not in gradle_text
+            or "versionCode 14" not in gradle_text or "versionName '1.9.1-identity-preview'" not in gradle_text
             or launcher is None or launcher.get(ANDROID+"name") != "com.aryan.custudentportal.rustpreview.MainActivity"):
         raise ValueError("packaged co-install identity or version differs")
     sdk = manifest.find("uses-sdk")
