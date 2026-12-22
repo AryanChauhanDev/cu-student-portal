@@ -62,7 +62,7 @@ while IFS= read -r -d '' src; do sources+=("$src"); done < <(find "$app/java" -n
 (cd "$scratch/classes" && zip -q -r "$scratch/classes.jar" .)
 "$tools/d8" --min-api 29 --lib "$platform" --output "$scratch/apk" "$scratch/classes.jar"
 "$tools/aapt2" compile --dir "$app/res" -o "$scratch/res.zip"
-"$tools/aapt2" link --debug-mode -I "$platform" --manifest "$app/AndroidManifest.xml" \
+"$tools/aapt2" link --debug-mode --rename-manifest-package com.aryan.custudentportal.rustpreview.syncrepair -I "$platform" --manifest "$app/AndroidManifest.xml" \
   -0 wav -A "$scratch/assets" -o "$scratch/unsigned.apk" "$scratch/res.zip"
 
 for abi in ${CU_ANDROID_ABIS:-arm64-v8a armeabi-v7a x86_64 x86}; do
