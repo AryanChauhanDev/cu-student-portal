@@ -2,7 +2,7 @@
 
 Use the **WebKit-enabled preview APK** corresponding to the recorded source SHA, digest, and debug signing certificate. The standalone SDK build intentionally cannot prove completed browser cleanup unless its runtime supplies the documented AndroidX capability. Never pass the original install over to this test or use a production release key.
 
-**Owner's one prerequisite:** on an Android 10+ device with a configured system screen lock, install only the separate `com.aryan.custudentportal.rustpreview.syncrepair` test package without removing earlier installs after confirming the delivered APK fingerprint. A normal signed-in university session is optional for the first stage; live CUIMS login/CAPTCHA, if tested, must be entered by its owner on the official in-app page. Never send credentials, one-time codes, private pages or screenshots of student records.
+**Owner's one prerequisite:** on an Android 10+ device with a configured system screen lock, install only the separate `com.aryan.custudentportal.rustpreview.identityrepair` test package without removing earlier installs after confirming the delivered APK fingerprint. A normal signed-in university session is optional for the first stage; live CUIMS login/CAPTCHA, if tested, must be entered by its owner on the official in-app page. Never send credentials, one-time codes, private pages or screenshots of student records.
 
 | Stage | Verify on that device | Record (redacted) |
 |---|---|---|

@@ -24,8 +24,11 @@ preserved historical Kotlin application. It is not an official university app.
 - In-app official CUIMS sign-in and visible-section review, with manual CAPTCHA
   and submission. The Rust app does not store or replay university passwords.
 - Account-bound imports for 12 academic sections. A user-initiated CUIMS login or
-  sync action starts collection after official identity verification, then saves
-  once with fresh same-account proof and returns through device verification.
+  sync action starts collection after official identity verification. A missing
+  dashboard UID may trigger one observed, safe Profile GET; if supported
+  academic pages omit UID, a strictly tracked Profile-anchored route chain
+  holds provisional rows until a fresh same-account Profile return. Only
+  verified records can save, then the app returns through device verification.
   Available, missing or rejected records have distinct receipts.
 - Offline profile, attendance, timetable, marks, semester results and grade
   information, with six modules and attendance forecasting.
@@ -52,12 +55,12 @@ are not physical Android screenshots, real student records, or live CUIMS proof.
 
 | Language | Role | Tracked lines |
 | --- | --- | ---: |
-| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 25,825 |
-| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 8,602 |
-| JavaScript | Bounded visible-page extraction | 724 |
+| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 26,764 |
+| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 9,418 |
+| JavaScript | Bounded visible-page extraction | 1,017 |
 | CSS | Responsive, accessible, hand-authored interface and motion | 2,190 |
 
-These physical source line counts are for the CUIMS sync-repair development preview's
+These physical source line counts are for the CUIMS identity-repair development preview's
 tracked `rust-app/` subtree, including tests and comments. They are not GitHub
 Linguist percentages. The original Kotlin app remains in its own subtree and
 is not linked into this Rust preview.
@@ -82,9 +85,9 @@ consecutive release rounds.
 
 ## Android installation
 
-The 1.9 sync-repair test preview targets Android 10+ and uses a separate package
-(`com.aryan.custudentportal.rustpreview.syncrepair`), so it does not replace the original
-Kotlin app or the earlier Rust preview. The first successful official login starts a
+The 1.9.1 identity-repair test preview targets Android 10+ and uses a separate package
+(`com.aryan.custudentportal.rustpreview.identityrepair`), so it does not replace the original
+Kotlin app, initial Rust preview, or 1.9 sync-repair preview. The first successful official login starts a
 bounded verified sync and returns to the local app through its device verification. [Releases](https://github.com/AryanChauhanDev/cu-student-portal/releases)
 include historical Kotlin builds; read each release's source, signing and
 test status before installing. Do not uninstall an existing app to work around
