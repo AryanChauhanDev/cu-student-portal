@@ -83,9 +83,33 @@ public class ActivityLifecycleTest {
         Path dir=a.getNoBackupFilesDir().toPath();
         Files.setPosixFilePermissions(dir,PosixFilePermissions.fromString("rwx------"));
         one.start().resume().visible().windowFocusChanged(true);
-        String login=waitFor(a,"Open CUIMS Students");
+        String login=waitFor(a,"Login with CUIMS");
         assertFalse(login.contains("Synthetic Secret Course"));
+        assertTrue(login.contains("href=\"/portal/students\""));
+        assertFalse(login.contains("/portal/uims"));
+        assertFalse(login.contains("/offline/unlock"));
+        assertFalse(login.contains("/screen/forecast"));
+        assertFalse(login.contains("/screen/scenario"));
+        assertFalse(login.contains("<form"));
+        assertTrue(view.getWebViewClient().shouldOverrideUrlLoading(view,SyncActionLinksTest.request("portal/uims",true)));
+        assertTrue(view.getWebViewClient().shouldOverrideUrlLoading(view,SyncActionLinksTest.request("portal/students",false)));
+        assertFalse(ForecastExitTest.field("launchingPortal").getBoolean(a));
         seedSynthetic(dir);
+        // Simulate an already-owned first CUIMS pane's terminal callback; no page or network is opened.
+        WebView firstPane=new WebView(a);
+        PortalPaneLease firstPermit=PortalPaneLease.acquire(0,android.os.SystemClock.elapsedRealtime(),0,true);
+        assertNotNull(firstPermit);
+        ForecastExitTest.field("portal").set(a,firstPane);
+        ForecastExitTest.field("portalPermit").set(a,firstPermit);
+        Method ended=MainActivity.class.getDeclaredMethod("closeAfterFirstSave",WebView.class,PortalPaneLease.class);
+        ended.setAccessible(true);
+        assertTrue((Boolean)ended.invoke(a,firstPane,firstPermit));
+        android.app.AlertDialog notice=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        if(notice!=null && notice.isShowing()) notice.dismiss();
+        one.windowFocusChanged(true);
+        String rechecked=waitFor(a,"Unlock saved academics");
+        assertFalse(rechecked.contains("Synthetic Secret Course"));
+        assertFalse(rechecked.contains("href=\"/portal/students\""));
         one.windowFocusChanged(false).pause().stop().destroy();
         // Fresh Activity. Same persistent private sandbox; no reused login/PIN authority.
         ActivityController<MainActivity> two=Robolectric.buildActivity(MainActivity.class).create();

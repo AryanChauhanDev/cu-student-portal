@@ -26,8 +26,8 @@ import sys, pathlib, xml.etree.ElementTree as ET
 expected={
  "ActivityLifecycleTest": {"privateStartupWaitsReadsRegistryAndNeverShowsSavedRowsBeforeUnlock","backCancelsReviewBeforeClosingEitherKindOfOfficialPane"},
  "PrivacyBiometricMenuTest": {"hidesEnableWithoutStrongCapabilityButKeepsDisableAndAccountCommands","typedStrongAlternativeChangesOnlyAfterActualCurrentPinConfirmation"},
- "SyncActionLinksTest": {"protectedSettingsAndSyncOfferReachablePasteAndRedactedCopy"},
- "ForecastExitTest": {"gestureLocksRealPrivateNotebookAndOpensEmptyPublicCalculator"},
+ "SyncActionLinksTest": {"protectedSettingsAndSyncOfferOfficialEntryAndRedactedCopyButNotPaste"},
+ "ForecastExitTest": {"forgedManualRoutesCannotReplacePrivateWorkspaceOrOpenAnEditor"},
  "UiSoundSettingsTest": {"interfaceSoundsAreOptInAndOnlyCommitFromAnOwnedSettingsGesture"},
  "AcademicClearControllerTest": {"showingReviewAndTappingAfterLeaseRevocationNeverWrites","malformedScopedPreviewIsCancelledWithoutShowingAConfirmation"}}
 for cls,names in expected.items():

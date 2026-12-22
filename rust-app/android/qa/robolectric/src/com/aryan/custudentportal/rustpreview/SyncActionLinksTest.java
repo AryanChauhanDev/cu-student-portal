@@ -1,5 +1,4 @@
 package com.aryan.custudentportal.rustpreview;
-import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.ClipboardManager;
 import android.net.Uri;
@@ -34,14 +33,14 @@ public class SyncActionLinksTest {
         public boolean isRedirect(){return false;} public String getMethod(){return "GET";}
         public Map<String,String> getRequestHeaders(){return Collections.emptyMap();}
     }; }
-    @Test public void protectedSettingsAndSyncOfferReachablePasteAndRedactedCopy() throws Exception {
+    @Test public void protectedSettingsAndSyncOfferOfficialEntryAndRedactedCopyButNotPaste() throws Exception {
         ShadowBuild.setType("user");ShadowBuild.setTags("release-keys");
         KeyguardManager kg=RuntimeEnvironment.getApplication().getSystemService(KeyguardManager.class);
         shadowOf(kg).setKeyguardLocked(false);shadowOf(kg).setIsDeviceLocked(false);
         ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).create();
         MainActivity a=c.get();Path p=a.getNoBackupFilesDir().toPath();
         Files.setPosixFilePermissions(p,PosixFilePermissions.fromString("rwx------"));
-        c.start().resume().visible().windowFocusChanged(true);waitFor(a,"Open CUIMS Students");seedSynthetic(p);
+        c.start().resume().visible().windowFocusChanged(true);waitFor(a,"Login with CUIMS");seedSynthetic(p);
         long h=(Long)nativeCall("nativeNewOfflineSession",new Class<?>[0]);
         try {
             long token=(Long)nativeCall("nativeRequestOfflineUnlock",new Class<?>[]{long.class},h);
@@ -65,8 +64,15 @@ public class SyncActionLinksTest {
                     shadowOf(Looper.getMainLooper()).idle();Thread.sleep(15);
                 }
                 assertEquals(route,field("offlineRoute").get(a));
-                String html=waitFor(a,"Copy redacted sync status");
-                assertTrue(html.contains("href=\"/action/manual-import\""));assertTrue(html.contains("href=\"/screen/copy-sync-status\""));
+                String html=waitFor(a,"href=\"/screen/copy-sync-status\"");
+                assertFalse(html.contains("/action/manual-import"));
+                assertFalse(html.contains("/screen/import-backup"));
+                assertFalse(html.contains("/screen/import-legacy-backup"));
+                assertTrue(html.contains("href=\"/screen/copy-sync-status\""));
+                if (!"settings".equals(route)) {
+                    assertTrue(html.contains("href=\"/portal/students\""));
+                    assertFalse(html.contains("/portal/uims"));
+                }
             }
             WebView v=first(a.findViewById(android.R.id.content));
             assertTrue(v.getWebViewClient().shouldOverrideUrlLoading(v,request("screen/copy-sync-status",false)));
@@ -79,11 +85,12 @@ public class SyncActionLinksTest {
             assertTrue(safe.contains("Locally confirmed CUIMS sync receipts"));
             assertFalse(safe.contains("QA12345"));assertFalse(safe.contains("Synthetic Secret Course"));
             assertTrue(v.getWebViewClient().shouldOverrideUrlLoading(v,request("action/manual-import",false)));
-            assertNull(field("paste").get(a));
             assertTrue(v.getWebViewClient().shouldOverrideUrlLoading(v,request("action/manual-import",true)));
-            AlertDialog form=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(form);assertTrue(form.isShowing());
-            assertNotEquals(0,form.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE);
-            form.dismiss();
+            assertTrue(v.getWebViewClient().shouldOverrideUrlLoading(v,request("portal/uims",true)));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            assertFalse(field("launchingPortal").getBoolean(a));
+            assertSame(v,first(a.findViewById(android.R.id.content)));
         } finally {nativeCall("nativeEndOfflineSession",new Class<?>[]{long.class},h);c.windowFocusChanged(false).pause().stop().destroy();}
     }
 }

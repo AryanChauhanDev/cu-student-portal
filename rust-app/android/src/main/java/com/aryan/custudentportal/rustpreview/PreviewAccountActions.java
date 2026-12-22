@@ -22,6 +22,7 @@ final class PreviewAccountActions {
         void reevaluateFocus();
         void runWorker(Runnable task);
         void status(String text);
+        default void refreshLocalRegistration() {}
         long prepare(long handle,String path);
         String describe(long ticket);
         boolean first(long ticket);
@@ -243,6 +244,9 @@ final class PreviewAccountActions {
                     if (!live(j)) return;
                     cancelWith(j,receipt==null || receipt.isEmpty() || receipt.length()>300
                             ? "The local account reset was not confirmed." : receipt);
+                    // Re-read registration; a gone account must not strand the
+                    // person on the previously rendered local-unlock page.
+                    host.refreshLocalRegistration();
                 });
             });
         }));

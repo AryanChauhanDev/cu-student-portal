@@ -76,10 +76,7 @@ public final class MainActivity extends Activity {
     private boolean uidRevealed;
     private volatile long protectedFocusHandle;
     private boolean editorRefreshPending;
-    private String pendingForecast;
-    private long pendingForecastHandle;
     private EditorController editor;
-    private PasteController paste;
     private AlertDialog privacyDialog;
     private int deferredAccountAction;
     private long deferredAccountHandle;
@@ -139,6 +136,7 @@ public final class MainActivity extends Activity {
     private static native boolean nativeVerifyPickerLease(long ticket,int nonce,long newHandle);
     private static native void nativeReleasePickerTicket(long ticket,int nonce);
     private static native byte[] nativeExportEncryptedBackup(long h,String root,char[] passphrase);
+    // Legacy symbol compatibility only. No live caller; Rust refuses restoration and photos.
     private static native int[] nativeImportAcademicBackup(long h,String root,byte[] bytes,char[] passphrase,boolean legacy);
     private static native boolean nativeSaveReviewedPhoto(long h,String root,byte[] png);
     private static native long[] nativePrepareAcademicClear(long handle,String noBackupRoot);
@@ -334,18 +332,17 @@ public final class MainActivity extends Activity {
     }
 
     private boolean show(String next, boolean remember) {
+        if (!OriginPolicy.publicScreen(next)) return false;
         String html = nativeHtml(next);
         if (html == null) return false; // An unknown Rust route is not a navigation.
         if (offlineAttempt != null) lockOffline(false);
         accessEpoch++;
         launchingPortal = false;
-        int query = next.indexOf('?');
-        if (remember && query < 0 && !route.equals(next)) {
+        if (remember && !route.equals(next)) {
             history.addLast(route);
             if (history.size() > HISTORY_LIMIT) history.removeFirst();
         }
-        // Calculations are in-memory only; never store totals in navigation state.
-        route = query < 0 ? next : next.substring(0, query);
+        route = next;
         local.loadDataWithBaseURL(OriginPolicy.APP_BASE, html, "text/html", "UTF-8", null);
         return true;
     }
@@ -386,26 +383,24 @@ public final class MainActivity extends Activity {
         }
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (!request.isForMainFrame() || !"GET".equals(request.getMethod())) return true;
+            if (view!=local || offlineView!=null || !foregroundForPrivate()
+                    || !request.isForMainFrame() || !request.hasGesture() || request.isRedirect()
+                    || !"GET".equals(request.getMethod())) return true;
             String destination = request.getUrl().toString();
-            if (OriginPolicy.offlineUnlockAction(destination)) {
-                if (request.hasGesture()) {
-                    localCue(view, request, true);
-                    requestOfflineUnlock();
-                }
+            if ("returning".equals(route) && OriginPolicy.offlineUnlockAction(destination)) {
+                localCue(view, request, true);
+                requestOfflineUnlock();
                 return true;
             }
             String action = OriginPolicy.localAction(destination);
+            if (!OriginPolicy.publicActionAt(route,action)) return true;
             if ("portal:students".equals(action)) {
-                if (request.hasGesture()) openPortal(OriginPolicy.STUDENTS_ENTRY);
-            } else if ("portal:uims".equals(action)) {
-                if (request.hasGesture()) openPortal(OriginPolicy.UIMS_ENTRY);
+                openPortal(OriginPolicy.STUDENTS_ENTRY);
             } else if ("retry-startup".equals(action)) {
-                if (request.hasGesture() && "startup-unavailable".equals(route)) {
-                    localCue(view, request, true);
-                    show("startup",false); resolveColdStart();
-                }
-            } else if (action != null && show(action, true)) {
+                localCue(view, request, true);
+                show("startup",false);
+                resolveColdStart();
+            } else if ("login".equals(action) && show(action,true)) {
                 localCue(view, request, false);
             }
             return true;
@@ -413,7 +408,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openPortal(final String officialEntry) {
-        if (!foregroundForPrivate() || launchingPortal || accountActionActive() || !OriginPolicy.portalPage(officialEntry)) return;
+        if (!foregroundForPrivate() || launchingPortal || accountActionActive() || !OriginPolicy.initialPortalEntry(officialEntry)) return;
         final OfflineUnlockGate.Ticket prior=offlineGate.openTicket(SystemClock.elapsedRealtime());
         final long candidate=prior==null ? 0 : offlineHandle;
         if (candidate==0 && offlineAttempt!=null) lockOffline(false);
@@ -451,7 +446,7 @@ public final class MainActivity extends Activity {
     }
 
     private void enterPortal(String entry,long handle,long remaining,boolean unbound) {
-        if (!foregroundForPrivate() || !OriginPolicy.portalPage(entry)
+        if (!foregroundForPrivate() || !OriginPolicy.initialPortalEntry(entry)
                 || DeviceAdmission.checkScreen(admission)!=DeviceAdmission.Verdict.ALLOW) return;
         final PortalPaneLease permit=PortalPaneLease.acquire(handle,SystemClock.elapsedRealtime(),remaining,unbound);
         if (permit==null) {
@@ -463,7 +458,6 @@ public final class MainActivity extends Activity {
         uidRevealed=false;
         protectedFocusHandle=0;
         if (editor!=null) editor.close();
-        if (paste!=null) paste.invalidate();
         if (academicClear!=null) academicClear.invalidate();
         destroyView(offlineView);
         offlineView=null;
@@ -492,8 +486,22 @@ public final class MainActivity extends Activity {
     private boolean closeAfterFirstSave(WebView expected,PortalPaneLease permit) {
         if (permit==null || !permit.isFirst() || permit!=portalPermit || expected!=portal) return false;
         closePortal(expected,null);
-        showOfflineUnavailable("The first review submission ended. Re-open your account with device verification to check the saved records. No automatic retry was made.");
+        recheckPublicWorkspace();
+        if (foregroundForPrivate()) {
+            new AlertDialog.Builder(this).setTitle("CUIMS review ended")
+                    .setMessage("Use device verification if a saved account is available. No automatic retry was made.")
+                    .setPositiveButton(android.R.string.ok,null).show();
+        }
         return true;
+    }
+
+    private void recheckPublicWorkspace() {
+        if (local==null || portal!=null || offlineView!=null || isDestroyed() || isFinishing()) return;
+        // This is the same read-only registration probe as on app startup, not a
+        // login, an authentication proof, or a claim that a previous write succeeded.
+        history.clear();
+        suspendColdStart();
+        if (show("startup",false)) resolveColdStart();
     }
 
     private boolean foregroundForPrivate() {
@@ -716,7 +724,6 @@ public final class MainActivity extends Activity {
                 || isFinishing() || isDestroyed() || offlineGate.openTicket(SystemClock.elapsedRealtime())==null
                 || DeviceAdmission.checkScreen(admission)!=DeviceAdmission.Verdict.ALLOW) return false;
         return hasWindowFocus() || editor!=null && editor.ownsFocusedDialog()
-                || paste!=null && paste.ownsFocusedDialog()
                 || pinPrompt.ownsFocusedDialog() || ownedSecureDialog(privacyDialog)
                 || accountActions!=null && accountActions.ownsFocusedDialog()
                 || academicClear!=null && academicClear.ownsFocusedDialog();
@@ -739,7 +746,8 @@ public final class MainActivity extends Activity {
         if (documents==null) documents=new PrivateDocumentController(this,new PrivateDocumentController.Host() {
             @Override public long currentOfflineHandle() { return offlineHandle; }
             @Override public long pinAccountForPicker(long h,int operation,int nonce) {
-                return privateUiAllowed(h) && !accountActionActive() ? nativePinAccountForPicker(h,operation,nonce) : 0;
+                return operation==PrivateDocumentGuard.EXPORT && privateUiAllowed(h) && !accountActionActive()
+                        ? nativePinAccountForPicker(h,operation,nonce) : 0;
             }
             @Override public void requireFreshSameAccount(long ticket,int nonce,PrivateDocumentController.Unlock reply) {
                 if (!foregroundForPrivate() || accountActionActive() || documentProof!=null) {
@@ -764,15 +772,6 @@ public final class MainActivity extends Activity {
             @Override public byte[] exportEncrypted(long h,char[] passphrase) {
                 String root=appPrivatePath();
                 return root==null || !privateWorkerAllowed(h) ? null : nativeExportEncryptedBackup(h,root,passphrase);
-            }
-            @Override public int[] mergeSelected(long h,byte[] blob,char[] passphrase,boolean legacy) {
-                String root=appPrivatePath();
-                return root==null || !privateWorkerAllowed(h) ? null
-                        : nativeImportAcademicBackup(h,root,blob,passphrase,legacy);
-            }
-            @Override public boolean saveReviewedPng(long h,byte[] png) {
-                String root=appPrivatePath();
-                return root!=null && privateWorkerAllowed(h) && nativeSaveReviewedPhoto(h,root,png);
             }
             @Override public void releasePickerTicket(long ticket,int nonce) {
                 nativeReleasePickerTicket(ticket,nonce);
@@ -835,6 +834,7 @@ public final class MainActivity extends Activity {
             @Override public void reevaluateFocus() { reevaluateSecureFocus(); }
             @Override public void runWorker(Runnable task) { enqueueNativeCleanup(task); }
             @Override public void status(String text) { notifyPrivate(text); }
+            @Override public void refreshLocalRegistration() { recheckPublicWorkspace(); }
             @Override public long prepare(long h,String root) { return nativeStartPreviewReset(h,root); }
             @Override public String describe(long t) { return nativeDescribePreviewReset(t); }
             @Override public boolean first(long t) { return nativeAcceptResetFirst(t); }
@@ -978,29 +978,12 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private PasteController paste() {
-        if (paste==null) paste=new PasteController(new PasteController.Host() {
-            @Override public Activity activity() { return MainActivity.this; }
-            @Override public long currentHandle() { return offlineHandle; }
-            @Override public String trustedPrivateRoot() { return appPrivatePath(); }
-            @Override public boolean visible(long handle) { return privateUiAllowed(handle); }
-            @Override public boolean workerAllowed(long handle) { return privateWorkerAllowed(handle); }
-            @Override public void reevaluateOwnedWindow() { reevaluateSecureFocus(); }
-            @Override public void refreshPrivatePage() {
-                editorRefreshPending=true;
-                reevaluateSecureFocus();
-            }
-            @Override public void status(String text) { notifyPrivate(text); }
-        },reviewWorker);
-        return paste;
-    }
-
     private EditorController editor() {
         if (editor==null) editor=new EditorController(new EditorController.Host() {
             @Override public Activity activity() { return MainActivity.this; }
             @Override public long currentHandle() { return offlineHandle; }
             @Override public String trustedPrivateRoot() { return appPrivatePath(); }
-            @Override public boolean visible(long handle) { return privateUiAllowed(handle); }
+            @Override public boolean visible(long handle) { return "settings".equals(offlineRoute) && privateUiAllowed(handle); }
             @Override public boolean workerAllowed(long handle) { return privateWorkerAllowed(handle); }
             @Override public void reevaluateOwnedWindow() { reevaluateSecureFocus(); }
             @Override public void actionCue() {
@@ -1013,16 +996,6 @@ public final class MainActivity extends Activity {
             }
             @Override public void status(String text) {
                 android.widget.Toast.makeText(MainActivity.this,text,android.widget.Toast.LENGTH_SHORT).show();
-            }
-            @Override public boolean handleSeparateAction(String action) {
-                boolean currentForecast="prediction".equals(offlineRoute)
-                        || offlineRoute!=null && offlineRoute.startsWith("prediction-");
-                if (!currentForecast || action==null || !action.startsWith("prediction-")
-                        || !OriginPolicy.isPrivateAccountRoute(action) || !privateUiAllowed(offlineHandle)) return false;
-                pendingForecast=action;
-                pendingForecastHandle=offlineHandle;
-                reevaluateSecureFocus();
-                return true;
             }
         },reviewWorker);
         return editor;
@@ -1045,16 +1018,6 @@ public final class MainActivity extends Activity {
                         deferredAccountAction=0;
                         deferredAccountHandle=0;
                         accountActions().begin(pending==2);
-                    }
-                    if (pendingForecast!=null) {
-                        String next=pendingForecast;
-                        long expected=pendingForecastHandle;
-                        pendingForecast=null;
-                        pendingForecastHandle=0;
-                        if (privateUiAllowed(expected)) {
-                            renderOffline(next,true);
-                            return;
-                        }
                     }
                     if (editorRefreshPending) {
                         editorRefreshPending=false;
@@ -1197,8 +1160,8 @@ public final class MainActivity extends Activity {
                 return localPackagedFont(request);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (view != offlineView || !request.isForMainFrame() || !request.hasGesture()
-                        || !"GET".equals(request.getMethod())) return true;
+                if (view != offlineView || !hasWindowFocus() || !request.isForMainFrame()
+                        || !request.hasGesture() || request.isRedirect() || !"GET".equals(request.getMethod())) return true;
                 if (!privateUiAllowed(offlineHandle)) return true;
                 final String destination=request.getUrl().toString();
                 if ((OriginPolicy.APP_BASE+"screen/interface-sounds").equals(destination)) {
@@ -1213,25 +1176,6 @@ public final class MainActivity extends Activity {
                     }
                     return true;
                 }
-                // Deliberately cross to the public empty calculator, never transfer academic fields or authority.
-                if ((OriginPolicy.APP_BASE+"screen/forecast").equals(destination)
-                        && ("prediction".equals(offlineRoute) || offlineRoute!=null && offlineRoute.startsWith("prediction-")
-                            && OriginPolicy.isPrivateAccountRoute(offlineRoute))) {
-                    localCue(view, request, false);
-                    lockOffline(true);
-                    show("forecast",true);
-                    return true;
-                }
-                if (PasteController.recognizes(destination)) {
-                    if (!("settings".equals(offlineRoute) || "sync".equals(offlineRoute) || "autosync".equals(offlineRoute))) return true;
-                    if (uidRevealed) { renderOffline("idcard",false); return true; }
-                    if (!accountActionActive()) {
-                        localCue(view, request, true);
-                        protectedFocusHandle=offlineHandle;
-                        paste().open();
-                    }
-                    return true;
-                }
                 if ((OriginPolicy.APP_BASE+"screen/copy-sync-status").equals(destination)) {
                     if ("settings".equals(offlineRoute) || "sync".equals(offlineRoute) || "autosync".equals(offlineRoute))
                         localCue(view, request, true);
@@ -1239,19 +1183,13 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 final String command=EditorRoutes.command(destination);
-                if (("export-backup".equals(command)||"import-backup".equals(command)||"import-legacy-backup".equals(command)) && "settings".equals(offlineRoute)
-                        || "select-photo".equals(command) && ("settings".equals(offlineRoute)||"idcard".equals(offlineRoute))) {
-                    if (uidRevealed) { renderOffline("idcard",false); return true; }
+                if ("export-backup".equals(command) && "settings".equals(offlineRoute)) {
                     if (!accountActionActive()) {
                         localCue(view, request, true);
                         documentReturnRoute=offlineRoute;
-                        int operation="export-backup".equals(command) ? PrivateDocumentGuard.EXPORT
-                                : "import-backup".equals(command) ? PrivateDocumentGuard.IMPORT
-                                : "import-legacy-backup".equals(command) ? PrivateDocumentGuard.LEGACY_IMPORT
-                                : PrivateDocumentGuard.PHOTO;
-                        if (!documents().start(operation)) {
+                        if (!documents().startExport()) {
                             documentReturnRoute=null;
-                            notifyPrivate("The private document request was unavailable.");
+                            notifyPrivate("The encrypted backup export was unavailable.");
                         }
                     }
                     return true;
@@ -1261,10 +1199,11 @@ public final class MainActivity extends Activity {
                     showPrivacySettings();
                     return true;
                 }
-                if (EditorRoutes.isRecordCommand(command)) {
-                    if (uidRevealed) { renderOffline("idcard",false); return true; }
-                    protectedFocusHandle=offlineHandle;
-                    if (editor().start(command)) localCue(view, request, true);
+                if (EditorRoutes.isDisplayPreferences(command) && "settings".equals(offlineRoute)) {
+                    if (!accountActionActive()) {
+                        protectedFocusHandle=offlineHandle;
+                        if (editor().start(command)) localCue(view, request, true);
+                    }
                     return true;
                 }
                 if ("reveal-uid".equals(command) && "idcard".equals(offlineRoute) && !uidRevealed) {
@@ -1278,7 +1217,6 @@ public final class MainActivity extends Activity {
                 if ("sync".equals(offlineRoute) || "autosync".equals(offlineRoute)) {
                     String official=OriginPolicy.localAction(destination);
                     if ("portal:students".equals(official)) { openPortal(OriginPolicy.STUDENTS_ENTRY); return true; }
-                    if ("portal:uims".equals(official)) { openPortal(OriginPolicy.UIMS_ENTRY); return true; }
                 }
                 String route = OriginPolicy.privateAccountRoute(destination);
                 if (route!=null) {
@@ -1364,8 +1302,6 @@ public final class MainActivity extends Activity {
         protectedFocusHandle=0;
         uidRevealed=false;
         editorRefreshPending=false;
-        pendingForecast=null;
-        pendingForecastHandle=0;
         deferredAccountAction=0;
         deferredAccountHandle=0;
         if (privacyDialog!=null) {
@@ -1375,7 +1311,6 @@ public final class MainActivity extends Activity {
             last.dismiss();
         }
         if (editor!=null) editor.close();
-        if (paste!=null) paste.invalidate();
         if (academicClear!=null) academicClear.invalidate();
         pinPrompt.cancel();
         final long handle = offlineHandle;

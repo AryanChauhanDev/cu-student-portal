@@ -11,10 +11,6 @@ final class OriginPolicy {
     static final String STUDENTS_ENTRY = "https://students.cuchd.in/";
     static final String UIMS_ENTRY = "https://uims.cuchd.in/";
 
-    private static final Pattern INPUT_DIGITS = Pattern.compile("[0-9]{1,6}");
-    private static final String[] FORECAST_FIELDS = {"attended", "total", "target"};
-    private static final String[] SCENARIO_FIELDS = {"attended", "total", "miss", "attend", "target"};
-    private static final Pattern SCREEN_PATH = Pattern.compile("/screen/[a-z0-9-]{1,48}");
     private static final Pattern SUBJECT_ROUTE = Pattern.compile("subject-[1-9][0-9]{0,18}");
     private static final Pattern PREDICTION_ROUTE = Pattern.compile("prediction-[1-9][0-9]?");
 
@@ -90,43 +86,33 @@ final class OriginPolicy {
         return uri != null && "cu-preview.invalid".equalsIgnoreCase(uri.getHost()) && uri.getPort() == -1;
     }
 
-    static String localAction(String raw) {
-        URI uri = parseTrustedAuthority(raw);
-        if (uri == null || !"cu-preview.invalid".equalsIgnoreCase(uri.getHost())
-                || uri.getPort() != -1 || uri.getRawFragment() != null) {
-            return null;
-        }
-        String path = uri.getRawPath();
-        String query = uri.getRawQuery();
-        if (query != null) {
-            if ("/screen/forecast".equals(path) && exactNumericFields(query, FORECAST_FIELDS)) {
-                return "forecast?" + query;
-            }
-            if ("/screen/scenario".equals(path) && exactNumericFields(query, SCENARIO_FIELDS)) {
-                return "scenario?" + query;
-            }
-            return null;
-        }
-        if ("/portal/students".equals(path)) return "portal:students";
-        if ("/portal/uims".equals(path)) return "portal:uims";
-        if (!SCREEN_PATH.matcher(path).matches()) return null;
-        return path.substring("/screen/".length());
+    /** Initial login must be the single typed entry. Official same-session navigation
+     * still uses portalPage(), which recognizes both approved university origins. */
+    static boolean initialPortalEntry(String raw) {
+        return STUDENTS_ENTRY.equals(raw);
     }
 
-    private static boolean exactNumericFields(String query, String[] fields) {
-        if (query.length() > 96) return false;
-        String[] parts = query.split("&", -1);
-        if (parts.length != fields.length) return false;
-        int seen = 0;
-        for (String part : parts) {
-            int equals = part.indexOf('=');
-            if (equals < 1 || !INPUT_DIGITS.matcher(part.substring(equals + 1)).matches()) return false;
-            String key = part.substring(0, equals);
-            int index = 0;
-            while (index < fields.length && !fields[index].equals(key)) index++;
-            if (index == fields.length || (seen & (1 << index)) != 0) return false;
-            seen |= 1 << index;
-        }
-        return true;
+    /** Public/internal Rust documents that may be presented at all, including Back. */
+    static boolean publicScreen(String route) {
+        return "startup".equals(route) || "returning".equals(route)
+                || "startup-unavailable".equals(route) || "login".equals(route)
+                || "portal-blocked".equals(route) || "portal-unavailable".equals(route);
+    }
+
+    static String localAction(String raw) {
+        URI uri = parseTrustedAuthority(raw);
+        if (!localAuthority(uri) || uri.getRawQuery() != null || uri.getRawFragment() != null) return null;
+        String path = uri.getRawPath();
+        if ("/portal/students".equals(path)) return "portal:students";
+        if ("/screen/retry-startup".equals(path)) return "retry-startup";
+        if ("/screen/login".equals(path)) return "login";
+        return null;
+    }
+
+    /** A URL on its own is not authority to activate controls from another screen. */
+    static boolean publicActionAt(String current, String action) {
+        if ("portal:students".equals(action)) return "login".equals(current);
+        if ("retry-startup".equals(action)) return "startup-unavailable".equals(current);
+        return "login".equals(action) && ("portal-blocked".equals(current) || "portal-unavailable".equals(current));
     }
 }

@@ -60,7 +60,7 @@ public class PrivacyBiometricMenuTest {
             root=activity.getNoBackupFilesDir().toPath();
             Files.setPosixFilePermissions(root,PosixFilePermissions.fromString("rwx------"));
             controller.start().resume().visible().windowFocusChanged(true);
-            waitFor(activity,"Open CUIMS Students");
+            waitFor(activity,"Login with CUIMS");
             seedSynthetic(root);
         }
         void eligible(boolean knownStrong) {
@@ -105,7 +105,7 @@ public class PrivacyBiometricMenuTest {
             ForecastExitTest.field("offlineHandle").setLong(activity,h);
             Method render=MainActivity.class.getDeclaredMethod("renderOffline",String.class,boolean.class);
             render.setAccessible(true);render.invoke(activity,"settings",false);
-            waitFor(activity,"Lock and privacy settings");
+            waitFor(activity,"href=\"/screen/manage-privacy\"");
             return first(activity.findViewById(android.R.id.content));
         }
         AlertDialog privacyMenu(WebView privateView) throws Exception {
@@ -141,7 +141,7 @@ public class PrivacyBiometricMenuTest {
         assertTrue(menu.getListView().performItemClick(null,index,menu.getListView().getAdapter().getItemId(index)));
         idle();
     }
-    private static AlertDialog waitDialog(String title)throws Exception {
+    static AlertDialog waitDialog(String title)throws Exception {
         long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
         do {
             idle();

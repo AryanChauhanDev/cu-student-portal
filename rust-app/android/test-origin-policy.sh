@@ -7,6 +7,8 @@ pkg=com/aryan/custudentportal/rustpreview
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR"); else compiler=(javac); fi
 "${compiler[@]}" -encoding UTF-8 -d "$tmp" \
   "$android/src/main/java/$pkg/OriginPolicy.java" \
+  "$android/src/main/java/$pkg/EditorRoutes.java" \
+  "$android/src/main/java/$pkg/PasteRoutes.java" \
   "$android/src/main/java/$pkg/AttendanceReviewGate.java" \
   "$android/src/test/java/$pkg/OriginPolicyTest.java" \
   "$android/src/test/java/$pkg/AttendanceReviewGateTest.java" \
