@@ -163,6 +163,7 @@ public final class MainActivity extends Activity {
     private static native int nativeAutoSectionStage(long session, String key, String wire, String origin, String root, long epoch);
     private static native String nativeSectionLink(long session, String key, String wire, String origin, String canonicalPath, String root, long epoch);
     private static native String nativeAutoSummary(long session);
+    private static native boolean nativeAutoSaveIdentityMatches(long session, String wire, String origin, long epoch);
     private static native String nativeCommitAutoSectionsWithOfflineSession(
             long session, String identityWire, String origin, String root, long epoch, long offlineHandle);
     private static native long nativeNewAttendanceSession();
@@ -219,6 +220,9 @@ public final class MainActivity extends Activity {
             return nativeSectionLink(session, key, wire, origin, path, root, epoch);
         }
         @Override public String summary(long session) { return nativeAutoSummary(session); }
+        @Override public boolean autoSaveIdentityMatches(long session, String wire, String origin, long epoch) {
+            return nativeAutoSaveIdentityMatches(session,wire,origin,epoch);
+        }
         @Override public String commitAuto(long session, String wire, String origin, String root, long epoch, long handle) {
             return nativeCommitAutoSectionsWithOfflineSession(session, wire, origin, root, epoch, handle);
         }

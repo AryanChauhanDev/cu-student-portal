@@ -23,8 +23,10 @@ preserved historical Kotlin application. It is not an official university app.
 
 - In-app official CUIMS sign-in and visible-section review, with manual CAPTCHA
   and submission. The Rust app does not store or replay university passwords.
-- Account-bound imports for 12 academic sections, explicit confirmation before
-  saving, and accurate receipts for available, missing or rejected records.
+- Account-bound imports for 12 academic sections. A user-initiated CUIMS login or
+  sync action starts collection after official identity verification, then saves
+  once with fresh same-account proof and returns through device verification.
+  Available, missing or rejected records have distinct receipts.
 - Offline profile, attendance, timetable, marks, semester results and grade
   information, with six modules and attendance forecasting.
 - CUIMS-only academic records: manual add/edit/paste and academic restore are

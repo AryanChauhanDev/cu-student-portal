@@ -371,6 +371,26 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     doc(&env, &out)
 }
 #[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSaveIdentityMatches(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    wire: JString,
+    origin: JString,
+    g: jlong,
+) -> jni::sys::jboolean {
+    let Some(s) = session(h) else { return 0 };
+    let Ok(s) = s.lock() else { return 0 };
+    let (Some(wire), Some(origin), Ok(epoch)) = (
+        string(&mut env, &wire, 1024),
+        string(&mut env, &origin, 64),
+        u64::try_from(g),
+    ) else {
+        return 0;
+    };
+    u8::from(s.auto.can_confirm_identity(&wire, &origin, epoch, Instant::now()))
+}
+#[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitAutoSections(
     env: JNIEnv,
     _: JClass,

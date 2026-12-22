@@ -45,6 +45,24 @@ struct State {
     last: Option<Section>,
     shown: bool,
 }
+impl State {
+    fn matching_ready_identity(
+        &self,
+        identity: &str,
+        origin: &str,
+        epoch: u64,
+        now: Instant,
+    ) -> Option<String> {
+        if now >= self.until || !self.shown || epoch != self.last_epoch
+            || self.origin != origin || self.batches.is_empty()
+        {
+            return None;
+        }
+        let current = confirmed_visible_identity(origin, identity).ok()?;
+        (self.uid.as_deref() == Some(current.as_str())).then_some(current)
+    }
+}
+
 #[derive(Default)]
 pub struct AutoSections {
     state: Option<State>,
@@ -236,6 +254,20 @@ impl AutoSections {
             })
             .collect())
     }
+    /// A read-only preflight before Android consumes the user's one-shot
+    /// permission. The actual write must still check the same conditions.
+    pub(crate) fn can_confirm_identity(
+        &self,
+        identity: &str,
+        origin: &str,
+        epoch: u64,
+        now: Instant,
+    ) -> bool {
+        self.state.as_ref().is_some_and(|s| {
+            s.matching_ready_identity(identity, origin, epoch, now).is_some()
+        })
+    }
+
     pub fn confirm(
         &mut self,
         identity: &str,
@@ -246,19 +278,10 @@ impl AutoSections {
         now: Instant,
     ) -> Result<BatchReceipt, Error> {
         let mut s = self.state.take().ok_or(Error::Stale)?;
-        if now >= s.until
-            || !s.shown
-            || epoch != s.last_epoch
-            || s.origin != origin
-            || s.batches.is_empty()
-        {
-            return Err(Error::Stale);
-        }
-        let current = confirmed_visible_identity(origin, identity).map_err(|_| Error::Stale)?;
+        let current = s
+            .matching_ready_identity(identity, origin, epoch, now)
+            .ok_or(Error::Stale)?;
         let uid = s.uid.take().ok_or(Error::Stale)?;
-        if uid != current {
-            return Err(Error::Stale);
-        }
         if at <= 0 || !root.is_absolute() || !root.is_dir() {
             return Err(Error::NotSaved);
         }
@@ -334,6 +357,31 @@ mod handoff_tests {
         assert!(flow.begin_after_identity(ORIGIN, &android_wire, &f.0, 9, now));
         assert_eq!(flow.stage(Section::Profile, &profile(OWNER), ORIGIN, 9, now), AutoRead::Ready);
         assert!(std::fs::read_dir(&f.0).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn final_preflight_is_read_only_and_checks_current_account_before_single_commit() {
+        let f = Fixture::new();
+        let now = Instant::now();
+        let mut flow = AutoSections::default();
+        let epoch = 9;
+        assert!(flow.begin_after_identity(ORIGIN, &identity(OWNER), &f.0, epoch, now));
+        assert!(!flow.can_confirm_identity(&identity(OWNER), ORIGIN, epoch, now));
+        assert_eq!(flow.stage(Section::Profile, &profile(OWNER), ORIGIN, epoch, now), AutoRead::Ready);
+        for section in Section::ALL.into_iter().skip(1) {
+            assert_eq!(flow.stage(section, r#"{"ok":false,"error":"wrong_section"}"#, ORIGIN, epoch, now),
+                       AutoRead::NeedLink);
+        }
+        assert!(flow.summary(now).is_ok());
+        assert!(!flow.can_confirm_identity(&identity(OWNER), ORIGIN, epoch - 1, now));
+        assert!(!flow.can_confirm_identity(&identity(OTHER), ORIGIN, epoch, now));
+        assert!(!flow.can_confirm_identity(r#"{"ok":false,"error":"sign_in"}"#, ORIGIN, epoch, now));
+        assert!(!flow.can_confirm_identity(r#"{"ok":false,"error":"missing_student_uid"}"#, ORIGIN, epoch, now));
+        assert!(flow.can_confirm_identity(&identity(OWNER), ORIGIN, epoch, now));
+        assert!(std::fs::read_dir(&f.0).unwrap().next().is_none());
+        assert!(flow.confirm(&identity(OWNER), ORIGIN, epoch, &f.0, 99, now).is_ok());
+        assert!(!flow.can_confirm_identity(&identity(OWNER), ORIGIN, epoch, now));
+        assert!(flow.confirm(&identity(OWNER), ORIGIN, epoch, &f.0, 100, now).is_err());
     }
 
     #[test]

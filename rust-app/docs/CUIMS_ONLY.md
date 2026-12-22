@@ -2,6 +2,7 @@
 
 Owner requested 22 Dec 2026: no manual academic entry; all displayed records must be real correct CUIMS data. Signed-out login contains only one official CUIMS login action. This supersedes prior optional manual entry, local editing, paste, manually entered calculators and academic archive restoration. User still personally enters official login details and CAPTCHA on the official embedded page.
 
+- A user-initiated Login with CUIMS / sync operation authorizes one automatic, bounded academic import after official student identity is verified. Fresh same-account/document proof, supported observed links, normal local device/PIN admission and the existing native one-shot save permit are mandatory. An actual positive persistence receipt allows app return; zero/unverified results do not claim a successful save. No automatic credential or CAPTCHA submission.
 - No sample records in the real Android app. Synthetic test fixtures are confined to host/QA targets.
 - Only reviewed, supported, account-bound CUIMS capture may supply authoritative academic records; sources must fail closed when evidence is missing, mixed, wrong-account or stale. Official portal is read-only from CU Portal's perspective.
 - Existing historical data is not destructively erased by changing the policy; unverified/legacy mixed data is not a source for official displays. If a user previously had older local data, resync from their actual CUIMS account is required.

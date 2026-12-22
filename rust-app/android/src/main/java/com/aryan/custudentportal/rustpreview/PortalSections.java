@@ -53,6 +53,7 @@ final class PortalSections {
         int autoStage(long session, String key, String wire, String origin, String root, long epoch);
         String approveLink(long session, String key, String wire, String origin, String path, String root, long epoch);
         String summary(long session);
+        boolean autoSaveIdentityMatches(long session, String wire, String origin, long epoch);
         String commitAuto(long session, String wire, String origin, String root, long epoch,long offlineHandle);
     }
 
@@ -342,8 +343,7 @@ final class PortalSections {
             if (!loginProbeIsCurrent(doc)) return;
             JSONObject parsed = smallWireObject(wire);
             if (parsed == null) return;
-            if (Boolean.TRUE.equals(parsed.opt("ok")) && parsed.length() == 3
-                    && parsed.has("studentUid") && doc.origin.equals(parsed.opt("origin"))) {
+            if (positiveIdentity(parsed, doc.origin)) {
                 // This shape only selects the worker preflight. Native must
                 // parse it, match any existing account, and seed this run's
                 // identity before any collection or navigation can begin.
@@ -371,6 +371,11 @@ final class PortalSections {
         } catch (JSONException invalid) {
             return null;
         }
+    }
+
+    private static boolean positiveIdentity(JSONObject wire, String origin) {
+        return wire != null && wire.length() == 3 && Boolean.TRUE.equals(wire.opt("ok"))
+                && wire.opt("studentUid") instanceof String && origin.equals(wire.opt("origin"));
     }
 
     private static boolean pendingIdentity(JSONObject wire) {
@@ -682,16 +687,56 @@ final class PortalSections {
             cancel("The collected review is no longer current.");
             return;
         }
+        confirmAuto(current, doc, afterVerifiedLogin, 0);
+    }
+
+    private boolean currentAutoConfirmation(Flow current, Document doc) {
+        final Document actual = currentDocument();
+        return live(current, actual) && doc.same(actual) && current.controller.readyFlow(doc) != 0
+                && host.checkScreen() == DeviceAdmission.Verdict.ALLOW;
+    }
+
+    private void confirmAuto(final Flow current, final Document doc, final boolean afterVerifiedLogin,
+                             final int rechecks) {
+        if (!currentAutoConfirmation(current, doc)) return;
         final WebView expected = pane;
         expected.evaluateJavascript(expression("identity", null, doc.origin), new ValueCallback<String>() {
             @Override public void onReceiveValue(final String wire) {
-                if (!live(current, currentDocument()) || !doc.same(currentDocument())
-                        || current.controller.readyFlow(doc) == 0) return;
+                if (!currentAutoConfirmation(current, doc)) return;
+                final JSONObject identity = smallWireObject(wire);
+                if (!positiveIdentity(identity, doc.origin)) {
+                    if (afterVerifiedLogin && pendingIdentity(identity) && rechecks < MAX_IDENTITY_RECHECKS) {
+                        // No permit has been consumed. Only a fresh result on
+                        // the same ready flow and document may continue.
+                        ui.postDelayed(() -> confirmAuto(current, doc, true, rechecks + 1), IDENTITY_RECHECK_MILLIS);
+                    } else if (pendingIdentity(identity)) {
+                        cancel("CUIMS did not show a verified Student UID before save. Nothing was saved.");
+                    } else if (identity != null && Boolean.FALSE.equals(identity.opt("ok"))
+                            && "sign_in".equals(identity.opt("error"))) {
+                        cancel("CUIMS needs sign-in again. Nothing was saved.");
+                    } else if (identity != null && Boolean.FALSE.equals(identity.opt("ok"))
+                            && "ambiguous_student_uid".equals(identity.opt("error"))) {
+                        cancel("CUIMS showed conflicting student IDs before save. Nothing was saved.");
+                    } else {
+                        cancel("The current official page could not be verified. Nothing was saved.");
+                    }
+                    return;
+                }
                 final String root = host.privatePath();
                 submit(new Runnable() {
                     @Override public void run() {
-                        final long permit=root!=null && wire!=null && wire.length()<=MAX_WIRE
-                                && host.checkPrivate()==DeviceAdmission.Verdict.ALLOW && current.authorizeSave()
+                        final boolean sameAccount = current.valid() && root != null
+                                && host.checkPrivate()==DeviceAdmission.Verdict.ALLOW
+                                && backend.autoSaveIdentityMatches(current.handle, wire, doc.origin, doc.epoch);
+                        if (!sameAccount) {
+                            ui.post(() -> {
+                                if (currentAutoConfirmation(current, doc)) {
+                                    cancel("CUIMS could not confirm the same student account before save. Nothing was saved.");
+                                }
+                            });
+                            return;
+                        }
+                        final long permit=current.authorizeSave()
                                 ? current.grant.claimSave(SystemClock.elapsedRealtime()) : -1;
                         final String result=permit<0 ? null : safeHtml(backend.commitAuto(
                                 current.handle,wire,doc.origin,root,doc.epoch,permit));
@@ -717,8 +762,12 @@ final class PortalSections {
     }
 
     private String expression(String action, String key, String origin) {
-        return "(" + asset + ")(" + JSONObject.quote(action) + ","
+        final String expectedUrl = committedUrl;
+        if (expectedUrl == null) return "null";
+        final String call = "(" + asset + ")(" + JSONObject.quote(action) + ","
                 + (key == null ? "null" : JSONObject.quote(key)) + "," + JSONObject.quote(origin) + ")";
+        return "(function(){return window===window.top && location.href===" + JSONObject.quote(expectedUrl)
+                + " ? " + call + " : " + JSONObject.quote("{\"ok\":false,\"error\":\"not_ready\"}") + ";})()";
     }
 
     private boolean live(Flow current, Document doc) {
