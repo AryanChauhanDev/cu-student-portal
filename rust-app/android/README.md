@@ -42,8 +42,7 @@ and physical-device acceptance remain unverified. This development package
 does not replace the legacy install.
 
 The Android offline-account host uses explicit platform identity verification
-to open saved data; consented native sheets allow scoped local edits without
-marking them school-verified. API 30+ uses the OS strong-biometric or
+to open saved data. API 30+ uses the OS strong-biometric or
 device-credential prompt; API 29 uses the system device-credential activity.
 The operating system's device credentials and biometric samples are never
 provided to the app. The separate app PIN is entered only in its native
@@ -51,31 +50,33 @@ protected prompt; an opt-in policy can accept a system-verified strong result. T
 private pages never run script or access the network, and locking,
 backgrounding, losing focus, or the non-sliding native lease ending removes
 the private display. This device verification does not sign in to CUIMS.
-Public calculators remain available without an account. Protected local editors,
-an explicit local paste review, and backup/photo picker flows are wired.
-A returned system picker requires a new native lease for the same account.
+Official academic rows cannot be entered, pasted, edited or restored manually.
+A read-only encrypted backup export remains available. A returned system
+picker requires a new native lease for the same account.
 Actual device, WebView-provider and backup-provider behavior still need
 acceptance.
 
-## Official section preview and explicit save
+## Official CUIMS sync and optional section review
 
 Use **Review section** to read a supported section on the visible, committed
 official document. The review is script-free; the one read-only packaged
 capture runs only on the separate official view. A manual save re-captures
 the same section before Rust may commit. This does not bypass login or CAPTCHA.
 
-**Auto Sync preview** is a foreground, time-bounded sequence over twelve
-known academic sections. Only an exact origin-relative academic GET path
-approved by the native route policy may be opened, including links exposed
-after opening one allowlisted visible HTML-native academic navigation disclosure.
-Hidden routes, guessed URLs, script actions, sign-in controls and postbacks
-are not automated. The progress counts are review
-coverage, not saved records. Only **Save collected records**, on the final
-still-current document, requests a new identity-only observation and a
-transaction for the visible staged snapshots. It does not claim those
-old rows were re-read during this identity check. Partial, unavailable and
-actual saved fields belong in the native receipt. Cancel, unexpected
-navigation, loss of foreground and expiry disarm the flow.
+**Login with CUIMS** and the official pane's **Sync now** button each authorize
+one foreground, time-bounded sync over twelve supported academic sections.
+Sign-in, credentials and CAPTCHA stay on CUIMS. Before collecting, the app
+checks the visible UID against any existing app account. Only an exact
+same-origin visible academic GET link approved by the native route policy
+may be opened, including a link exposed by one allowed visible HTML-native
+academic navigation disclosure. Hidden routes, guessed URLs, script actions,
+sign-in controls and postbacks are not automated. The progress counts describe
+sections checked, not records saved. Before one save attempt, the app verifies
+the same UID again on the current committed official document. That final
+identity check does not re-read previously collected rows. A positive native
+save receipt returns to protected app access; partial or missing records
+remain unavailable. Cancel, unexpected navigation, loss of foreground and
+expiry disarm the run.
 
 The local debug APK must contain byte-identical packaged scripts for both
 attendance and the general section observer or the build fails before moving

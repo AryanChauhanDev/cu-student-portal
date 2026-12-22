@@ -135,8 +135,8 @@ final class PortalSections {
         manual = button(row, "Review section", new Runnable() {
             @Override public void run() { begin(false); }
         });
-        auto = button(row, "Auto Sync preview", new Runnable() {
-            @Override public void run() { begin(true); }
+        auto = button(row, "Sync now", new Runnable() {
+            @Override public void run() { syncFromButton(); }
         });
         save = button(row, "Save reviewed rows", new Runnable() {
             @Override public void run() { save(); }
@@ -320,6 +320,18 @@ final class PortalSections {
         cancel("Section review closed. Closing does not undo any Save already accepted.");
     }
 
+    private void syncFromButton() {
+        final Document doc = currentDocument();
+        if (doc == null || asset == null || flow != null || starting || host.grant(pane) == null
+                || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) return;
+        // This foreground user gesture authorizes one new verified Sync, never
+        // a bare read-only preview. Earlier callbacks are no longer current.
+        loginPreviewArmed = true;
+        loginProbeDocument = null;
+        refresh("Checking the current CUIMS student account before sync.");
+        queueLoginPreview();
+    }
+
     private void disarmLoginPreview() {
         loginPreviewArmed = false;
         loginProbeDocument = null;
@@ -351,7 +363,7 @@ final class PortalSections {
             } else if (pendingIdentity(parsed) && rechecks < MAX_IDENTITY_RECHECKS) {
                 ui.postDelayed(() -> probeLogin(doc, rechecks + 1), IDENTITY_RECHECK_MILLIS);
             } else if (pendingIdentity(parsed)) {
-                refresh("CUIMS did not show a Student UID yet. Open your CUIMS profile, then try Auto Sync preview. Nothing was saved.");
+                refresh("CUIMS did not show a Student UID yet. Open your CUIMS profile, then tap Sync now. Nothing was saved.");
             } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "sign_in".equals(parsed.opt("error"))) {
                 // No polling a login form. Wait for the next document commit.
                 refresh("Complete sign-in on CUIMS. Sync starts after the app verifies your student account.");
