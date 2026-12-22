@@ -1,0 +1,24 @@
+-- Physical schema from the pinned bd6bf45 Room JSON; no student records.
+CREATE TABLE IF NOT EXISTS `subjects` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `code` TEXT NOT NULL, `credits` INTEGER NOT NULL, `teacher` TEXT NOT NULL, `leaves` INTEGER NOT NULL, `targetOverride` INTEGER, `baseAttended` INTEGER NOT NULL, `baseTotal` INTEGER NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS `index_subjects_code` ON `subjects` (`code`);
+CREATE TABLE IF NOT EXISTS `slots` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `dayOfWeek` INTEGER NOT NULL, `startMin` INTEGER NOT NULL, `endMin` INTEGER NOT NULL, `room` TEXT NOT NULL, `teacher` TEXT NOT NULL, `teacherCode` TEXT NOT NULL, `groupName` TEXT NOT NULL, `type` TEXT NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE );
+CREATE INDEX IF NOT EXISTS `index_slots_subjectId` ON `slots` (`subjectId`);
+CREATE INDEX IF NOT EXISTS `index_slots_dayOfWeek` ON `slots` (`dayOfWeek`);
+CREATE UNIQUE INDEX IF NOT EXISTS `index_slots_dayOfWeek_startMin_subjectId` ON `slots` (`dayOfWeek`, `startMin`, `subjectId`);
+CREATE TABLE IF NOT EXISTS `attendance_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `date` TEXT NOT NULL, `status` TEXT NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE );
+CREATE INDEX IF NOT EXISTS `index_attendance_records_subjectId` ON `attendance_records` (`subjectId`);
+CREATE INDEX IF NOT EXISTS `index_attendance_records_date` ON `attendance_records` (`date`);
+CREATE UNIQUE INDEX IF NOT EXISTS `index_attendance_records_subjectId_date` ON `attendance_records` (`subjectId`, `date`);
+CREATE TABLE IF NOT EXISTS `assessments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `name` TEXT NOT NULL, `marks` REAL NOT NULL, `maxMarks` REAL NOT NULL, `date` TEXT NOT NULL, `type` TEXT NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE );
+CREATE INDEX IF NOT EXISTS `index_assessments_subjectId` ON `assessments` (`subjectId`);
+CREATE UNIQUE INDEX IF NOT EXISTS `index_assessments_subjectId_name_date` ON `assessments` (`subjectId`, `name`, `date`);
+CREATE TABLE IF NOT EXISTS `semester_results` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `semester` INTEGER NOT NULL, `subjectName` TEXT NOT NULL, `code` TEXT NOT NULL, `grade` TEXT NOT NULL, `gradePoint` REAL NOT NULL, `credits` INTEGER NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS `index_semester_results_semester` ON `semester_results` (`semester`);
+CREATE TABLE IF NOT EXISTS `module_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `date` TEXT NOT NULL, `amount` REAL NOT NULL, `paid` REAL NOT NULL, `status` TEXT NOT NULL, `extra` TEXT NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS `index_module_items_kind` ON `module_items` (`kind`);
+CREATE INDEX IF NOT EXISTS `index_module_items_date` ON `module_items` (`date`);
+CREATE TABLE IF NOT EXISTS `sync_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `at` INTEGER NOT NULL, `source` TEXT NOT NULL, `detail` TEXT NOT NULL, `count` INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS `index_sync_log_at` ON `sync_log` (`at`);
+CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT);
+INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '86eefe59e0255c14ddcc869f3af6f11f');
+PRAGMA user_version=1;

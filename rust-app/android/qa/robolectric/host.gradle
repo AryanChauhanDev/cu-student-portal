@@ -1,0 +1,19 @@
+// Test-only: opt-in; none of these dependencies, sources or the Linux JNI
+// library enter the Android APK's runtime classpath.
+android {
+    sourceSets.test.java.srcDir file('../qa/robolectric/src')
+    testOptions.unitTests.includeAndroidResources = true
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+tasks.withType(Test).configureEach {
+    def nativeDir=providers.environmentVariable('CU_ROBOLECTRIC_JNI_DIR')
+    if (!nativeDir.isPresent()) throw new GradleException('Set CU_ROBOLECTRIC_JNI_DIR to the directory of the host-jni-qa Rust library.')
+    jvmArgs "-Djava.library.path=${nativeDir.get()}"
+    environment 'LD_LIBRARY_PATH',nativeDir.get()
+    systemProperty 'robolectric.dependency.repo.url','https://repo.maven.apache.org/maven2'
+    maxParallelForks=1
+    maxHeapSize='900m'
+}

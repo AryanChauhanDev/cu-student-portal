@@ -1,0 +1,88 @@
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def mainSource = file('../src/main')
+def boundJni = providers.environmentVariable('CU_WEBKIT_JNI_ROOT')
+def outputLocation = providers.environmentVariable('CU_WEBKIT_GRADLE_OUT')
+if (!boundJni.isPresent() || !outputLocation.isPresent()) {
+    throw new GradleException('Use ../build-webkit-preview.sh to stage the exact Rust JNI files and build outside the checkout.')
+}
+layout.buildDirectory.set(file(outputLocation.get()))
+
+android {
+    namespace 'com.aryan.custudentportal.rustpreview'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.aryan.custudentportal.rustpreview'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.1-rust-dev'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile new File(mainSource, 'AndroidManifest.xml')
+            java.srcDirs = [new File(mainSource, 'java')]
+            res.srcDirs = [new File(mainSource, 'res')]
+            assets.srcDirs = [new File(mainSource, 'assets')]
+            jniLibs.srcDirs = [file(boundJni.get())]
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig = null
+            minifyEnabled false
+            debuggable true
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = false; keepDebugSymbols += ['**/libcu_portal.so'] }
+    }
+}
+
+dependencies {
+    implementation('androidx.webkit:webkit') {
+        version { strictly '1.13.0' }
+    }
+}
+
+tasks.register('recordWebKitRuntime') {
+    def proof = layout.buildDirectory.file('verified-webkit-runtime.tsv')
+    outputs.file(proof)
+    inputs.files(configurations.debugRuntimeClasspath)
+    doLast {
+        def artifacts = configurations.debugRuntimeClasspath.incoming.artifacts.artifacts
+        def lines = []
+        boolean exactLibrary = false
+        artifacts.each { artifact ->
+            def identity = artifact.id.componentIdentifier
+            if (identity instanceof ModuleComponentIdentifier) {
+                def pos = identity.group + ':' + identity.module + ':' + identity.version
+                if (pos == 'androidx.webkit:webkit:1.13.0' && artifact.file.name == 'webkit-1.13.0.aar') exactLibrary = true
+                def digest = MessageDigest.getInstance('SHA-256')
+                artifact.file.withInputStream { stream ->
+                    byte[] buf = new byte[32 * 1024]
+                    for (int n; (n = stream.read(buf)) != -1;) digest.update(buf, 0, n)
+                }
+                lines.add(pos + '\t' + artifact.file.name + '\t' + digest.digest().encodeHex().toString())
+            }
+        }
+        if (!exactLibrary) throw new GradleException('Exact official AndroidX WebKit AAR was not resolved.')
+        def target = proof.get().asFile
+        target.parentFile.mkdirs()
+        target.text = lines.sort().join('\n') + '\n'
+    }
+}
+
+// App lifecycle tests are optional and never linked into the APK.
+if (providers.gradleProperty("cuHostLifecycleQA").isPresent()) apply from: file("../qa/robolectric/host.gradle")

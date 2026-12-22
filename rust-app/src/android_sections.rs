@@ -1,0 +1,426 @@
+//! Controlled Android-only transport for visible official sections. No method
+//! is exported to a WebView. Raw/UID inputs do not enter rendered receipts.
+use super::{doc, string};
+use crate::section_review::{named, Error, Receipt, SectionReviewSession, Summary};
+use jni::{
+    objects::{JClass, JString},
+    sys::{jlong, jstring},
+    JNIEnv,
+};
+use std::{
+    collections::BTreeMap,
+    fmt::Write,
+    path::Path,
+    sync::{Arc, Mutex, OnceLock},
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+#[derive(Default)]
+struct Registry {
+    counter: i64,
+    map: BTreeMap<i64, Arc<Mutex<SectionReviewSession>>>,
+}
+fn table() -> &'static Mutex<Registry> {
+    static R: OnceLock<Mutex<Registry>> = OnceLock::new();
+    R.get_or_init(Default::default)
+}
+fn session(h: i64) -> Option<Arc<Mutex<SectionReviewSession>>> {
+    table().lock().ok()?.map.get(&h).cloned()
+}
+fn escaped(s: &str, out: &mut String) {
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+}
+fn start(title: &str) -> String {
+    let mut s = String::from(
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'"><title>CUIMS section review</title><style>:root{color-scheme:light dark;font:1rem/1.5 system-ui}body{margin:auto;max-width:45rem;padding:1rem;overflow-wrap:anywhere}li{border-bottom:1px solid;padding:.6em 0}p{margin:.3em 0}</style><main><h1>"#,
+    );
+    escaped(title, &mut s);
+    s.push_str("</h1>");
+    s
+}
+fn html_review(r: &Summary) -> String {
+    let mut s = start(r.section.label());
+    s.push_str("<p role=\"status\">Preview only. Nothing has been saved. A first save links this device to the student now shown in CUIMS. Records from another student will not be merged.</p>");
+    let _ = write!(
+        s,
+        "<p>{} record(s) offered; {} withheld.</p><ol>",
+        r.lines.len(),
+        r.withheld
+    );
+    for row in &r.lines {
+        s.push_str("<li>");
+        for text in row {
+            s.push_str("<p>");
+            escaped(text, &mut s);
+            s.push_str("</p>")
+        }
+        s.push_str("</li>")
+    }
+    s.push_str("</ol>");
+    if let Some(x) = r.cgpa {
+        let _ = write!(s, "<p>Official cumulative GPA reported here: {x}</p>");
+    }
+    s.push_str("<p>Use Save reviewed records to confirm, or Cancel.</p></main></html>");
+    s
+}
+fn html_receipt(r: Result<Receipt, Error>) -> String {
+    let mut s = start("CUIMS save result");
+    match r{
+Ok(r)=>{let _=write!(s,"<p role=\"status\">{}: {} of {} reviewed records saved; {} withheld.</p>",r.section.label(),r.saved,r.offered,r.withheld);if r.cgpa_offered{s.push_str(if r.cgpa_saved{"<p>The official cumulative GPA was saved.</p>"}else{"<p>Saving the official cumulative GPA was not confirmed.</p>"})}},
+Err(Error::Stale)=>s.push_str("<p role=\"status\">The page, account or session changed. Nothing from this review was saved.</p>"),Err(_)=>s.push_str("<p role=\"status\">Save not confirmed. Existing records have not been replaced by an empty reading.</p>")}
+    s.push_str("</main></html>");
+    s
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeNewSectionSession(
+    _: JNIEnv,
+    _: JClass,
+) -> jlong {
+    let Some(_reset_admission) = super::android_reset::operation_guard() else {
+        return 0;
+    };
+    let Ok(mut t) = table().lock() else { return 0 };
+    if t.map.len() >= 16 {
+        return 0;
+    };
+    let Some(n) = t.counter.checked_add(1) else {
+        return 0;
+    };
+    t.counter = n;
+    t.map
+        .insert(n, Arc::new(Mutex::new(SectionReviewSession::default())));
+    n
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeEndSectionSession(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+) {
+    let Some(_reset_admission) = super::android_reset::operation_guard() else {
+        return;
+    };
+    let old = table().lock().ok().and_then(|mut t| t.map.remove(&h));
+    if let Some(old) = old {
+        if let Ok(mut s) = old.lock() {
+            s.invalidate()
+        }
+    }
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeInvalidateSectionReview(
+    _: JNIEnv,
+    _: JClass,
+    h: jlong,
+) {
+    if let Some(x) = session(h) {
+        if let Ok(mut s) = x.lock() {
+            s.invalidate()
+        }
+    }
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeReviewSection(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    key: JString,
+    raw: JString,
+    origin: JString,
+    g: jlong,
+) -> jstring {
+    let Some(state) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(mut s) = state.lock() else {
+        return std::ptr::null_mut();
+    };
+    s.invalidate();
+    let (Some(section), Some(raw), Some(origin), Ok(epoch)) = (
+        string(&mut env, &key, 28).and_then(|k| named(&k)),
+        string(&mut env, &raw, 256 * 1024),
+        string(&mut env, &origin, 64),
+        u64::try_from(g),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(summary) = s.begin(section, &origin, epoch, &raw, Instant::now()) else {
+        return std::ptr::null_mut();
+    };
+    let html = html_review(&summary);
+    let ret = doc(&env, &html);
+    if ret.is_null() {
+        s.invalidate()
+    };
+    ret
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitSection(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    key: JString,
+    raw: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+) -> jstring {
+    commit_section(env, h, key, raw, origin, root, g, 0)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitSectionWithOfflineSession(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    key: JString,
+    raw: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+    offline_handle: jlong,
+) -> jstring {
+    commit_section(env, h, key, raw, origin, root, g, offline_handle)
+}
+fn commit_section(
+    mut env: JNIEnv,
+    h: jlong,
+    key: JString,
+    raw: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+    offline_handle: jlong,
+) -> jstring {
+    let Some(state) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(mut s) = state.lock() else {
+        return std::ptr::null_mut();
+    };
+    let (Some(section), Some(raw), Some(origin), Some(root), Ok(epoch), Some(at)) = (
+        string(&mut env, &key, 28).and_then(|k| named(&k)),
+        string(&mut env, &raw, 256 * 1024),
+        string(&mut env, &origin, 64),
+        string(&mut env, &root, 4096),
+        u64::try_from(g),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|s| i64::try_from(s.as_millis()).ok()),
+    ) else {
+        s.invalidate();
+        return std::ptr::null_mut();
+    };
+    let root = Path::new(&root);
+    let result = super::android_pin::with_official_write(offline_handle, root, || {
+        s.confirm(section, &origin, epoch, &raw, root, at, Instant::now())
+    });
+    let Some(result) = result else {
+        s.invalidate();
+        return std::ptr::null_mut();
+    };
+    doc(&env, &html_receipt(result))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeBeginAutoSections(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    origin: JString,
+) -> jni::sys::jboolean {
+    let Some(s) = session(h) else { return 0 };
+    let Ok(mut s) = s.lock() else { return 0 };
+    s.invalidate();
+    let Some(origin) = string(&mut env, &origin, 64) else {
+        return 0;
+    };
+    u8::from(s.auto.begin(&origin, Instant::now()))
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSectionStage(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    key: JString,
+    wire: JString,
+    origin: JString,
+    _unused_root: JString,
+    g: jlong,
+) -> jni::sys::jint {
+    let Some(s) = session(h) else { return 5 };
+    let Ok(mut s) = s.lock() else { return 5 };
+    let (Some(section), Some(origin), Ok(epoch)) = (
+        string(&mut env, &key, 28).and_then(|k| named(&k)),
+        string(&mut env, &origin, 64),
+        u64::try_from(g),
+    ) else {
+        s.invalidate();
+        return 5;
+    };
+    let raw = string(&mut env, &wire, 256 * 1024).unwrap_or_default();
+    s.auto.stage(section, &raw, &origin, epoch, Instant::now()) as i32
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeSectionLink(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    key: JString,
+    wire: JString,
+    origin: JString,
+    path: JString,
+    _unused_root: JString,
+    g: jlong,
+) -> jstring {
+    let Some(s) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(mut s) = s.lock() else {
+        return std::ptr::null_mut();
+    };
+    let (Some(section), Some(origin), Some(path), Some(wire), Ok(epoch)) = (
+        string(&mut env, &key, 28).and_then(|k| named(&k)),
+        string(&mut env, &origin, 64),
+        string(&mut env, &path, 1024),
+        string(&mut env, &wire, 4096),
+        u64::try_from(g),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    s.auto
+        .link(section, &wire, &origin, &path, epoch, Instant::now())
+        .map(|p| doc(&env, &p))
+        .unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSummary(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+) -> jstring {
+    let Some(s) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(mut s) = s.lock() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(groups) = s.auto.summary(Instant::now()) else {
+        return std::ptr::null_mut();
+    };
+    let mut out = start("Review collected sections");
+    out.push_str("<p>Nothing has been saved. These are records read during this foreground pass, not a fresh measurement when you tap Save. A first save links this preview to the student shown on the official page.</p><ul>");
+    for g in groups {
+        let _ = write!(out, "<li>{}: ", g.section.label());
+        if g.collected {
+            let _ = write!(out, "{} records offered, {} withheld", g.rows, g.withheld);
+            if g.has_cgpa {
+                out.push_str("; official cumulative GPA available")
+            }
+        } else {
+            out.push_str("unavailable; no saved records will be removed")
+        };
+        out.push_str("</li>")
+    }
+    out.push_str("</ul></main></html>");
+    doc(&env, &out)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitAutoSections(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    wire: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+) -> jstring {
+    commit_auto_sections(env, h, wire, origin, root, g, 0)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitAutoSectionsWithOfflineSession(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    wire: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+    offline_handle: jlong,
+) -> jstring {
+    commit_auto_sections(env, h, wire, origin, root, g, offline_handle)
+}
+fn commit_auto_sections(
+    mut env: JNIEnv,
+    h: jlong,
+    wire: JString,
+    origin: JString,
+    root: JString,
+    g: jlong,
+    offline_handle: jlong,
+) -> jstring {
+    let Some(s) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(mut s) = s.lock() else {
+        return std::ptr::null_mut();
+    };
+    let (Some(wire), Some(origin), Some(root), Ok(epoch), Some(at)) = (
+        string(&mut env, &wire, 1024),
+        string(&mut env, &origin, 64),
+        string(&mut env, &root, 4096),
+        u64::try_from(g),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|t| i64::try_from(t.as_millis()).ok()),
+    ) else {
+        s.invalidate();
+        return std::ptr::null_mut();
+    };
+    let root = Path::new(&root);
+    let mut out = start("Collected records: save receipt");
+    // One admitted Auto Save may bind a genuinely unbound account and then
+    // write its several agreed sections. Check admission once around ALL of
+    // auto.confirm, never downgrade or re-interpret its intermediate binding
+    // as a second unrelated returning operation.
+    let receipt = super::android_pin::with_official_write(offline_handle, root, || {
+        s.auto
+            .confirm(&wire, &origin, epoch, root, at, Instant::now())
+    });
+    match receipt {
+        Some(Ok(receipt)) => {
+            out.push_str("<ul>");
+            for (section, receipt) in receipt.groups {
+                let _ = write!(out, "<li>{}: ", section.label());
+                if let Some(r) = receipt {
+                    let _ = write!(out, "{} of {} records saved; {} withheld", r.saved, r.offered, r.withheld);
+                    if r.cgpa_offered {
+                        out.push_str(if r.cgpa_saved { "; official cumulative GPA saved" } else { "; GPA save unconfirmed" });
+                    }
+                } else { out.push_str("no confirmed save"); }
+                out.push_str("</li>");
+            }
+            out.push_str("</ul>");
+        }
+        Some(Err(_)) => out.push_str("<p>Save not confirmed. Check that the official account and current page are unchanged and start a new review.</p>"),
+        None => {
+            s.invalidate();
+            out.push_str("<p>Save not confirmed. Unlock this local account again and start a new review.</p>");
+        }
+    }
+    out.push_str("</main></html>");
+    doc(&env, &out)
+}
+
+pub(super) fn any_handles() -> bool {
+    table().lock().map_or(true, |t| !t.map.is_empty())
+}

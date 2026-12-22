@@ -1,0 +1,2796 @@
+{
+  "source_baseline": "bd6bf45332a21a916d0a719953285b437ac0ba9e",
+  "comparison_source": "26dfb28c1545b1aed58dcb4274eaf373dc52ce3d",
+  "additional_local_qa_tests": [
+    "rust-app/tests/bd6_synthetic_academics.rs"
+  ],
+  "features": [
+    {
+      "id": "start_login",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": "openPortal"
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": "local_document_contains_only_explicit_portal_links"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "first_login_enables_only_official_flow"
+        }
+      ],
+      "assessment": "Rust page and an explicit official WebView launch exist. Verify cold bootstrap and genuine official login on Android; fixture evidence does not establish an authenticated session."
+    },
+    {
+      "id": "optional_saved_password",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": "MAX_CAPTURE_UNITS"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "password_page"
+        }
+      ],
+      "assessment": "Manual university credential entry only. The prior native save/fill/step-advance feature is not included; preserve manual CAPTCHA and explicitly review any OS-managed alternative."
+    },
+    {
+      "id": "official_origin",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "accepts_only_explicit_official_https_origins_and_same_origin_frames"
+        },
+        {
+          "candidate_path": "rust-app/android/src/test/java/com/aryan/custudentportal/rustpreview/OriginPolicyTest.java",
+          "anchor": "non-official URI"
+        }
+      ],
+      "assessment": "Exact HTTPS and route guard pass Java/Rust synthetic tests; real Android redirects, errors and rendered WebView origin must be confirmed separately."
+    },
+    {
+      "id": "session_resume",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": "CookieManager"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "session_expiry_discards_staged_rows_without_writes"
+        }
+      ],
+      "assessment": "First-party WebView cookies and offline expiry state exist; no verified overnight/restart/re-authentication behavior or working offline-device return."
+    },
+    {
+      "id": "student_account_binding",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "changed_student_document_origin_or_visible_payload_never_modifies_disk"
+        },
+        {
+          "candidate_path": "rust-app/src/account_alias.rs",
+          "anchor": "another_student_cannot_claim_or_repair_an_existing_workspace"
+        },
+        {
+          "candidate_path": "rust-app/tests/scoped_view.rs",
+          "anchor": "real_persisted_course_requires_same_account_and_visible_unlocked_view"
+        }
+      ],
+      "assessment": "Host verifies a single account alias and no cross-account save. Android does not yet unlock a verified returning account into scoped local data."
+    },
+    {
+      "id": "autosync_navigation",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "auto_collects_all_twelve_sections_before_any_receipt"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        }
+      ],
+      "assessment": "Coordinator and bounded retry fixtures only. No wired Android twelve-section menu traversal, real asynchronous DOM navigation or complete explicit account/session integration."
+    },
+    {
+      "id": "extract_academic",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_frozen_weekday_rowspan_preserves_both_visible_periods"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        }
+      ],
+      "assessment": "Actual Chromium attendance capture and typed host decoders verify examples. General nonattendance Android DOM extraction and current live CUIMS structures remain unverified."
+    },
+    {
+      "id": "sync_receipt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "review_precedes_write_and_fresh_confirmation_persists_exact_rows_and_count"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "receipts_are_verified_per_section_partial_or_failed_not_reported_as_full"
+        }
+      ],
+      "assessment": "Attendance confirms read-back and persisted count; Android-wide per-section persistence status and the original copyable status/version UI are incomplete."
+    },
+    {
+      "id": "current_page_review",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/attendance-jni/run.py",
+          "anchor": "verify_sqlite"
+        },
+        {
+          "candidate_path": "rust-app/tests/academic_workflow.rs",
+          "anchor": "paste_review_forecast_workflow_does_not_change_official_counts"
+        },
+        {
+          "candidate_path": "rust-app/android/src/test/java/com/aryan/custudentportal/rustpreview/AttendanceReviewGateTest.java",
+          "anchor": "cancelWhileNativeSaveIsInFlight"
+        }
+      ],
+      "assessment": "Manual attendance support works through UI gate/host JNI; general section review and explicit paste/manual import with source shown remain missing."
+    },
+    {
+      "id": "profile_home",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_wide_profile_generic_name_is_bound_only_by_same_group_student_id"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        }
+      ],
+      "assessment": "Offline fixture shows shortcuts and separates student/mentor. No admitted device Home or durable verified profile/photo/current official CGPA."
+    },
+    {
+      "id": "attendance_subjects",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/scoped_view.rs",
+          "anchor": "real_persisted_course_requires_same_account_and_visible_unlocked_view"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "attendance_order_handles_none_and_u32_max"
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "ambiguous_row_mapping_does_not_partially_update_existing_records"
+        }
+      ],
+      "assessment": "Host summaries/sort and manual save work. Real Android subject list/detail, sourced last-five events and full UI/editing are not connected."
+    },
+    {
+      "id": "forecast",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "integer_thresholds_are_maximal_and_minimal"
+        },
+        {
+          "candidate_path": "rust-app/src/course_targets.rs",
+          "anchor": "aliases_match_reference_and_course_codes_do_not_cause_unrelated_matches"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": "what_if_before_after"
+        }
+      ],
+      "assessment": "Exact math and synthetic desktop forms work. Missing admitted device per-subject/overall controls and workflow acceptance."
+    },
+    {
+      "id": "syllabus_course_plan",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/src/persistence.rs",
+          "anchor": "StoreSection::Syllabus"
+        }
+      ],
+      "assessment": "Typed syllabus and durable store support exist, but no subject-bound Course Plan view or verified Android term/subject fetching."
+    },
+    {
+      "id": "timetable",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "valid_timetable_preserves_group_room_and_teacher_and_does_not_guess_periods"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "weekday_navigation"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "scoped_timetable_commit_reopen_and_change_preserves_identity"
+        }
+      ],
+      "assessment": "Store/read model and fixture navigation verified; full add/edit/delete controls, native live-view clock/day rollover and physical phone acceptance needed."
+    },
+    {
+      "id": "marks",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_marks_include_zero_and_distinct_exams_without_guessed_scores"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "expand_assessment"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "marks_that_collapse_to_one_db_row_cannot_report_both_as_saved"
+        }
+      ],
+      "assessment": "Typed import and scoped fixture lists exist. Full original radar tap/details, draw/animation and Android routing are missing."
+    },
+    {
+      "id": "results",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_results_keep_missing_explicit_score_and_never_guess_semester_or_credits"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "result_metadata"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "known_grade_is_not_erased_by_a_later_points_only_result"
+        }
+      ],
+      "assessment": "Real host rows preserve unknowns; end-user semester selector, audited official CGPA/SGPA and Android sync/read are unverified."
+    },
+    {
+      "id": "module_messages",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/tests/visible_to_sqlite.rs",
+          "anchor": "structured_sections_commit_to_disk_and_visible_pages_read_only_the_current_account"
+        }
+      ],
+      "assessment": "Fixture list and typed storage exist; management controls and Android routing/integration remain."
+    },
+    {
+      "id": "module_date_sheet",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "date_sheet_keeps_explicit_room_seat_and_time_and_rejects_invalid_calendar_dates"
+        },
+        {
+          "candidate_path": "rust-app/android/academic_pages.rs",
+          "anchor": "module"
+        }
+      ],
+      "assessment": "Typed explicit date/seat/time and scoped HTML exist; countdown behavior, original screen semantics and genuine phone/portal proof remain."
+    },
+    {
+      "id": "module_leaves",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "each_module_kind_has_independent_receipts_and_missing_fee_is_not_zero"
+        }
+      ],
+      "assessment": "Local scoped sections are separate; Leaves working Android CRUD/import is not complete."
+    },
+    {
+      "id": "module_notices",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/android/academic_pages.rs",
+          "anchor": "module"
+        }
+      ],
+      "assessment": "Typed notices/list exist, but the Android store route and user source labels/management are not verified."
+    },
+    {
+      "id": "module_fees",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_modules_keep_reported_money_without_creating_paid_values"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "partial_fee_receipt"
+        }
+      ],
+      "assessment": "Explicit subtotal/unknown states work on fixture. Android read/write and full financial display parity are unverified; do not claim inferred paid amounts."
+    },
+    {
+      "id": "module_hostel_mess",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "each_module_kind_has_independent_receipts_and_missing_fee_is_not_zero"
+        }
+      ],
+      "assessment": "Hostel/Mess local typed route exists; full end-user controls and authentic page data missing."
+    },
+    {
+      "id": "module_id_card",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "masked_cgpa_and_id_are_absent_from_semantics"
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": "unknown_and_unauthenticated_data_routes_fail_closed"
+        }
+      ],
+      "assessment": "Routing and privacy scaffold are not an ID-card feature; no full Rust data-backed identity card, actual photo, or device display."
+    },
+    {
+      "id": "settings_navigation",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "tab_order_and_more_menu_match"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "lock_timeout_boundary_and_clock_regression"
+        },
+        {
+          "candidate_path": "rust-app/android/src/test/java/com/aryan/custudentportal/rustpreview/OriginPolicyTest.java",
+          "anchor": "canonical route"
+        }
+      ],
+      "assessment": "Host routes and semantics partially implemented. Full Settings actions, persisted preferences, theme/haptics and real Android system back reviewed separately."
+    },
+    {
+      "id": "offline_storage",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "file_reopen_keeps_corrected_portal_baseline_and_manual_history"
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "review_precedes_write_and_fresh_confirmation_persists_exact_rows_and_count"
+        },
+        {
+          "candidate_path": "rust-app/tests/scoped_view.rs",
+          "anchor": "real_persisted_course_requires_same_account_and_visible_unlocked_view"
+        }
+      ],
+      "assessment": "Host close/reopen and account data isolation verified; no same-account on-device reader and profile/preferences restoration."
+    },
+    {
+      "id": "schema_and_migration",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v1.sql",
+          "anchor": "CREATE TABLE"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v2.sql",
+          "anchor": "CREATE TABLE"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "v1_migration_keeps_ids_and_records_allows_another_blank_code_and_reopens"
+        }
+      ],
+      "assessment": "Pinned SQL fixture migration works; independent development app cannot upgrade stable data in place and no real-device import/upgrade proof exists."
+    },
+    {
+      "id": "backup_roundtrip",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "backup_roundtrip"
+        }
+      ],
+      "assessment": "No Rust equivalent of secure original export/import, system picker, invalid-password rejection, safe merge or independent Android recovery."
+    },
+    {
+      "id": "pin_biometric_lock",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "settings_refresh_does_not_unlock_pin"
+        },
+        {
+          "candidate_path": "rust-app/tests/scoped_view.rs",
+          "anchor": "real_persisted_course_requires_same_account_and_visible_unlocked_view"
+        }
+      ],
+      "assessment": "State model denies unauthorized reads but real PIN/biometric/Keystore flow, durable setup and activity testing are missing."
+    },
+    {
+      "id": "wipe_and_screenshot_policy",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": "allowBackup"
+        },
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": "FLAG_SECURE"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "logout_does_not_restore_private_routes"
+        }
+      ],
+      "assessment": "Backup/secure flags and lifecycle model exist. Verified wipe PIN-attempt flow, Android screenshots/restore and actual logout data behavior remain unverified."
+    },
+    {
+      "id": "backup_and_account_lifecycle_live",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/account_alias.rs",
+          "anchor": "idempotent_restart_scoped_binary_alias_and_no_uid_in_names"
+        },
+        {
+          "candidate_path": "rust-app/qa/manual_attendance_acceptance.md",
+          "anchor": "offline acceptance"
+        }
+      ],
+      "assessment": "Synthetic alias persistence is not owner-authorized device login, uninstall, backup restoration, Keystore or overnight reuse evidence."
+    },
+    {
+      "id": "app_identity_and_install",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": "com.aryan.custudentportal.rustpreview"
+        },
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": "apksigner"
+        },
+        {
+          "candidate_path": "rust-app/android/README.md",
+          "anchor": "Android"
+        }
+      ],
+      "assessment": "Separate package/API and build tooling exist; exact current APK installation/start tests against Android 10+ and physical acceptance remain open."
+    },
+    {
+      "id": "visual_fixture_set",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/baseline.json",
+          "anchor": "docs/screenshots/login.png"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": "what_if_before_after"
+        }
+      ],
+      "assessment": "Exact six legacy images stay reference-only. Synthetic web screenshots and controls do not verify matching native screen appearance and behavior."
+    }
+  ],
+  "paths": [
+    {
+      "id": ".gitignore",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/.gitignore",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Rust target and generated preview outputs remain out of versioned source."
+    },
+    {
+      "id": "DATABASE.md",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/PARITY.md",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v2.sql",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Academic schema/migration documented; user profile, backup and Android data reader incomplete."
+    },
+    {
+      "id": "README.md",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/README.md",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Replacement feature narrative covers delivered subset; final gallery, installation and live acceptance not established."
+    },
+    {
+      "id": "app/build.gradle.kts",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.toml",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Rust workspace/native APK build replaces Kotlin Gradle flow; stable signing and parity CI build not established."
+    },
+    {
+      "id": "app/proguard-rules.pro",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "No legacy Proguard runtime dependency in clean build; production package shrinking/packaging proof pending."
+    },
+    {
+      "id": "app/rust/build.sh",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/Cargo.toml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Preview builds NDK ABIs with Rust. Prior independently toggled forecast integration is replaced; supported release/ABI validation separate."
+    },
+    {
+      "id": "app/rust/forecast.rs",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "published_forecast_examples"
+        },
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "weekday_slots_match_calendar_enumeration"
+        }
+      ],
+      "assessment": "Integer forecast package replaces original JNI-only module and tests reference counts."
+    },
+    {
+      "id": "app/schemas/com.aryan.custudentportal.data.PortalDb/1.json",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v1.sql",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "v1_migration_keeps_ids_and_records_allows_another_blank_code_and_reopens"
+        }
+      ],
+      "assessment": "Host schema version-one fixture and data-preserving migration verified."
+    },
+    {
+      "id": "app/schemas/com.aryan.custudentportal.data.PortalDb/2.json",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v2.sql",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "invalid_room_hash_column_or_constraint_rejected"
+        }
+      ],
+      "assessment": "Exact pinned v2 shape and unknown schema refusal tested offline."
+    },
+    {
+      "id": "app/src/main/AndroidManifest.xml",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Distinct protected package preserves intended baseline API; actual Android package/permission behavior needs device."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/MainActivity.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Launch/official pane delivered. Native activity still renders unscoped pages; no admitted Android academic or full lock/setup stack."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/data/Dao.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/src/lib.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/src/sections.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/src/views.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Scoped academic read/write largely modeled; full mutation, reactive, profile and Android caller missing."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/data/Db.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v1.sql",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v2.sql",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "unsupported_db_not_reinitialized_or_migrated"
+        }
+      ],
+      "assessment": "Host schema/migration and separate per-account SQLite verified, stable Android upgrade not tested."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/schema/room_v2.sql",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/records.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Tables and typed projection exist; independent profile/UID/preferences and some optional fields are not equivalent."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/persistence.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/account_view.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        }
+      ],
+      "assessment": "Durable academic rows verified; profile persistence, full edit and import/export remain."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/BackupEnvelope.kt",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "backup_roundtrip"
+        }
+      ],
+      "assessment": "No verified legacy encrypted envelope compatibility or secure Rust backup workflow."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/Forecast.kt",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "published_forecast_examples"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": "safe_absences"
+        }
+      ],
+      "assessment": "Rust computes/serves forecast; unsupported optional Kotlin/native toggling is no longer required."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/Logic.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/course_targets.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tables.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Typed business logic and forecast tested. Some free-text parsing, full UI features and cleanup policy missing."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/assets/cuims_attendance_capture.js",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tables.rs",
+          "anchor": "parse_profile_grid"
+        }
+      ],
+      "assessment": "Visible attendance and typed account scope are narrower than general login/status coordinator; actual device UI transitions pending."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/PasswordFill.kt",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "optional_saved_password"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "password_page"
+        }
+      ],
+      "assessment": "Native university-password replay intentionally not ported."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/PortalMenu.kt",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync.rs",
+          "anchor": "request"
+        },
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "autosync_navigation"
+        }
+      ],
+      "assessment": "Coordinator accepts typed page facts but no supported generalized native menu navigation/extraction implementation here."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tables.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Typed module parsers agree for exact fixtures; production Android DOM capture limited to attendance."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/PortalSync.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/manual_review.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/attendance-jni/run.py",
+          "anchor": "verify_sqlite"
+        }
+      ],
+      "assessment": "Explicit attendance path and coordinator tested; Android full section AutoSync, cached return and robust activity scheduling missing."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tables.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/sync/grid.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Typed visible projected table scripts partially equivalent; general browser table extraction transport unwired."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/SyncReceipt.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync.rs",
+          "anchor": "copyable_status"
+        },
+        {
+          "candidate_path": "rust-app/src/manual_review.rs",
+          "anchor": "SaveReceipt"
+        },
+        {
+          "candidate_path": "rust-app/android/attendance_panel.rs",
+          "anchor": "outcome_html"
+        }
+      ],
+      "assessment": "Honest text/attendance receipt verified; all-section original copy-to-clipboard/version and Android state missing."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/domain/UidAutofill.kt",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "optional_saved_password"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        }
+      ],
+      "assessment": "No automatic UID/Next injection; manual entry deliberate deviation."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/security/PortalSecret.kt",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "optional_saved_password"
+        },
+        {
+          "candidate_path": "rust-app/src/account_alias.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Opaque protected account alias is not university secret vault; native credential replay intentionally absent."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/security/Security.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/DeviceAdmission.java",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/shell.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Root/admission and lock state tested; durable hash/biometric/failure wipe paths missing."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/account_view.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/persistence.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/shell.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Scoped Rust rendering and explicit import; full VM preferences, automatic sync, profile and local edit operations absent."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/Components.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/academic_pages.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Basic HTML semantics/navigation controls exist, no exact native animated layout/styling controls."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/academic_pages.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/route.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Local read-only modeled routes exist; add/edit/delete, ID, Course Plan and settings incomplete."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/academic_pages.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        }
+      ],
+      "assessment": "Host render route subset tested, native screen lifecycle/accent widgets and actual connected data not equivalent."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/SecurityUi.kt",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/shell.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "pin_biometric_lock"
+        }
+      ],
+      "assessment": "State model is not device PIN keypad/setup/biometric/config/wipe UI."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/Theme.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/src/view.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Rust color/semantic support online; exact original light/dark theme and user-selected settings persistence unavailable."
+    },
+    {
+      "id": "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/java/com/aryan/custudentportal/rustpreview/MainActivity.java",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/src/main/assets/cuims_attendance_capture.js",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/manual_review.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Official WebView and one attendance review path; typed rest lacks Android runtime attachment and full scope."
+    },
+    {
+      "id": "app/src/main/res/drawable/ic_launcher_background.xml",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "No Rust preview-branded adaptive launcher background equivalent."
+    },
+    {
+      "id": "app/src/main/res/drawable/ic_launcher_foreground.xml",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "No preview version of original launcher foreground artwork wired."
+    },
+    {
+      "id": "app/src/main/res/font/inter_regular.ttf",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "No verified equivalent bundled Inter font usage/licensing in candidate renderer; visual metrics differ."
+    },
+    {
+      "id": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Adaptive launcher resource not ported to distinct package."
+    },
+    {
+      "id": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "No round launcher artwork reference wired in manifest."
+    },
+    {
+      "id": "app/src/main/res/values/strings.xml",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Displayed strings partly implemented in source; no full resource/localization parity."
+    },
+    {
+      "id": "app/src/main/res/values/themes.xml",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Native top-level safe shell appearance and local HTML styles, not equivalent full theme."
+    },
+    {
+      "id": "app/src/main/res/xml/data_extraction_rules.xml",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/main/res/xml/data_extraction_rules.xml",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/src/main/AndroidManifest.xml",
+          "anchor": "allowBackup"
+        }
+      ],
+      "assessment": "Manifest/rules deny normal backup; real platform cloud and device-to-device restore not verified."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/FixtureTest.kt",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "integer_thresholds_are_maximal_and_minimal"
+        }
+      ],
+      "assessment": "Forecast oracle mapped at method level; only exact forecast properties accepted."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "published_forecast_examples"
+        },
+        {
+          "candidate_path": "rust-app/src/course_targets.rs",
+          "anchor": "radar_never_confuses_missing_and_zero"
+        }
+      ],
+      "assessment": "Exact threshold tests covered; free-text input legacy and exact radar fixtures only partial."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "password_page"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        }
+      ],
+      "assessment": "Auth inputs denied and verified explicit attendance accepted; broad dashboard gate intentionally narrowed."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Pinned normalized imports across 12 sections; per-method fixture gaps remain."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Host per-section state and SQLite recapture verified; Android full auth/nav/receipt status missing."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Host persistence for eleven sections; profile preference and physical Android reopen unverified."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/baseline.json",
+          "anchor": "docs/screenshots/login.png"
+        }
+      ],
+      "assessment": "Desktop view observations plus retained references are not rendered source screenshot parity."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "settings_refresh_does_not_unlock_pin"
+        },
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "pin_biometric_lock"
+        }
+      ],
+      "assessment": "Root gate and model only; PIN hash/validation/attempt wipe not delivered."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Structured positive fixtures tested; legacy div-grid and garbage cleanup missing."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "backup_roundtrip"
+        }
+      ],
+      "assessment": "Exact scope and origin tested; backup roundtrip and real Android post-password state still missing."
+    },
+    {
+      "id": "app/src/test/java/com/aryan/custudentportal/UidAutofillTest.kt",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        }
+      ],
+      "assessment": "No credential interpolator or automated Next in rewritten app."
+    },
+    {
+      "id": "app/src/test/resources/browser-responses.json",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Exact baseline double-wrapped localhost rows normalize; this does not make old complete capture script Android-compatible."
+    },
+    {
+      "id": "app/src/test/resources/portal-pages.json",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Reference typed rows from each fixture section agree."
+    },
+    {
+      "id": "assets/banner.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/README.md",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Historical source asset retained for documentation; not candidate implementation evidence."
+    },
+    {
+      "id": "docs/screenshots/home.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        }
+      ],
+      "assessment": "Old screenshot is reference only; fixture captures are non-equivalent to actual Android."
+    },
+    {
+      "id": "docs/screenshots/lock.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "lock_timeout_boundary_and_clock_regression"
+        }
+      ],
+      "assessment": "Legacy reference only; no native PIN screenshot."
+    },
+    {
+      "id": "docs/screenshots/login.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": "from_login_open_offline_forecast"
+        }
+      ],
+      "assessment": "Reference image retained; current desktop screen does not verify Android parity."
+    },
+    {
+      "id": "docs/screenshots/marks.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "expand_assessment"
+        }
+      ],
+      "assessment": "Reference image retained; no complete chart/platform screenshot."
+    },
+    {
+      "id": "docs/screenshots/result.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "result_metadata"
+        }
+      ],
+      "assessment": "Reference image retained; explicit grade semantics verified in synthetic web only."
+    },
+    {
+      "id": "docs/screenshots/timetable.png",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "weekday_navigation"
+        }
+      ],
+      "assessment": "Reference image retained; no actual device matching render."
+    },
+    {
+      "id": "gradle.properties",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.toml",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Gradle/Kotlin properties not in replacement; packaged artifact/platform config assessed separately."
+    },
+    {
+      "id": "gradle/wrapper/gradle-wrapper.jar",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.lock",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Legacy binary wrapper is reference build setup only; replacement npm-free Cargo workflow uses locked dependencies."
+    },
+    {
+      "id": "gradle/wrapper/gradle-wrapper.properties",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.lock",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Gradle wrapper versions remain reference; Rust/current Android build requirements explicit elsewhere."
+    },
+    {
+      "id": "gradlew",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Historical Unix Gradle launcher reference, not needed by new Rust build."
+    },
+    {
+      "id": "gradlew.bat",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/build-preview.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Historical Windows Gradle launcher reference; no Windows build validation claimed."
+    },
+    {
+      "id": "scripts/ForecastBench.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "integer_thresholds_are_maximal_and_minimal"
+        }
+      ],
+      "assessment": "Behavior and case grid verified; old benchmark methodology/phone latency equivalence not measured."
+    },
+    {
+      "id": "scripts/PortalWebKitTest.kt",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/attendance-jni/run.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Real Chromium capture\u2192JNI only attendance. Frozen other tables parse host; full WebKit workflow not reproduced."
+    },
+    {
+      "id": "scripts/check-extractor.mjs",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Chromium actual production attendance capture excludes private/unknown surfaces; complete original generalized extractor fixtures absent."
+    },
+    {
+      "id": "scripts/check-forecast.sh",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Behavior on host verified; baseline JNI optional build/benchmark replacement cadence not measured."
+    },
+    {
+      "id": "scripts/check-login.mjs",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/android/test-origin-policy.sh",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Exact origin/auth/visibility negative fixtures verified. Complete login/menu/extraction suite not reproduced."
+    },
+    {
+      "id": "scripts/check-migration.py",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "v1_migration_keeps_ids_and_records_allows_another_blank_code_and_reopens"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "two_same_number_but_unrecognized_databases_are_not_rewritten"
+        }
+      ],
+      "assessment": "Exact migration/unknown-schema host safety path independently verified; no phone data touched."
+    },
+    {
+      "id": "scripts/check-webkit.sh",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/attendance-jni/run.py",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Local Chromium/JNI attendance workflow runs; old real WebKit multi-section suite is historical."
+    },
+    {
+      "id": "scripts/check-webkit.swift",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Different browser engine fixture, not full old Swift/WebKit execution equivalence."
+    },
+    {
+      "id": "scripts/portal-webkit-fixture.html",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Retained fixture generated captured rows referenced by exact JSON differential; UI/DOM nav still unverified separately."
+    },
+    {
+      "id": "scripts/refresh-screenshots.sh",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": ""
+        },
+        {
+          "candidate_path": "rust-app/qa/README.md",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Desktop screenshots only; native equivalents of six matching screens and capture setup absent."
+    },
+    {
+      "id": "settings.gradle.kts",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.toml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Legacy plugin/project config remains reference. Fresh Cargo workspace avoids previous Kotlin settings."
+    },
+    {
+      "id": "build.gradle.kts",
+      "disposition": "reference_only",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/Cargo.toml",
+          "anchor": ""
+        }
+      ],
+      "assessment": "Legacy root Gradle plugin wiring is historical; isolated Cargo workspace carries the new build graph."
+    }
+  ],
+  "method_equivalents": [
+    {
+      "id": "FixtureTest.forecastMatchesSimulatedClasses",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "integer_thresholds_are_maximal_and_minimal"
+        }
+      ],
+      "assessment": "Integer thresholds compared over all observed-count variants."
+    },
+    {
+      "id": "LogicTest.canMissExact",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "published_forecast_examples"
+        }
+      ],
+      "assessment": "Exact three old count pairs retained."
+    },
+    {
+      "id": "LogicTest.mustAttendExact",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "published_forecast_examples"
+        }
+      ],
+      "assessment": "Exact old 25/35 requires five."
+    },
+    {
+      "id": "LogicTest.dcpdTarget",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/course_targets.rs",
+          "anchor": "aliases_match_reference_and_course_codes_do_not_cause_unrelated_matches"
+        }
+      ],
+      "assessment": "Add exact STIDP-151 and Python named fixtures with saved preferences."
+    },
+    {
+      "id": "LogicTest.radarAverage",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/course_targets.rs",
+          "anchor": "radar_never_confuses_missing_and_zero"
+        }
+      ],
+      "assessment": "Mean/unknown tested; exact eight values and interactive visual radar absent."
+    },
+    {
+      "id": "LogicTest.parseAttendanceOrders",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "published_grid_without_course_code_keeps_name_and_zero"
+        }
+      ],
+      "assessment": "Typed rows only; old two free-text field order inputs no equivalent flow."
+    },
+    {
+      "id": "LogicTest.parseTimetableLine",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "valid_timetable_preserves_group_room_and_teacher_and_does_not_guess_periods"
+        }
+      ],
+      "assessment": "Typed timetable only; exact Friday 595-minute free-text parse missing."
+    },
+    {
+      "id": "LogicTest.parseMarks",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_marks_include_zero_and_distinct_exams_without_guessed_scores"
+        }
+      ],
+      "assessment": "Typed marks only; old 14-mark free-text input missing."
+    },
+    {
+      "id": "LogicTest.extractorJson",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        }
+      ],
+      "assessment": "New structured wire verified; old text-only JSON with attended 32 not ported."
+    },
+    {
+      "id": "LoginDetectTest.liveDashboardIsLoggedIn",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        }
+      ],
+      "assessment": "Requires Android authenticated dashboard verification beyond attendance fixture."
+    },
+    {
+      "id": "LoginDetectTest.passwordPageIsNotLoggedIn",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "password_page"
+        }
+      ],
+      "assessment": "Production script rejects password surface without reading input."
+    },
+    {
+      "id": "LoginDetectTest.uidPageIsNotLoggedIn",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        }
+      ],
+      "assessment": "Production script rejects browser UID prompt without reading input."
+    },
+    {
+      "id": "LoginDetectTest.passwordDisappearingMeansLoggedIn",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        }
+      ],
+      "assessment": "Disappearing password alone no longer authorizes academic account."
+    },
+    {
+      "id": "LoginDetectTest.contentUrlIsLoggedInLoginUrlIsNot",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "auth_path"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        }
+      ],
+      "assessment": "Supported verified attendance yes; arbitrary content URL cannot certify login."
+    },
+    {
+      "id": "LoginDetectTest.menuMarkersCountWhenNotOnUidPage",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        }
+      ],
+      "assessment": "Public menu links alone never establish academic identity."
+    },
+    {
+      "id": "PortalImportTest.mentorIsNeverStudent",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "explicit_profile_labels_never_turn_generic_name_or_mentor_into_student"
+        }
+      ],
+      "assessment": "Mentor-only never creates student identity."
+    },
+    {
+      "id": "PortalImportTest.profileCells",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Exact Sample Student/BSc/A/Dr Example fixture preserved."
+    },
+    {
+      "id": "PortalImportTest.wideProfileGridRequiresStudentUidForGenericName",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_wide_profile_generic_name_is_bound_only_by_same_group_student_id"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_profile_grid_account_conflict_stops_entire_run_and_any_save"
+        }
+      ],
+      "assessment": "Same-group identity needed; mismatch stops save."
+    },
+    {
+      "id": "PortalImportTest.attendanceAliasesAndZeroClasses",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "delivered_and_absent_columns_are_not_sensor_guesses"
+        },
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "invalid_unknown_true_zero_and_overflow_are_distinct"
+        }
+      ],
+      "assessment": "Add exact paired 16/20 and 0/0 old rows through actual collector."
+    },
+    {
+      "id": "PortalImportTest.modulesDoNotAcceptNavigationOrUnpublishedRows",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_modules_keep_reported_money_without_creating_paid_values"
+        }
+      ],
+      "assessment": "Typed render rejects navigation/unpublished and unknown fee fields."
+    },
+    {
+      "id": "PortalImportTest.feePaymentValuesAreNotInvented",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_modules_keep_reported_money_without_creating_paid_values"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "legacy_zero_is_unknown_until_that_fee_field_was_really_observed"
+        }
+      ],
+      "assessment": "Preserves explicit paid amounts and denies incorrect default."
+    },
+    {
+      "id": "PortalImportTest.reorderedAttendance",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "reordered_columns"
+        },
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "published_grid_without_course_code_keeps_name_and_zero"
+        }
+      ],
+      "assessment": "Reorder passes; exact 24/30 CS101 fixture not duplicated."
+    },
+    {
+      "id": "PortalImportTest.marksColumns",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_marks_include_zero_and_distinct_exams_without_guessed_scores"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Per-exam records verified; exact reordered 16.5 mark absent."
+    },
+    {
+      "id": "PortalImportTest.resultColumns",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Exact semester 4 / CS101 / A / 8 / 3 synthetic equality."
+    },
+    {
+      "id": "PortalImportTest.noProfileFromAcademicHeaders",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        }
+      ],
+      "assessment": "Typed sections do not infer profile from grades headers."
+    },
+    {
+      "id": "PortalImportTest.noUnpublishedOrMenuRowsAsNotices",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        }
+      ],
+      "assessment": "Rejects module navigation and unavailable placeholders."
+    },
+    {
+      "id": "PortalImportTest.contradictoryAttendanceDoesNotOverwriteStoredCounts",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "conflicting_or_ambiguous_rows_are_not_automatically_resolved"
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "changed_student_document_origin_or_visible_payload_never_modifies_disk"
+        }
+      ],
+      "assessment": "Conflicts withheld; changed capture leaves durable counts intact."
+    },
+    {
+      "id": "PortalImportTest.weeklyForecastMatchesCalendar",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "weekday_slots_match_calendar_enumeration"
+        }
+      ],
+      "assessment": "Explicit enumeration for horizon and weekday combinations."
+    },
+    {
+      "id": "PortalImportTest.invalidSlotsAndUnpublishedGrades",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "valid_timetable_preserves_group_room_and_teacher_and_does_not_guess_periods"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_results_keep_missing_explicit_score_and_never_guess_semester_or_credits"
+        }
+      ],
+      "assessment": "Invalid time and unknown grade not manufactured."
+    },
+    {
+      "id": "PortalImportTest.timetableKeepsCourseCodeRoomAndTeacher",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "valid_timetable_preserves_group_room_and_teacher_and_does_not_guess_periods"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        }
+      ],
+      "assessment": "Relevant timetable identities and fields round-trip across scoped store/render."
+    },
+    {
+      "id": "PortalSyncTest.webViewEvaluationFailuresAreNotEmptyPages",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "blank_page_is_not_empty_and_only_confirmed_empty_has_empty_receipt"
+        }
+      ],
+      "assessment": "Typed unknown/empty distinct; Android evaluator errors and all status rows not connected."
+    },
+    {
+      "id": "PortalSyncTest.webViewErrorsAndUidConflictsSurviveResponseDecoding",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_profile_grid_account_conflict_stops_entire_run_and_any_save"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "auth_path"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "untrusted_host"
+        }
+      ],
+      "assessment": "Separate typed and actual browser denials; general multi-section Android decoding pending."
+    },
+    {
+      "id": "PortalSyncTest.emptyOrMissingNeverSaves",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "blank_page_is_not_empty_and_only_confirmed_empty_has_empty_receipt"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        }
+      ],
+      "assessment": "Only explicit empty observations recorded; no false save."
+    },
+    {
+      "id": "PortalSyncTest.delayedPageAndProfileOnlyProgress",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "a_mentor_only_profile_remains_incomplete_even_when_committed"
+        }
+      ],
+      "assessment": "No live delayed Android navigation and durable profile progress."
+    },
+    {
+      "id": "PortalSyncTest.persistenceFailuresAreIndependent",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "receipts_are_verified_per_section_partial_or_failed_not_reported_as_full"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "each_module_kind_has_independent_receipts_and_missing_fee_is_not_zero"
+        }
+      ],
+      "assessment": "Scoped key receipts separate successful and failed writes."
+    },
+    {
+      "id": "PortalSyncTest.expiredSessionStopsNavigation",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "session_expiry_discards_staged_rows_without_writes"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "challenge_heading"
+        }
+      ],
+      "assessment": "Synthetic discard; full Android cookie expiry flow pending."
+    },
+    {
+      "id": "PortalSyncTest.estimatedAttendanceAndMentorAloneAreNotSuccess",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "wrong_section_and_estimated_attendance_are_never_persisted"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "a_mentor_only_profile_remains_incomplete_even_when_committed"
+        }
+      ],
+      "assessment": "Neither estimated attendance nor mentor-only profile is complete."
+    },
+    {
+      "id": "PortalSyncTest.mixedValidityCannotProduceCompleteSuccess",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_partial_batch_never_persists_invalid_rows_as_valid"
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "review_precedes_write_and_fresh_confirmation_persists_exact_rows_and_count"
+        }
+      ],
+      "assessment": "Withheld vs actually saved count proven."
+    },
+    {
+      "id": "PortalSyncTest.accountChangeAbortsAllPendingWrites",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "account_switch_and_lifecycle_cancel_do_not_write_records"
+        },
+        {
+          "candidate_path": "rust-app/tests/manual_attendance_acceptance.rs",
+          "anchor": "changed_student_document_origin_or_visible_payload_never_modifies_disk"
+        }
+      ],
+      "assessment": "Wrong account consumes review with no SQLite write."
+    },
+    {
+      "id": "PortalSyncTest.checksOnlyExplicitStudentIdentifiers",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_wide_profile_generic_name_is_bound_only_by_same_group_student_id"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "missing_identity"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "conflicting_identity"
+        }
+      ],
+      "assessment": "Explicit identity corroborates parse and conflicts fail closed."
+    },
+    {
+      "id": "RoomSyncTest.actualOfflineBrowserResponsesReachEveryStoredSection",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "All 12 parse, 11 durable. Profile persistence and actual full Android DOM flow absent."
+    },
+    {
+      "id": "RoomSyncTest.repeatedImportsPreserveLinkedRecordsAndRefreshCorrections",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "file_reopen_keeps_corrected_portal_baseline_and_manual_history"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "scoped_timetable_commit_reopen_and_change_preserves_identity"
+        }
+      ],
+      "assessment": "Refreshes preserve official corrections and timetable links."
+    },
+    {
+      "id": "RoomSyncTest.dashboardToStoredFieldsAndIndependentTimestamps",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_wide_profile_generic_name_is_bound_only_by_same_group_student_id"
+        }
+      ],
+      "assessment": "Independent timestamps verified; no durable verified profile preferences/merge."
+    },
+    {
+      "id": "RoomSyncTest.sameTitleDifferentCodesStaySeparate",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/academic.rs",
+          "anchor": "code_identity_and_ambiguous_name_do_not_mix_subjects"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "scoped_timetable_commit_reopen_and_change_preserves_identity"
+        }
+      ],
+      "assessment": "Two stable codes proven at separate levels; add old unified marks/results/slot refresh fixture."
+    },
+    {
+      "id": "RoomSyncTest.logoutCannotReassignSavedRecordsToAnotherUid",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/account_alias.rs",
+          "anchor": "another_student_cannot_claim_or_repair_an_existing_workspace"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "logout_does_not_restore_private_routes"
+        }
+      ],
+      "assessment": "Alias and Shell deny reassignment; real Android logout/reauth not wired."
+    },
+    {
+      "id": "ScreenshotTest.importedBrowserRecordsAppearOnAppScreens",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        }
+      ],
+      "assessment": "Scoped DB reads and synthetic HTML tested; no device account-to-screen path."
+    },
+    {
+      "id": "ScreenshotTest.login",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": "local_document_contains_only_explicit_portal_links"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_forecast.py",
+          "anchor": "from_login_open_offline_forecast"
+        }
+      ],
+      "assessment": "Current Chromium fixture is not actual Android rendering."
+    },
+    {
+      "id": "ScreenshotTest.home",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "home_quick_actions"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "all_tiles_navigate_and_return_home"
+        }
+      ],
+      "assessment": "Desktop quick action behavior doesn't show actual Android Home match."
+    },
+    {
+      "id": "ScreenshotTest.timetable",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "weekday_navigation"
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": "schedule_filters_sunday_has_one_next_and_current_interval_is_half_open"
+        }
+      ],
+      "assessment": "Synthetic schedule view not Android screenshot parity."
+    },
+    {
+      "id": "ScreenshotTest.marks",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "expand_assessment"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "stale_marks_selection_clears_on_refresh"
+        }
+      ],
+      "assessment": "Synthetic expansion only; actual phone radar and screenshot pending."
+    },
+    {
+      "id": "ScreenshotTest.lock",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/crates/cu-ui-model/tests/ui_contract.rs",
+          "anchor": "lock_timeout_boundary_and_clock_regression"
+        },
+        {
+          "candidate_path": "rust-app/tests/scoped_view.rs",
+          "anchor": "real_persisted_course_requires_same_account_and_visible_unlocked_view"
+        }
+      ],
+      "assessment": "Lock safety model exists; native lock UX absent."
+    },
+    {
+      "id": "ScreenshotTest.result",
+      "disposition": "requires_device",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_academics.py",
+          "anchor": "result_metadata"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui"
+        }
+      ],
+      "assessment": "Synthetic group render not real Android screenshot comparison."
+    },
+    {
+      "id": "SecurityTest.pinHashVerify",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "pin_biometric_lock"
+        }
+      ],
+      "assessment": "No durable PIN credential hashing and salt verification UI."
+    },
+    {
+      "id": "SecurityTest.pinValidation",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "pin_biometric_lock"
+        }
+      ],
+      "assessment": "No full native PIN setup with 4\u20136 exact digits acceptance."
+    },
+    {
+      "id": "SecurityTest.attemptPolicyWipeAtFive",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "wipe_and_screenshot_policy"
+        }
+      ],
+      "assessment": "Actual fifth failed attempt local wipe logic and privacy acceptance missing."
+    },
+    {
+      "id": "SecurityTest.rootCheckListsPresent",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/android/src/test/java/com/aryan/custudentportal/rustpreview/DeviceAdmissionTest.java",
+          "anchor": "DeviceAdmissionTest"
+        }
+      ],
+      "assessment": "Device admission decisions on host only; exact Android package/root signal test not verified."
+    },
+    {
+      "id": "SyncParserTest.combinedAttendedTotalIsAttendanceNotMarks",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "published_grid_without_course_code_keeps_name_and_zero"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        }
+      ],
+      "assessment": "Explicit types safe; old combined free-text fraction equivalent missing."
+    },
+    {
+      "id": "SyncParserTest.examFractionStaysMarks",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_marks_include_zero_and_distinct_exams_without_guessed_scores"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "wrong_section_and_estimated_attendance_are_never_persisted"
+        }
+      ],
+      "assessment": "Typed exam scores can't become attendance; old bare text case absent."
+    },
+    {
+      "id": "SyncParserTest.divGridExtractorJson",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_table_missing"
+        }
+      ],
+      "assessment": "Current official DOM collector is attendance table only, not general div-grid."
+    },
+    {
+      "id": "SyncParserTest.tableTimetableExtractorJson",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "bd6_frozen_weekday_rowspan_preserves_both_visible_periods"
+        }
+      ],
+      "assessment": "Frozen offline rows and parser tested; Android timetable capture missing."
+    },
+    {
+      "id": "SyncParserTest.dashboardGarbageRowsRejected",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        }
+      ],
+      "assessment": "Unrelated dashboard data never passes typed attendance acceptance."
+    },
+    {
+      "id": "SyncParserTest.dashboardExtractorJsonIsDashboardWithNoSubjects",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "No student rows on generic dashboard; exact legacy Android raw decode lacking."
+    },
+    {
+      "id": "SyncParserTest.attendanceWithCodesParsesCleanly",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        }
+      ],
+      "assessment": "Exact coded fixture and synthetic-browser count shape preserved."
+    },
+    {
+      "id": "SyncParserTest.attendanceHeaderContextWithoutCodes",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "published_grid_without_course_code_keeps_name_and_zero"
+        }
+      ],
+      "assessment": "Explicit name-only course identity safe."
+    },
+    {
+      "id": "SyncParserTest.bareFractionWithoutCodeOrHeaderRejected",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/attendance_review.rs",
+          "anchor": "no_best_effort_numbers_from_invalid_table_cells"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        }
+      ],
+      "assessment": "No unlabelled fraction promoted to verified counts."
+    },
+    {
+      "id": "SyncParserTest.resultTableParsesGrades",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "parsed_results_keep_missing_explicit_score_and_never_guess_semester_or_credits"
+        }
+      ],
+      "assessment": "Exact synthetic grade plus unavailable-value handling."
+    },
+    {
+      "id": "SyncParserTest.profileLabelValuesExtracted",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "explicit_profile_labels_never_turn_generic_name_or_mentor_into_student"
+        }
+      ],
+      "assessment": "Exact labeled synthetic profile; durable path separate."
+    },
+    {
+      "id": "SyncParserTest.autoSyncSequenceAndMerge",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "auto_collects_all_twelve_sections_before_any_receipt"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "receipts_are_verified_per_section_partial_or_failed_not_reported_as_full"
+        }
+      ],
+      "assessment": "Coordinator works on host; original actual menu sequence and platform integration missing."
+    },
+    {
+      "id": "SyncParserTest.dateSheetRowsParseWithCountdownDate",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "date_sheet_keeps_explicit_room_seat_and_time_and_rejects_invalid_calendar_dates"
+        },
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        }
+      ],
+      "assessment": "Explicit date/time/seat preserved; countdown display clock not verified."
+    },
+    {
+      "id": "SyncParserTest.marksTableAndSyllabusParse",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/tests/bd6_synthetic_academics.rs",
+          "anchor": "all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "syllabus_messages_notices_leaves_hostel_remain_distinct_from_nav"
+        }
+      ],
+      "assessment": "Original frozen separate section rows agree."
+    },
+    {
+      "id": "SyncParserTest.garbageSubjectCleanupPredicate",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        }
+      ],
+      "assessment": "Parser guards do not port stored garbage cleanup/backfill or exact policy."
+    },
+    {
+      "id": "SyncParserTest.emptyPageDiagnostics",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        },
+        {
+          "candidate_path": "rust-app/crates/cu-store/tests/sections.rs",
+          "anchor": "blank_page_is_not_empty_and_only_confirmed_empty_has_empty_receipt"
+        }
+      ],
+      "assessment": "Source diagnosis distinction exists; legacy DOM counts and native diagnostics not complete."
+    },
+    {
+      "id": "SyncRegressionTest.uidOverridesPublicLinks",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "missing_identity"
+        }
+      ],
+      "assessment": "Explicit prompt/refusal defeats unsupported public-link inference."
+    },
+    {
+      "id": "SyncRegressionTest.loadingAfterPasswordIsNotSuccess",
+      "disposition": "partial",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "challenge_heading"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "transient_reads_are_bounded_and_not_mislabeled_as_missing"
+        }
+      ],
+      "assessment": "No synthetic loading counted; exact Android post-password lifecycle unverified."
+    },
+    {
+      "id": "SyncRegressionTest.unrelatedOriginsCannotStartSync",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "accepts_only_explicit_official_https_origins_and_same_origin_frames"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "look_alike_host"
+        },
+        {
+          "candidate_path": "rust-app/android/src/test/java/com/aryan/custudentportal/rustpreview/OriginPolicyTest.java",
+          "anchor": "non-official URI"
+        }
+      ],
+      "assessment": "Exact origin synthetic negative cases in Java/Rust/Chromium."
+    },
+    {
+      "id": "SyncRegressionTest.dashboardWhitespace",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "attendance_page_unverified"
+        },
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "present_counts"
+        }
+      ],
+      "assessment": "Normalize visible labeled rows; whitespace public links do not authenticate a dashboard."
+    },
+    {
+      "id": "SyncRegressionTest.invalidClockTimes",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/academics.rs",
+          "anchor": "noon_midnight_and_out_of_range"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "valid_timetable_preserves_group_room_and_teacher_and_does_not_guess_periods"
+        }
+      ],
+      "assessment": "Invalid time and clock bounds rejected."
+    },
+    {
+      "id": "SyncRegressionTest.selectsOnlyRequestedSection",
+      "disposition": "verified_offline",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "typed_parser_refuses_wrong_page_ambiguous_header_and_unrecognized_nav"
+        },
+        {
+          "candidate_path": "rust-app/src/sync/tests.rs",
+          "anchor": "wrong_section_and_estimated_attendance_are_never_persisted"
+        }
+      ],
+      "assessment": "Expected section identity is not inferred or mixed."
+    },
+    {
+      "id": "SyncRegressionTest.portableBackupRoundTrip",
+      "disposition": "absent",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/docs/parity-status.md",
+          "anchor": "backup_roundtrip"
+        }
+      ],
+      "assessment": "No verified encrypted backup, wrong-passphrase handling or safe import."
+    },
+    {
+      "id": "UidAutofillTest.scriptContainsUidAndNextOnly",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "exact_page_shape_excludes_auth_widget"
+        },
+        {
+          "candidate_path": "rust-app/android/render.rs",
+          "anchor": "local_document_contains_only_explicit_portal_links"
+        }
+      ],
+      "assessment": "No native UID/Next automation; explicit manual flow is deliberate."
+    },
+    {
+      "id": "UidAutofillTest.scriptEscapesUid",
+      "disposition": "intentional_difference",
+      "evidence": [
+        {
+          "candidate_path": "rust-app/qa/browser_cuims_attendance.py",
+          "anchor": "explicit_subframe_denial"
+        },
+        {
+          "candidate_path": "rust-app/src/account_alias.rs",
+          "anchor": "first_lookup_is_read_only_and_invalid_strings_create_nothing"
+        }
+      ],
+      "assessment": "No interpolated credential/form input; account alias is a separate local write identity."
+    }
+  ]
+}

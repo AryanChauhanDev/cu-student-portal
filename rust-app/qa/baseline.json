@@ -1,0 +1,903 @@
+{
+  "baseline": "bd6bf45332a21a916d0a719953285b437ac0ba9e",
+  "tree": "51de9a8bcd5800d266178a4a6540567882a644ca",
+  "package": "com.aryan.custudentportal",
+  "min_android_api": 29,
+  "target_android_api": 35,
+  "files": [
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "7478ac65c89ff2a68f75371339615389f7b87dfd",
+      "role": "build-config"
+    },
+    {
+      "path": "DATABASE.md",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "d7880f42e9eb7c93fa11bb1d167e5e3c75fee520",
+      "role": "reference-doc"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "8f34a1a51997c72a67aefcff8e71fb2a6d6e947d",
+      "role": "reference-doc"
+    },
+    {
+      "path": "app/build.gradle.kts",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "836920d82ecc92e389cc18d1f9f52eb0fb9942ca",
+      "role": "build-config"
+    },
+    {
+      "path": "app/proguard-rules.pro",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "7b914827b27643d1a5073fee6aadc5603290f79c",
+      "role": "build-config"
+    },
+    {
+      "path": "app/rust/build.sh",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "28a421196ae662f199bf515ec107b710ac03ee34",
+      "role": "build-config"
+    },
+    {
+      "path": "app/rust/forecast.rs",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "6ec7d133c19402ec12904ef7dd667e8f9ebb8a2f",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/schemas/com.aryan.custudentportal.data.PortalDb/1.json",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "f0bf56e7662933da3c62fb0711a0a29b4064e5de",
+      "role": "storage-schema"
+    },
+    {
+      "path": "app/schemas/com.aryan.custudentportal.data.PortalDb/2.json",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9b868541b3266cab7c8d977dbb2f0a2f6bf62a05",
+      "role": "storage-schema"
+    },
+    {
+      "path": "app/src/main/AndroidManifest.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "f45c5acf4dda1268717855fdd1f590e884dc8bd2",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/MainActivity.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "a5ac5b488a9cf5b8551c1aaf256c5fde185abb0a",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/data/Dao.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "7b6f609ff9d5de5cf08bcd7ef87e1597b9d21120",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/data/Db.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9a7a214d138997d1e4e5a523f9668a69943095e2",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "59d7659a5ed64ae00d326ffc1998ba3d1b8d471f",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "4e7d347c3552d2dafbd489f90e953041cfb1182f",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/BackupEnvelope.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "734ab733b935da080feb1ef2d0ced2d1377d08a5",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/Forecast.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9b27144b7bbf1db998eff60a542a82073a917bae",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/Logic.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "afc3006c28f9e363a4adda83c01502160047ecf3",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "fd6e0b462cc425edf3b133f7449e4bbba3c675a3",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/PasswordFill.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "a220ce43f5cd5bb9a8c1e8d5a6b70061689e5f40",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/PortalMenu.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "509c6d84a5ca3046f6250400515b41ed001cb8df",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "bc02bb770b9ba07c4550c880e65db96f0f8dd3a9",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/PortalSync.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "59c6bc8a1adedb3eb461915ad6a6c6fd22efbae9",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "d607fb4d92ef3499844226049d0dca370075a1bf",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/SyncReceipt.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "b9b1b5529af8b4696fb89c8c2a6e3c0bc2e0e041",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/domain/UidAutofill.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "8aef71c9ea1d5d23ebf7de0250f0598cd355f3ff",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/security/PortalSecret.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "09c70ab6218adf68242f070bb6441f26275386b1",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/security/Security.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "67f74d0a8b936b20f5d5a7dbc2ea4fb859097a77",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "c1db1349e10f392459d3c83bef5cd4afda60e09a",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/Components.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "3223637f363209c0f055ad9144881875e999f975",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "555819029ddaa63ee621cda64ab3539cd4b1e155",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "02cce1c1acec929da93ce2c7bb775b13793ed019",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/SecurityUi.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "80c7f75337576acb0cca2b000d4f46188f613dec",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/Theme.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "032a42a5d5f14b7aadfe083df5751c0e7e316b85",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "c316eb4472aefd306aed0359add5d9ad649f5b4b",
+      "role": "runtime-source"
+    },
+    {
+      "path": "app/src/main/res/drawable/ic_launcher_background.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "f6ffff0433e86ef8a869f7c8bd695ea5c09bf47e",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/drawable/ic_launcher_foreground.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "c42426fd66eb87cdda9e1853c80bfda087375f95",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/font/inter_regular.ttf",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "047c92f6e2212473dc436020afed689527076d44",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "30f2e245fb6b6f45d612ac0b226fd704e3227f23",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "30f2e245fb6b6f45d612ac0b226fd704e3227f23",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/values/strings.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "8688a0efc61912911182342fa23c5d254a3541a7",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/values/themes.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "870bbb1c3f35cdfebba13b36d8d73287b0f22456",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/main/res/xml/data_extraction_rules.xml",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "968eed75f30e9c8b7980cc78ae0091ee1c2f56dc",
+      "role": "android-resource"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/FixtureTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "366c8960e7f86e10894fb0e2abcd95868fdb6716",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "3828105f7b72a5183d087f4fe1ad18d827be2dd8",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "b665cb50864395e0435538266cf7fc877cb61471",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "51b1c58dbe9fad86c3bf86de2050dfe600e8ed9c",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "06658608564723e9d93bc24a3e93c0facd6ca816",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "f53a99ba8f58e8c2e4117c1170e8c49445e1002c",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "f3b267f8c0725c0a4674fb054a251ecbb8d4b560",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "5232f2d31a4d37208515ebfa01c27a98411b3336",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9db80970a7e4f18459f86dbf274f4d44fba84cbb",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "356ae479eacdd21862df49bd0859d510c4c9ea30",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/java/com/aryan/custudentportal/UidAutofillTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "68b1a1fb30d1066681990076fc5ba570e02b33da",
+      "role": "baseline-tests"
+    },
+    {
+      "path": "app/src/test/resources/browser-responses.json",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "4c59fd097924087b5d6364b55f4e1f69230f3956",
+      "role": "synthetic-fixture"
+    },
+    {
+      "path": "app/src/test/resources/portal-pages.json",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "263ff4aefcb2196b30e3efbe1e42dcd20cb933fd",
+      "role": "synthetic-fixture"
+    },
+    {
+      "path": "assets/banner.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "67c483a8845202c18ba68c98657a2b091d0ec6d7",
+      "role": "documentation-asset"
+    },
+    {
+      "path": "build.gradle.kts",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "3a8f5ead1694caaa8efdea3247118a3b707a8945",
+      "role": "build-config"
+    },
+    {
+      "path": "docs/screenshots/home.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "ab7600f25db77e9e0c2f1784332861bd0b7bc474",
+      "role": "reference-image"
+    },
+    {
+      "path": "docs/screenshots/lock.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "4ccdb8d3e47e9f6637aa40376b9699bfd503c4a7",
+      "role": "reference-image"
+    },
+    {
+      "path": "docs/screenshots/login.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9a180065ae1aa0d2b9e4c62154d042058df965e6",
+      "role": "reference-image"
+    },
+    {
+      "path": "docs/screenshots/marks.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "8cf0828233e5f754412ad375408a3f2c67ce8eba",
+      "role": "reference-image"
+    },
+    {
+      "path": "docs/screenshots/result.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "8c82861c759f0e4e6f04879da89662b4617e04f0",
+      "role": "reference-image"
+    },
+    {
+      "path": "docs/screenshots/timetable.png",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "b2821b7e051ffb03448020f21ee5ca6e4263d12a",
+      "role": "reference-image"
+    },
+    {
+      "path": "gradle.properties",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "e423a05dd87d570fac21109c47dd4fcf4f14bd8c",
+      "role": "build-config"
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.jar",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "2c3521197d7c4586c843d1d3e9090525f1898cde",
+      "role": "build-config"
+    },
+    {
+      "path": "gradle/wrapper/gradle-wrapper.properties",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "496c514c2e9f1fc517ab28d02ba25b1df25f6738",
+      "role": "build-config"
+    },
+    {
+      "path": "gradlew",
+      "mode": "100755",
+      "type": "blob",
+      "blob": "f5feea6d6b116baaca5a2642d4d9fa1f47d574a7",
+      "role": "build-config"
+    },
+    {
+      "path": "gradlew.bat",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "9b42019c7915b971238526075306ffba3b666dd5",
+      "role": "build-config"
+    },
+    {
+      "path": "scripts/ForecastBench.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "95ceb39ff696af2ad6ceeb43ab320876fbde5fef",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/PortalWebKitTest.kt",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "b29e5e15ba948f1bdd3c9e01cadf1cbf87c5cfc4",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-extractor.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "97c447fb1be51e059663292bdbc2a806e09b2234",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-forecast.sh",
+      "mode": "100755",
+      "type": "blob",
+      "blob": "7d5e54b3fb33eab2481318904800830eaca65a41",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-login.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "5032c0e1a092c175618c384c58143d44fb1f3352",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-migration.py",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "a9431ce82ce2eb483b1d69a8185ca2c1c7d83ca1",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-webkit.sh",
+      "mode": "100755",
+      "type": "blob",
+      "blob": "96e0ca85f128906b374bf96979720023060d5021",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/check-webkit.swift",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "d95260a61431f3c5b8997b2b780f783451d486f6",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/portal-webkit-fixture.html",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "2dc91bc7f4bbf97dc929a56a65a738d78fe7792b",
+      "role": "verification-tool"
+    },
+    {
+      "path": "scripts/refresh-screenshots.sh",
+      "mode": "100755",
+      "type": "blob",
+      "blob": "18261846b9f10fa848a07f8f2f0fa7e84b73466c",
+      "role": "verification-tool"
+    },
+    {
+      "path": "settings.gradle.kts",
+      "mode": "100644",
+      "type": "blob",
+      "blob": "157ddc1265297c1c0a241cfee5e5eb99a8e217c6",
+      "role": "build-config"
+    }
+  ],
+  "source_test_cases": [
+    {
+      "id": "FixtureTest.forecastMatchesSimulatedClasses",
+      "path": "app/src/test/java/com/aryan/custudentportal/FixtureTest.kt"
+    },
+    {
+      "id": "LogicTest.canMissExact",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.mustAttendExact",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.dcpdTarget",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.radarAverage",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.parseAttendanceOrders",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.parseTimetableLine",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.parseMarks",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LogicTest.extractorJson",
+      "path": "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.liveDashboardIsLoggedIn",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.passwordPageIsNotLoggedIn",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.uidPageIsNotLoggedIn",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.passwordDisappearingMeansLoggedIn",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.contentUrlIsLoggedInLoginUrlIsNot",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "LoginDetectTest.menuMarkersCountWhenNotOnUidPage",
+      "path": "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    },
+    {
+      "id": "PortalImportTest.mentorIsNeverStudent",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.profileCells",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.wideProfileGridRequiresStudentUidForGenericName",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.attendanceAliasesAndZeroClasses",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.modulesDoNotAcceptNavigationOrUnpublishedRows",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.feePaymentValuesAreNotInvented",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.reorderedAttendance",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.marksColumns",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.resultColumns",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.noProfileFromAcademicHeaders",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.noUnpublishedOrMenuRowsAsNotices",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.contradictoryAttendanceDoesNotOverwriteStoredCounts",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.weeklyForecastMatchesCalendar",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.invalidSlotsAndUnpublishedGrades",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalImportTest.timetableKeepsCourseCodeRoomAndTeacher",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.webViewEvaluationFailuresAreNotEmptyPages",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.webViewErrorsAndUidConflictsSurviveResponseDecoding",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.emptyOrMissingNeverSaves",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.delayedPageAndProfileOnlyProgress",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.persistenceFailuresAreIndependent",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.expiredSessionStopsNavigation",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.estimatedAttendanceAndMentorAloneAreNotSuccess",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.mixedValidityCannotProduceCompleteSuccess",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.accountChangeAbortsAllPendingWrites",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "PortalSyncTest.checksOnlyExplicitStudentIdentifiers",
+      "path": "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt"
+    },
+    {
+      "id": "RoomSyncTest.actualOfflineBrowserResponsesReachEveryStoredSection",
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    },
+    {
+      "id": "RoomSyncTest.repeatedImportsPreserveLinkedRecordsAndRefreshCorrections",
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    },
+    {
+      "id": "RoomSyncTest.dashboardToStoredFieldsAndIndependentTimestamps",
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    },
+    {
+      "id": "RoomSyncTest.sameTitleDifferentCodesStaySeparate",
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    },
+    {
+      "id": "RoomSyncTest.logoutCannotReassignSavedRecordsToAnotherUid",
+      "path": "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.importedBrowserRecordsAppearOnAppScreens",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.login",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.home",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.timetable",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.marks",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.lock",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "ScreenshotTest.result",
+      "path": "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    },
+    {
+      "id": "SecurityTest.pinHashVerify",
+      "path": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    },
+    {
+      "id": "SecurityTest.pinValidation",
+      "path": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    },
+    {
+      "id": "SecurityTest.attemptPolicyWipeAtFive",
+      "path": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    },
+    {
+      "id": "SecurityTest.rootCheckListsPresent",
+      "path": "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    },
+    {
+      "id": "SyncParserTest.combinedAttendedTotalIsAttendanceNotMarks",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.examFractionStaysMarks",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.divGridExtractorJson",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.tableTimetableExtractorJson",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.dashboardGarbageRowsRejected",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.dashboardExtractorJsonIsDashboardWithNoSubjects",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.attendanceWithCodesParsesCleanly",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.attendanceHeaderContextWithoutCodes",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.bareFractionWithoutCodeOrHeaderRejected",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.resultTableParsesGrades",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.profileLabelValuesExtracted",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.autoSyncSequenceAndMerge",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.dateSheetRowsParseWithCountdownDate",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.marksTableAndSyllabusParse",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.garbageSubjectCleanupPredicate",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncParserTest.emptyPageDiagnostics",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.uidOverridesPublicLinks",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.loadingAfterPasswordIsNotSuccess",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.unrelatedOriginsCannotStartSync",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.dashboardWhitespace",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.invalidClockTimes",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.selectsOnlyRequestedSection",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "SyncRegressionTest.portableBackupRoundTrip",
+      "path": "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    },
+    {
+      "id": "UidAutofillTest.scriptContainsUidAndNextOnly",
+      "path": "app/src/test/java/com/aryan/custudentportal/UidAutofillTest.kt"
+    },
+    {
+      "id": "UidAutofillTest.scriptEscapesUid",
+      "path": "app/src/test/java/com/aryan/custudentportal/UidAutofillTest.kt"
+    }
+  ],
+  "image_references": [
+    "docs/screenshots/home.png",
+    "docs/screenshots/lock.png",
+    "docs/screenshots/login.png",
+    "docs/screenshots/marks.png",
+    "docs/screenshots/result.png",
+    "docs/screenshots/timetable.png"
+  ]
+}

@@ -1,0 +1,464 @@
+[
+  {
+    "id": "start_login",
+    "required_scopes": [
+      "android",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/MainActivity.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt"
+    ],
+    "acceptance": "Cold start waits for privacy/session state. Official CUIMS opens inside the app; UID and CAPTCHA are entered on the official page; no app auto-submit."
+  },
+  {
+    "id": "optional_saved_password",
+    "required_scopes": [
+      "decision",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/PasswordFill.kt",
+      "app/src/main/java/com/aryan/custudentportal/security/PortalSecret.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/UidAutofill.kt",
+      "app/src/test/java/com/aryan/custudentportal/UidAutofillTest.kt",
+      "app/src/test/java/com/aryan/custudentportal/LoginDetectTest.kt"
+    ],
+    "acceptance": "Baseline optional saved-password path is an explicit behavioral difference: no capture or replay in the Rust build. Record owner acceptance of manual official entry, and verify no credential/tab exports."
+  },
+  {
+    "id": "official_origin",
+    "required_scopes": [
+      "host",
+      "browser",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalMenu.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt"
+    ],
+    "acceptance": "Only supported HTTPS CUIMS origins; other origins and unsafe navigation cannot receive app integrations. No credential bridge; test public synthetic origins offline."
+  },
+  {
+    "id": "session_resume",
+    "required_scopes": [
+      "host",
+      "android",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt"
+    ],
+    "acceptance": "Valid WebView session resumes when available; expiration prompts official sign-in without deleting offline data. Manual CAPTCHA remains required whenever CUIMS asks."
+  },
+  {
+    "id": "student_account_binding",
+    "required_scopes": [
+      "host",
+      "browser",
+      "android",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalSync.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
+      "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    ],
+    "acceptance": "Separate student and mentor, reject wrong-account imports and late results after logout; no partial writes to another account."
+  },
+  {
+    "id": "autosync_navigation",
+    "required_scopes": [
+      "host",
+      "browser",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalSync.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalMenu.kt",
+      "app/src/test/java/com/aryan/custudentportal/PortalSyncTest.kt",
+      "scripts/PortalWebKitTest.kt"
+    ],
+    "acceptance": "Auto Sync follows visible disclosures, delayed loads and supported same-origin frames in an offline browser fixture, with retries and cancellation bounded."
+  },
+  {
+    "id": "extract_academic",
+    "required_scopes": [
+      "host",
+      "browser"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/Logic.kt",
+      "scripts/check-extractor.mjs",
+      "app/src/test/resources/browser-responses.json"
+    ],
+    "acceptance": "Explicit visible fields only; hidden unrelated data, incomplete data, wrong semester, unknown status and estimates never become official records."
+  },
+  {
+    "id": "sync_receipt",
+    "required_scopes": [
+      "host",
+      "browser",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/SyncReceipt.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalSync.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    ],
+    "acceptance": "Verified saved counts, partial/empty/stale outcomes, separate timestamps and copyable status with no private record contents."
+  },
+  {
+    "id": "current_page_review",
+    "required_scopes": [
+      "host",
+      "browser",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    ],
+    "acceptance": "Review this page, paste-text/manual paths and import preview preserve source and never relabel unverified data as official."
+  },
+  {
+    "id": "profile_home",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
+      "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt",
+      "docs/screenshots/home.png"
+    ],
+    "acceptance": "Greeting, avatar, student identity, mentor, course/section, CGPA toggle and all eight shortcuts; offline state after process death."
+  },
+  {
+    "id": "attendance_subjects",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/Logic.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
+      "app/src/test/java/com/aryan/custudentportal/FixtureTest.kt"
+    ],
+    "acceptance": "Attendance ring and target, last-five actually sourced statuses, sort/filter, status colors, subject list and details, link-safe edits."
+  },
+  {
+    "id": "forecast",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/Forecast.kt",
+      "app/rust/forecast.rs",
+      "scripts/ForecastBench.kt",
+      "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
+    ],
+    "acceptance": "Whole and per-subject exact threshold math including edge cases; configurable 75% and 90% defaults, forecast slider, no mutation of official counts."
+  },
+  {
+    "id": "syllabus_course_plan",
+    "required_scopes": [
+      "host",
+      "android",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Subject details preserve timetable and course plan/syllabus; distinct subjects even when code/labels are missing or repeated; unavailable stays unavailable."
+  },
+  {
+    "id": "timetable",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "docs/screenshots/timetable.png",
+      "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
+    ],
+    "acceptance": "Day selector, Today label, class counts, time/type/group/teacher/E-code/room details, add-edit-delete, updates and day boundary."
+  },
+  {
+    "id": "marks",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "docs/screenshots/marks.png",
+      "app/src/test/java/com/aryan/custudentportal/SyncRegressionTest.kt"
+    ],
+    "acceptance": "Radar, summary, stable exam identity, separate identical numeric IDs, expandable subject/exam rows and exact official totals."
+  },
+  {
+    "id": "results",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Screens.kt",
+      "docs/screenshots/result.png",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
+      "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
+    ],
+    "acceptance": "Semester selection, grades, SGPA/CGPA progression, unavailable vs genuine zero and separate import outcomes."
+  },
+  {
+    "id": "module_messages",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Messages route, list and supported management with truthful empty/offline state."
+  },
+  {
+    "id": "module_date_sheet",
+    "required_scopes": [
+      "host",
+      "android",
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/test/java/com/aryan/custudentportal/SyncParserTest.kt"
+    ],
+    "acceptance": "Date Sheet standalone details, exam seat/time/date, correctly separate title and details."
+  },
+  {
+    "id": "module_leaves",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Leaves module CRUD/import rendering without treating leave applications as official attendance."
+  },
+  {
+    "id": "module_notices",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Notices local rendering and source-labeled import."
+  },
+  {
+    "id": "module_fees",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Fees local records and import/read-only status, no payment automation."
+  },
+  {
+    "id": "module_hostel_mess",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
+    ],
+    "acceptance": "Hostel and Mess route and supported item rendering; no guessed fields."
+  },
+  {
+    "id": "module_id_card",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt"
+    ],
+    "acceptance": "ID reference card, shared local photo, actual profile fields only with no credential content."
+  },
+  {
+    "id": "settings_navigation",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/MainActivity.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/Modules.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/Components.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/Theme.kt"
+    ],
+    "acceptance": "Tabs, back navigation, More, settings, clean dark/light rendering, lifecycle, semantics, accessibility, animation and haptics."
+  },
+  {
+    "id": "offline_storage",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/data/Dao.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Db.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
+      "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
+      "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
+    ],
+    "acceptance": "Equivalent offline state; transactional commits, idempotent import and correction, separate route statuses, preserved IDs on process restart."
+  },
+  {
+    "id": "schema_and_migration",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "DATABASE.md",
+      "app/schemas/com.aryan.custudentportal.data.PortalDb/1.json",
+      "app/schemas/com.aryan.custudentportal.data.PortalDb/2.json",
+      "scripts/check-migration.py"
+    ],
+    "acceptance": "Baseline schema 1/2 documented; equivalent constraints and synthetic upgrade/import tests. Different app package cannot silently read existing app data."
+  },
+  {
+    "id": "backup_roundtrip",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/domain/BackupEnvelope.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/SecurityUi.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    ],
+    "acceptance": "System picker, explicit export/import of academic JSON, established authenticated encryption, wrong password or invalid archive rejected, no secrets/session included."
+  },
+  {
+    "id": "pin_biometric_lock",
+    "required_scopes": [
+      "host",
+      "android",
+      "visual"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/MainActivity.kt",
+      "app/src/main/java/com/aryan/custudentportal/security/Security.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/SecurityUi.kt",
+      "docs/screenshots/lock.png",
+      "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    ],
+    "acceptance": "PIN setup/change/disable, biometric fallback, background timeouts, no sensitive screen before unlock, tested with Android hardware APIs according to available environment."
+  },
+  {
+    "id": "wipe_and_screenshot_policy",
+    "required_scopes": [
+      "host",
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/java/com/aryan/custudentportal/security/Security.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "app/src/main/res/xml/data_extraction_rules.xml",
+      "app/src/main/AndroidManifest.xml",
+      "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
+    ],
+    "acceptance": "Synthetic wipe and logout, sensitive screens use screenshot protection, no cloud or D2D restore, no data leak after lock or account switch."
+  },
+  {
+    "id": "backup_and_account_lifecycle_live",
+    "required_scopes": [
+      "live"
+    ],
+    "baseline_refs": [
+      "app/src/main/AndroidManifest.xml",
+      "app/src/main/res/xml/data_extraction_rules.xml",
+      "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
+      "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt"
+    ],
+    "acceptance": "Dedicated owner-authorized device proof: install/reopen/overnight session, expired login, sandboxed backup behavior and explicit account-change flow. Only redacted receipts, no credentials or raw pages."
+  },
+  {
+    "id": "app_identity_and_install",
+    "required_scopes": [
+      "android"
+    ],
+    "baseline_refs": [
+      "app/src/main/AndroidManifest.xml",
+      "app/build.gradle.kts"
+    ],
+    "acceptance": "Independent development application ID prevents replacement; API 29 minimum; real debug APK sign/alignment/install/launch, distinct from stable package/upgrade."
+  },
+  {
+    "id": "visual_fixture_set",
+    "required_scopes": [
+      "visual"
+    ],
+    "baseline_refs": [
+      "docs/screenshots/login.png",
+      "docs/screenshots/home.png",
+      "docs/screenshots/timetable.png",
+      "docs/screenshots/marks.png",
+      "docs/screenshots/lock.png",
+      "docs/screenshots/result.png",
+      "scripts/refresh-screenshots.sh"
+    ],
+    "acceptance": "All six baseline references compared with candidate screenshots using matching synthetic accounts/data. Respect secure flag on actual screens."
+  }
+]

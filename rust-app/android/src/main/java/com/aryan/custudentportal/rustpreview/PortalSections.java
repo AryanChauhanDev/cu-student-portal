@@ -1,0 +1,655 @@
+package com.aryan.custudentportal.rustpreview;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.ValueCallback;
+import android.webkit.WebView;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import org.json.JSONObject;
+
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Document;
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Read;
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Section;
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Step;
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Task;
+import com.aryan.custudentportal.rustpreview.OfficialSectionController.Ticket;
+
+/** Native controls for manual official review and a bounded, explicit auto review. */
+final class PortalSections {
+    interface Host {
+        boolean active(WebView pane);
+        PortalPaneLease grant(WebView pane);
+        boolean finishFirstSave(WebView pane,PortalPaneLease grant);
+        void beforeSectionFlow();
+        DeviceAdmission.Verdict checkPrivate();
+        DeviceAdmission.Verdict checkScreen();
+        String privatePath();
+        void showOfflineReview(String safeHtml);
+        void clearOfflineReview();
+    }
+
+    interface NativeAccess {
+        long open();
+        void end(long session);
+        void invalidate(long session);
+        String review(long session, String key, String wire, String origin, long epoch);
+        String commit(long session, String key, String wire, String origin, String root, long epoch,long offlineHandle);
+        boolean beginAuto(long session, String origin);
+        int autoStage(long session, String key, String wire, String origin, String root, long epoch);
+        String approveLink(long session, String key, String wire, String origin, String path, String root, long epoch);
+        String summary(long session);
+        String commitAuto(long session, String wire, String origin, String root, long epoch,long offlineHandle);
+    }
+
+    private static final String[] LABELS = {
+        "Profile", "Attendance", "Timetable", "Marks", "Syllabus", "Results",
+        "Date sheet", "Notices", "Messages", "Fees", "Leaves", "Hostel & mess"
+    };
+    private static final int MAX_WIRE = 256 * 1024;
+    private static final int MAX_HTML = 512 * 1024;
+    private static final long FLOW_MILLIS = 5 * 60 * 1000L;
+    private static final long NAVIGATION_TIMEOUT_MILLIS = 12_000L;
+    private static final long READ_SETTLE_MILLIS = 350L;
+    private final Activity activity;
+    private final Handler ui;
+    private final ExecutorService worker;
+    private final Host host;
+    private final NativeAccess backend;
+    private final HashSet<Long> handles = new HashSet<>();
+
+    private WebView pane;
+    private String asset;
+    private String committedUrl;
+    private String plannedGet;
+    private long documentEpoch;
+    private long startSerial;
+    private boolean starting;
+    private boolean retired;
+    private boolean overlayShown;
+    private Flow flow;
+
+    private int chosen=Section.ATTENDANCE.ordinal();
+    private TextView selector;
+    private Button previousSection,nextSection;
+    private Button manual;
+    private Button auto;
+    private Button save;
+    private Button cancel;
+    private TextView progress;
+
+    PortalSections(Activity activity, Handler ui, ExecutorService worker, Host host, NativeAccess backend) {
+        this.activity = activity;
+        this.ui = ui;
+        this.worker = worker;
+        this.host = host;
+        this.backend = backend;
+    }
+
+    void attach(WebView view, String packagedAsset) {
+        close();
+        pane = view;
+        asset = packagedAsset;
+    }
+
+    View controls() {
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout choice=new LinearLayout(activity);
+        previousSection=button(choice,"Previous section",()->chooseSection(-1));
+        selector=new TextView(activity);
+        selector.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        selector.setGravity(android.view.Gravity.CENTER);
+        choice.addView(selector,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
+        nextSection=button(choice,"Next section",()->chooseSection(1));
+        panel.addView(choice,new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
+        chooseSection(0);
+        LinearLayout row = new LinearLayout(activity);
+        manual = button(row, "Review section", new Runnable() {
+            @Override public void run() { begin(false); }
+        });
+        auto = button(row, "Auto Sync preview", new Runnable() {
+            @Override public void run() { begin(true); }
+        });
+        save = button(row, "Save reviewed rows", new Runnable() {
+            @Override public void run() { save(); }
+        });
+        cancel = button(row, "Cancel review", new Runnable() {
+            @Override public void run() { cancel("Review closed. Closing it does not undo a Save already accepted."); }
+        });
+        panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        progress = new TextView(activity);
+        progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        refresh("Auto Sync may open a standard Academics navigation menu. It does not submit forms or save records. Custom menus need your tap.");
+        return panel;
+    }
+
+    // In-pane selector: a dialog/PopupWindow would transfer focus and correctly
+    // close the protected official browser. No window-focus exception is needed.
+    private void chooseSection(int change) {
+        if (selector==null || flow!=null || starting) return;
+        chosen=(chosen+change+LABELS.length)%LABELS.length;
+        selector.setText(LABELS[chosen]+" ("+(chosen+1)+"/"+LABELS.length+")");
+    }
+
+    private Button button(LinearLayout group, String label, final Runnable clicked) {
+        Button button = new Button(activity);
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) { clicked.run(); }
+        });
+        group.addView(button, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return button;
+    }
+
+    private void refresh(String message) {
+        if (progress == null) return;
+        boolean available = currentDocument() != null && asset != null;
+        boolean idle = flow == null && !starting;
+        boolean canSave = flow != null && flow.reviewReady && !flow.saveRequested && overlayShown && available;
+        previousSection.setEnabled(idle);
+        nextSection.setEnabled(idle);
+        manual.setEnabled(available && idle);
+        auto.setEnabled(available && idle);
+        save.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        save.setEnabled(canSave);
+        save.setText(flow != null && flow.auto ? "Save collected records" : "Save reviewed rows");
+        cancel.setVisibility(!idle || overlayShown ? View.VISIBLE : View.GONE);
+        if (message != null) progress.setText(message);
+    }
+
+    private Document currentDocument() {
+        if (pane == null || committedUrl == null || !committedUrl.equals(pane.getUrl())) return null;
+        return Document.committed(pane, documentEpoch, committedUrl, host.active(pane));
+    }
+
+    private static String canonicalPath(String url) {
+        try {
+            String path = new URI(url).getRawPath();
+            return path == null || path.isEmpty() ? "/" : path;
+        } catch (URISyntaxException invalid) {
+            return null;
+        }
+    }
+
+    void navigationStarted(WebView view, String url) {
+        if (view != pane) return;
+        committedUrl = null;
+        documentEpoch++;
+        if (plannedGet == null || !plannedGet.equals(url)) cancel("Page changed. Previous section review was discarded.");
+        else refresh("Opening a verified visible academic link. Nothing has been saved.");
+    }
+
+    void visible(WebView view, String url) {
+        if (view != pane || url == null || !url.equals(view.getUrl()) || !OriginPolicy.portalPage(url)) return;
+        committedUrl = url;
+        if (documentEpoch <= 0) documentEpoch = 1;
+        if (plannedGet != null) {
+            String expected = plannedGet;
+            plannedGet = null;
+            Flow current = flow;
+            if (current == null || !url.equals(expected)) {
+                cancel("Auto preview stopped at an unexpected page. Nothing was saved.");
+                return;
+            }
+            Step next = current.controller.didCommitGet(currentDocument());
+            if (next == null) cancel("Could not confirm a new official page. Nothing was saved.");
+            else takeStep(current, next);
+        } else {
+            refresh(null);
+        }
+    }
+
+    void historyMoved(WebView view, String url, boolean reload) {
+        if (view != pane || url == null || (url.equals(committedUrl) && !reload)) return;
+        if (plannedGet != null && plannedGet.equals(url)) return; // Wait for onPageCommitVisible.
+        boolean sameDocument = !reload && committedUrl != null
+                && OriginPolicy.portalOrigin(url) != null
+                && OriginPolicy.portalOrigin(url).equals(OriginPolicy.portalOrigin(committedUrl));
+        documentEpoch++;
+        committedUrl = sameDocument ? url : null;
+        cancel("The visible page changed. Start a fresh section review.");
+    }
+
+    void pause() {
+        cancel("Section review ended when the app left the foreground.");
+    }
+
+    void resume() {
+        refresh(null);
+    }
+
+    void close() {
+        cancel(null);
+        pane = null; asset = null; committedUrl = null; documentEpoch = 0;
+        selector = null; manual = null; auto = null; save = null; cancel = null; progress = null;
+    }
+
+    void destroy() {
+        close();
+        Long[] orphaned;
+        synchronized (handles) {
+            retired = true;
+            orphaned = handles.toArray(new Long[0]);
+            handles.clear();
+        }
+        for (final long handle : orphaned) submit(new Runnable() {
+            @Override public void run() { backend.end(handle); }
+        });
+    }
+
+    private void cancel(String message) {
+        startSerial++;
+        starting = false;
+        plannedGet = null;
+        Flow previous = flow;
+        flow = null;
+        if (previous != null) {
+            previous.disarm();
+            previous.controller.cancel();
+            end(previous.handle);
+        }
+        if (overlayShown) {
+            overlayShown = false;
+            host.clearOfflineReview();
+        }
+        refresh(message);
+    }
+
+    boolean hasActiveReview() { return starting || flow != null || overlayShown; }
+
+    void stopForOtherReview() {
+        cancel("Section review closed. Closing does not undo any Save already accepted.");
+    }
+
+    private void begin(final boolean automatic) {
+        final Document doc = currentDocument();
+        final WebView expected = pane;
+        final PortalPaneLease grant=host.grant(expected);
+        if (grant==null || doc == null || asset == null || flow != null || starting) return;
+        final int picked = chosen;
+        if (picked < 0 || picked >= Section.values().length) return;
+        final Section target = Section.values()[picked];
+        host.beforeSectionFlow();
+        starting = true;
+        final long serial = ++startSerial;
+        refresh(automatic ? "Checking up to 12 sections; a standard Academics menu may expand. No records are saved."
+                : "Checking the visible " + LABELS[target.ordinal()] + " page.");
+        submit(new Runnable() {
+            @Override public void run() {
+                DeviceAdmission.Verdict admitted = host.checkPrivate();
+                long id = admitted == DeviceAdmission.Verdict.ALLOW ? backend.open() : 0;
+                if (id > 0 && !remember(id)) {
+                    backend.end(id);
+                    id = 0;
+                }
+                final long handle = id;
+                final boolean permitted = id > 0 && (!automatic || backend.beginAuto(id, doc.origin));
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (serial != startSerial || pane != expected || !doc.same(currentDocument())) {
+                            end(handle);
+                            return;
+                        }
+                        starting = false;
+                        if (!permitted || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+                            end(handle);
+                            refresh("Private section review could not be started. Nothing was saved.");
+                            return;
+                        }
+                        final Flow begun = new Flow(handle, automatic,grant);
+                        flow = begun;
+                        ui.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                if (flow == begun) cancel("The section review expired. No automatic save was attempted.");
+                            }
+                        }, FLOW_MILLIS);
+                        if (automatic) {
+                            takeStep(begun, begun.controller.beginAuto(doc));
+                        } else {
+                            Ticket ticket = begun.controller.beginReview(target, doc);
+                            if (ticket == null) cancel("The visible section could not be reviewed.");
+                            else capture(begun, ticket, "capture", target.key);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void capture(final Flow current, final Ticket ticket, String action, String key) {
+        final Document doc = currentDocument();
+        final WebView expected = pane;
+        if (!live(current, doc) || !current.controller.isPending(ticket, doc)
+                || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+            if (flow == current) cancel("The official page changed or the device was locked.");
+            return;
+        }
+        final String canonical = canonicalPath(expected.getUrl());
+        expected.evaluateJavascript(expression(action, key, ticket.origin()), new ValueCallback<String>() {
+            @Override public void onReceiveValue(final String wire) {
+                final Document after = currentDocument();
+                if (!live(current, after) || !current.controller.isPending(ticket, after)) return;
+                final String root = host.privatePath();
+                submit(new Runnable() {
+                    @Override public void run() {
+                        final Reply reply = execute(current, ticket, wire, canonical, root);
+                        ui.post(new Runnable() {
+                            @Override public void run() { accept(current, ticket, reply); }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    private Reply execute(Flow current, Ticket ticket, String wire, String canonical, String root) {
+        Reply reply = new Reply(ticket);
+        if (!current.valid() || host.checkPrivate() != DeviceAdmission.Verdict.ALLOW) {
+            reply.blocked = true;
+            return reply;
+        }
+        final boolean hasWire = wire != null && wire.length() >= 2 && wire.length() <= MAX_WIRE
+                && wire.charAt(0) == '"' && wire.charAt(wire.length()-1) == '"';
+        if (!hasWire && ticket.task != Task.AUTO_READ && ticket.task != Task.AUTO_LINK) return reply;
+        final String bounded = hasWire ? wire : "";
+        switch (ticket.task) {
+            case REVIEW:
+                reply.html = safeHtml(backend.review(current.handle, ticket.section.key, wire, ticket.origin(), ticket.documentEpoch()));
+                break;
+            case CONFIRM:
+                long permit=root!=null && current.authorizeSave() ? current.grant.claimSave(SystemClock.elapsedRealtime()) : -1;
+                if (permit>=0) {
+                    reply.writeAttempted=true;
+                    reply.html = safeHtml(backend.commit(current.handle, ticket.section.key, wire, ticket.origin(),
+                            root, ticket.documentEpoch(),permit));
+                }
+                break;
+            case AUTO_READ:
+                int value = backend.autoStage(current.handle, ticket.section.key, bounded, ticket.origin(), root, ticket.documentEpoch());
+                if (value >= 0 && value < Read.values().length) reply.read = Read.values()[value];
+                break;
+            case AUTO_LINK:
+                if (canonical != null) reply.path = backend.approveLink(current.handle, ticket.section.key, bounded, ticket.origin(),
+                        canonical, root, ticket.documentEpoch());
+                break;
+        }
+        return reply;
+    }
+
+    private void accept(Flow current, Ticket ticket, Reply reply) {
+        Document doc = currentDocument();
+        if (reply.writeAttempted && host.finishFirstSave(pane,current.grant)) return;
+        if (!live(current, doc) || !current.controller.isPending(ticket, doc)) return;
+        if (reply.blocked || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+            cancel("Private section work stopped. No new save was authorized after the device check.");
+            return;
+        }
+        current.reply = reply;
+        try {
+            // The controller receives only a harmless bounded surrogate. The exact
+            // raw wire has already been consumed by the ticket-bound worker JNI.
+            final String syntheticDelivery = "typed-native-reply";
+            switch (ticket.task) {
+                case REVIEW:
+                    if (!current.controller.didReview(ticket, doc, syntheticDelivery)) {
+                        cancel("No supported visible records were reviewed. Nothing was saved.");
+                        break;
+                    }
+                    show(reply.html);
+                    current.reviewReady = true;
+                    refresh("Review the visible rows, then choose whether to save.");
+                    break;
+                case CONFIRM:
+                    if (current.controller.didConfirm(ticket, doc, syntheticDelivery) && reply.html != null) {
+                        show(reply.html);
+                        refresh("Read the actual save result below.");
+                    } else {
+                        cancel("No save outcome could be confirmed. No automatic retry was attempted.");
+                    }
+                    break;
+                case AUTO_READ:
+                    if (reply.read == Read.READY) current.reviewed.add(ticket.section);
+                    Step read = current.controller.didAutoRead(ticket, doc, syntheticDelivery);
+                    if (read == null) {
+                        cancel("Auto preview stopped at a sign-in or account boundary. Nothing was saved.");
+                        break;
+                    }
+                    if (read.ready || (read.read != null && read.read.section != ticket.section)) current.finished.add(ticket.section);
+                    takeStep(current, read);
+                    break;
+                case AUTO_LINK:
+                    Step link = current.controller.didFindGet(ticket, doc, syntheticDelivery);
+                    if (link == null) {
+                        cancel("The official link was not confirmed. Nothing was saved.");
+                        break;
+                    }
+                    if (link.ready || (link.read != null && link.read.section != ticket.section)) current.finished.add(ticket.section);
+                    takeStep(current, link);
+                    break;
+            }
+        } finally {
+            current.reply = null;
+        }
+    }
+
+    private void takeStep(final Flow current, final Step next) {
+        final Document doc = currentDocument();
+        if (!live(current, doc) || next == null) {
+            if (flow == current) cancel("The official page changed. Nothing was saved automatically.");
+            return;
+        }
+        refresh(current.counts());
+        if (next.ready) {
+            finishAuto(current, doc);
+        } else if (next.read != null) {
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!live(current, currentDocument())) return;
+                    capture(current, next.read, next.read.task == Task.AUTO_LINK ? "menu-link" : "capture", next.read.section.key);
+                }
+            }, READ_SETTLE_MILLIS);
+        } else if (next.safeGetUrl != null) {
+            if (!doc.origin.equals(OriginPolicy.portalOrigin(next.safeGetUrl))
+                    || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+                cancel("Auto preview did not open an unverified link. Nothing was saved.");
+                return;
+            }
+            plannedGet = next.safeGetUrl;
+            final String awaited = plannedGet;
+            final WebView expected = pane;
+            expected.loadUrl(awaited);
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (flow == current && awaited.equals(plannedGet) && pane == expected) {
+                        cancel("Auto preview could not confirm the expected official page. Nothing was saved.");
+                    }
+                }
+            }, NAVIGATION_TIMEOUT_MILLIS);
+        }
+    }
+
+    private void finishAuto(final Flow current, final Document doc) {
+        if (current.controller.readyFlow(doc) == 0) return;
+        submit(new Runnable() {
+            @Override public void run() {
+                final String summary = current.valid() && host.checkPrivate() == DeviceAdmission.Verdict.ALLOW
+                        ? safeHtml(backend.summary(current.handle)) : null;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (!live(current, currentDocument()) || !doc.same(currentDocument())
+                                || current.controller.readyFlow(doc) == 0) return;
+                        if (summary == null || current.reviewed.isEmpty()) {
+                            String counts = current.counts();
+                            cancel(counts + " No collected records are available to save.");
+                            return;
+                        }
+                        show(summary);
+                        current.reviewReady = true;
+                        refresh(current.counts() + " Review this collected snapshot before choosing whether to save.");
+                    }
+                });
+            }
+        });
+    }
+
+    private void save() {
+        final Document doc = currentDocument();
+        final Flow current = flow;
+        if (!live(current, doc) || !current.reviewReady || !overlayShown || current.saveRequested) return;
+        current.saveRequested = true;
+        current.reviewReady = false;
+        refresh("Checking the current official page. Closing this panel does not undo a Save already accepted.");
+        if (!current.auto) {
+            Ticket ticket = current.controller.beginConfirm(doc);
+            if (ticket == null) cancel("The reviewed section is no longer current.");
+            else capture(current, ticket, "capture", ticket.section.key);
+            return;
+        }
+        if (current.controller.readyFlow(doc) == 0 || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+            cancel("The collected review is no longer current.");
+            return;
+        }
+        final WebView expected = pane;
+        expected.evaluateJavascript(expression("identity", null, doc.origin), new ValueCallback<String>() {
+            @Override public void onReceiveValue(final String wire) {
+                if (!live(current, currentDocument()) || !doc.same(currentDocument())
+                        || current.controller.readyFlow(doc) == 0) return;
+                final String root = host.privatePath();
+                submit(new Runnable() {
+                    @Override public void run() {
+                        final long permit=root!=null && wire!=null && wire.length()<=MAX_WIRE
+                                && host.checkPrivate()==DeviceAdmission.Verdict.ALLOW && current.authorizeSave()
+                                ? current.grant.claimSave(SystemClock.elapsedRealtime()) : -1;
+                        final String result=permit<0 ? null : safeHtml(backend.commitAuto(
+                                current.handle,wire,doc.origin,root,doc.epoch,permit));
+                        ui.post(new Runnable() {
+                            @Override public void run() {
+                                if (permit>=0 && host.finishFirstSave(expected,current.grant)) return;
+                                if (!live(current, currentDocument()) || !doc.same(currentDocument())) return;
+                                if (result == null) {
+                                    cancel("Collected save outcome could not be confirmed. No automatic retry.");
+                                } else {
+                                    show(result);
+                                    refresh("Read the actual collected save result below.");
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    private String expression(String action, String key, String origin) {
+        return "(" + asset + ")(" + JSONObject.quote(action) + ","
+                + (key == null ? "null" : JSONObject.quote(key)) + "," + JSONObject.quote(origin) + ")";
+    }
+
+    private boolean live(Flow current, Document doc) {
+        return current != null && current == flow && doc != null && current.valid();
+    }
+
+    private static String safeHtml(String html) {
+        return html != null && !html.isEmpty() && html.length() <= MAX_HTML ? html : null;
+    }
+
+    private void show(String html) {
+        overlayShown = true;
+        host.showOfflineReview(html);
+    }
+
+    private boolean remember(long handle) {
+        synchronized (handles) {
+            return !retired && handles.add(handle);
+        }
+    }
+
+    private void end(final long handle) {
+        if (handle <= 0) return;
+        synchronized (handles) {
+            if (!handles.remove(handle)) return;
+        }
+        submit(new Runnable() {
+            @Override public void run() { backend.end(handle); }
+        });
+    }
+
+    private void submit(Runnable work) {
+        try {
+            worker.execute(work);
+        } catch (RejectedExecutionException retiredActivity) {
+            // Destruction has already closed/revoked the known handles.
+        }
+    }
+
+    private static final class Reply {
+        final Ticket ticket;
+        boolean blocked;
+        boolean writeAttempted;
+        String html;
+        String path;
+        Read read = Read.UNAVAILABLE;
+        Reply(Ticket ticket) { this.ticket = ticket; }
+    }
+
+    private final class Flow implements OfficialSectionController.NativeAccess {
+        final long handle;
+        final boolean auto;
+        final PortalPaneLease grant;
+        final long expires = SystemClock.elapsedRealtime() + FLOW_MILLIS;
+        final OfficialSectionController controller = new OfficialSectionController(this);
+        final EnumSet<Section> reviewed = EnumSet.noneOf(Section.class);
+        final EnumSet<Section> finished = EnumSet.noneOf(Section.class);
+        Reply reply;
+        private boolean cancelled;
+        private boolean authorized;
+        boolean reviewReady;
+        boolean saveRequested;
+
+        Flow(long handle,boolean auto,PortalPaneLease grant) { this.handle=handle; this.auto=auto; this.grant=grant; }
+
+        synchronized boolean valid() { return !cancelled && SystemClock.elapsedRealtime() < expires; }
+        synchronized void disarm() { cancelled = true; }
+        synchronized boolean authorizeSave() {
+            if (!valid() || authorized) return false;
+            authorized = true;
+            return true;
+        }
+        String counts() {
+            return "Auto Sync preview: " + finished.size() + "/12 checked, "
+                    + reviewed.size() + " reviewable. No automatic saves.";
+        }
+        @Override public void invalidate(long ignoredFlow) {
+            submit(new Runnable() {
+                @Override public void run() { backend.invalidate(handle); }
+            });
+        }
+        @Override public boolean preview(Ticket ticket, String ignored) {
+            return reply != null && reply.ticket == ticket && reply.html != null;
+        }
+        @Override public boolean saveReviewed(Ticket ticket, String ignored) {
+            return reply != null && reply.ticket == ticket && reply.html != null;
+        }
+        @Override public boolean beginAuto(long ignoredFlow, String ignoredOrigin) { return auto && valid(); }
+        @Override public Read autoStage(Ticket ticket, String ignored) {
+            return reply != null && reply.ticket == ticket ? reply.read : Read.UNAVAILABLE;
+        }
+        @Override public String approveGetPath(Ticket ticket, String ignored) {
+            return reply != null && reply.ticket == ticket ? reply.path : null;
+        }
+    }
+}

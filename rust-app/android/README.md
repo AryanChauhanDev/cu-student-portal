@@ -1,0 +1,116 @@
+# Isolated Rust Android preview
+
+The manifest declares Android 10+ and a **different application ID**,
+`com.aryan.custudentportal.rustpreview`. This development package cannot
+replace the existing CU Portal app. It requires no account for the offline
+shell. Going to an official CUIMS page requires a deliberate tap and handles
+CAPTCHA and final submit manually inside Android WebView.
+
+The Android host starts a script-free local WebView for pages rendered in Rust
+and opens a separate official HTTPS WebView only after a deliberate tap. The
+official view has no JavaScript interface, application password field, file
+picker, camera or microphone permission grant, or third-party cookies. Its
+first-party session cookies stay within Android WebView. CU Portal does not
+read cookies, credentials, form values, hidden page content, or the full HTML.
+Blocked top-level navigation and TLS failures show a generic offline message,
+without sharing the original URL or an error string with the Rust renderer.
+
+The experimental attendance panel evaluates one fixed, packaged read-only
+script after the user taps **Review visible attendance**. Only allowlisted
+visible attendance fields and an explicit visible student identifier can be
+handed one way from the official document to Rust. The review is shown in an
+offline panel and performs no save. A separate **Save reviewed rows** tap
+re-reads the active official document; Rust requires the same origin,
+identifier, and reviewed rows, then writes eligible rows to the app-private,
+no-backup account store. A previously bound different account is refused.
+Navigation, backgrounding or Cancel before Save is accepted invalidate the
+review. Closing the panel does not undo a Save already accepted. Only a
+transaction receipt can report saved rows. The private portal and attendance
+actions require an explicitly unlocked Keyguard state and no detected
+insecurity from the pinned app's test-key, fixed path and scoped package
+signals. Where Android restricts its older system properties, a supported
+public user-build signal is required instead; see [device admission](ADMISSION_COMPAT.md). Reported unavailable device state
+blocks private handling; this is not a device attestation. Public
+calculators do not need this check.
+
+The public Rust shell, build status, official browser launcher, offline
+attendance calculator and What-if calculator are wired. Numeric form input
+is not retained in navigation history. Opening or closing CUIMS never marks
+login or synchronization successful. Android account/lock behavior, official
+session persistence, live CUIMS markup, authenticated multi-section sync,
+and physical-device acceptance remain unverified. This development package
+does not replace the legacy install.
+
+The Android offline-account host uses explicit platform identity verification
+to open saved data; consented native sheets allow scoped local edits without
+marking them school-verified. API 30+ uses the OS strong-biometric or
+device-credential prompt; API 29 uses the system device-credential activity.
+The operating system's device credentials and biometric samples are never
+provided to the app. The separate app PIN is entered only in its native
+protected prompt; an opt-in policy can accept a system-verified strong result. The challenge is one-use,
+private pages never run script or access the network, and locking,
+backgrounding, losing focus, or the non-sliding native lease ending removes
+the private display. This device verification does not sign in to CUIMS.
+Public calculators remain available without an account. Protected local editors,
+an explicit local paste review, and backup/photo picker flows are wired.
+A returned system picker requires a new native lease for the same account.
+Actual device, WebView-provider and backup-provider behavior still need
+acceptance.
+
+## Official section preview and explicit save
+
+Use **Review section** to read a supported section on the visible, committed
+official document. The review is script-free; the one read-only packaged
+capture runs only on the separate official view. A manual save re-captures
+the same section before Rust may commit. This does not bypass login or CAPTCHA.
+
+**Auto Sync preview** is a foreground, time-bounded sequence over twelve
+known academic sections. Only an exact origin-relative academic GET path
+approved by the native route policy may be opened, including links exposed
+after opening one allowlisted visible HTML-native academic navigation disclosure.
+Hidden routes, guessed URLs, script actions, sign-in controls and postbacks
+are not automated. The progress counts are review
+coverage, not saved records. Only **Save collected records**, on the final
+still-current document, requests a new identity-only observation and a
+transaction for the visible staged snapshots. It does not claim those
+old rows were re-read during this identity check. Partial, unavailable and
+actual saved fields belong in the native receipt. Cancel, unexpected
+navigation, loss of foreground and expiry disarm the flow.
+
+The local debug APK must contain byte-identical packaged scripts for both
+attendance and the general section observer or the build fails before moving
+it into the artifact output. These safeguards and host fixtures are not
+proof that all real CUIMS pages or physical Android UI work as expected.
+
+## Build locally
+
+Install Android SDK platform 36, Build Tools 36.0.0, Android NDK r27c
+(`27.2.12479018`) or later, a JDK, zip, and the Rust
+`aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` and
+`i686-linux-android` targets. From the Rust project:
+
+```sh
+export ANDROID_SDK_ROOT=/path/to/android/sdk
+export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+bash android/test-origin-policy.sh
+bash android/build-preview.sh
+```
+
+`ECJ_JAR` can point to an installed Eclipse Java compiler if only a Java runtime
+is available. `CU_ANDROID_ABIS` can select a space-separated subset for local
+smoke tests; the default contains all four legacy Android ABIs. The build
+produces a local preview APK and isolated debug keystore
+under the ignored build directory. It verifies signing and archive alignment and
+does not install, publish, or prepare a release.
+
+The standalone SDK build has no AndroidX browsing-data provider adapter and
+cannot confirm sign-out/reset. The separate [official WebKit preview build](RESET_SCOPE.md)
+includes genuine AndroidX WebKit and verifies application scope and artifact
+identity. On an actual phone it still requires the provider's cleanup
+capability and real completion callback before it can report clearing.
+
+An offline Java origin-policy test is not proof that all Android WebView callback
+paths were observed. Test renderer launch, links, back navigation, safe-failure
+behavior, and the official website on a dedicated Android test device before
+claiming those results. Do not enter student credentials in CI or test logs.
