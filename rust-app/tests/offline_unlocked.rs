@@ -20,7 +20,7 @@ impl Fixture {
     }
     fn seed_without_pin_policy(&self) -> [u8; 16] {
         let alias = bind_confirmed(&self.0, "SYN123").unwrap();
-        let mut db = ScopedStore::open_private(&self.0, alias).unwrap();
+        let mut db = ScopedStore::open_cuims_private(&self.0, alias).unwrap();
         db.commit_attendance(
             alias,
             &[(
@@ -63,20 +63,26 @@ fn no_storage_or_identity_is_created_by_unlock_or_read() {
         Err(OfflineError::NoConfirmedAccount)
     );
     assert_eq!(std::fs::read_dir(&f.0).unwrap().count(), 0);
-    let _alias = bind_confirmed(&f.0, "SYN123").unwrap();
+    let alias = bind_confirmed(&f.0, "SYN123").unwrap();
     AppPinStore::open_after_system_verification(&f.0)
         .unwrap()
         .explicitly_skip_initial_setup()
         .unwrap();
+    let mut legacy = ScopedStore::open_private(&f.0, alias).unwrap();
+    legacy.commit_attendance(alias, &[("old", AttendanceInput {
+        name: "Old cached example",
+        code: "OLD01",
+        attended: 2,
+        total: 3,
+    })], 1000).unwrap();
+    let before = legacy.summaries(alias).unwrap();
     let id = s.request(now).unwrap();
     assert_eq!(
         s.accept_verified_unlock(id, &f.0, now),
         Err(OfflineError::NoConfirmedAccount)
     );
-    assert!(!std::fs::read_dir(&f.0)
-        .unwrap()
-        .flatten()
-        .any(|e| e.path().extension().is_some_and(|x| x == "db")));
+    assert!(!ScopedStore::validate_cuims_file_for_reset(&f.0, alias).unwrap());
+    assert_eq!(legacy.summaries(alias).unwrap(), before);
 }
 #[test]
 fn disk_rows_only_after_one_use_unlock_and_only_for_current_view() {

@@ -120,3 +120,22 @@ pub struct NativeActions {
     pub privacy: bool,
     pub logout: bool,
 }
+
+
+impl NativeActions {
+    /// Capabilities advertised by the actual CUIMS-only Android host. Legacy
+    /// editor fields stay false, including when a stale route is requested.
+    pub fn cuims_device(route: crate::Route) -> Self {
+        use crate::Route;
+        let settings = route == Route::Settings;
+        Self {
+            uid: route == Route::IdCard,
+            preferences: settings,
+            backup: settings,
+            sync_tools: matches!(route, Route::Settings | Route::Sync | Route::AutoSync),
+            privacy: settings,
+            logout: settings,
+            ..Self::default()
+        }
+    }
+}

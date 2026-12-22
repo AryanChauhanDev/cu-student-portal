@@ -13,6 +13,7 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
+const EXPORT: i32 = 1;
 type Stamp = (PathBuf, [u8; 16], u64);
 struct Ticket {
     old_handle: i64,
@@ -30,7 +31,7 @@ impl Tickets {
     fn begin(&mut self, h: i64, op: i32, n: i32, scope: Stamp, now: Instant) -> Option<i64> {
         self.pending.retain(|_, item| now < item.until);
         if h <= 0
-            || !(1..=4).contains(&op)
+            || op != EXPORT
             || !(0x4000..0x7fff).contains(&n)
             || self.pending.len() >= 16
             || self.pending.values().any(|item| item.nonce == n)
@@ -110,6 +111,9 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     op: jint,
     nonce: jint,
 ) -> jlong {
+    if op != EXPORT {
+        return 0;
+    }
     let now = Instant::now();
     stamp(h, now)
         .and_then(|s| {
@@ -187,7 +191,7 @@ mod tests {
     fn continuity_requires_distinct_newer_exact_scope_then_pins_one_session() {
         let now = Instant::now();
         let mut t = Tickets::default();
-        let id = t.begin(1, 2, 0x4000, s("a", 1, 4), now).unwrap();
+        let id = t.begin(1, EXPORT, 0x4000, s("a", 1, 4), now).unwrap();
         for (h, scope) in [
             (1, s("a", 1, 6)),
             (2, s("b", 1, 6)),
@@ -210,7 +214,9 @@ mod tests {
     fn rejects_expiry_nonce_reuse_invalid_op_and_unbounded_allocation() {
         let now = Instant::now();
         let mut t = Tickets::default();
-        assert!(t.begin(1, 5, 0x4000, s("a", 1, 1), now).is_none());
+        for retired in [0, 2, 3, 4, 5] {
+            assert!(t.begin(1, retired, 0x4000, s("a", 1, 1), now).is_none());
+        }
         assert!(t.begin(1, 1, 0x7fff, s("a", 1, 1), now).is_none());
         let id = t.begin(1, 1, 0x4000, s("a", 1, 1), now).unwrap();
         assert!(t.begin(1, 2, 0x4000, s("a", 1, 1), now).is_none());

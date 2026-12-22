@@ -72,7 +72,7 @@ fn snapshot(root: &Path, uid: &str) -> Option<(Vec<(String, i64, i64)>, SectionO
         Ok(None) | Err(AliasError::DifferentAccount) => return None,
         Err(error) => panic!("synthetic alias lookup failed: {error:?}"),
     };
-    let reopened = ScopedStore::open_private(root, alias).unwrap();
+    let reopened = ScopedStore::open_cuims_read_only(root, alias).unwrap();
     let mut values: Vec<_> = reopened
         .summaries(alias)
         .unwrap()

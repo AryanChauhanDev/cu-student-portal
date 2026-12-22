@@ -256,7 +256,7 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_DateSheetClock
     )
 }
 
-fn render_private(
+pub(super) fn render_private(
     mut env: JNIEnv,
     h: i64,
     route: JString,
@@ -275,49 +275,27 @@ fn render_private(
     let Ok(mut st) = s.lock() else {
         return std::ptr::null_mut();
     };
-    let Ok(mut view) = st.snapshot(&route, Path::new(&root), Instant::now()) else {
+    let route = if route == "result" { "results" } else { route.as_str() };
+    let Ok(mut view) = st.snapshot(route, Path::new(&root), Instant::now()) else {
         return std::ptr::null_mut();
     };
-    view.local.native.sync_tools = matches!(route.as_str(), "settings" | "sync" | "autosync");
-    if route == "settings" {
-        view.local.native.privacy = true;
-        view.local.native.backup = true;
-        view.local.native.photo = true;
-    }
-    if matches!(route.as_str(), "home" | "idcard" | "id-card") {
-        let Ok((alias, epoch)) = st.authorized_action(Path::new(&root), Instant::now()) else {
+    let Some(destination) = cu_ui_model::destination(route) else {
+        return std::ptr::null_mut();
+    };
+    view.local.native = cu_ui_model::NativeActions::cuims_device(destination.route());
+    if view.local.native.uid && reveal_uid {
+        let Ok((alias, _epoch)) = st.authorized_action(Path::new(&root), Instant::now()) else {
             return std::ptr::null_mut();
         };
-        if matches!(route.as_str(), "idcard" | "id-card") {
-            view.local.native.uid = true;
-            view.local.native.photo = true;
-            if reveal_uid {
-                view.local.revealed_uid =
-                    crate::account_alias::revealed_uid_for_verified_alias(Path::new(&root), alias)
-                        .ok();
-            }
-        }
-        // The raw app-selected photo is never accepted as HTML or a URL.
-        // Read only the normalized per-account cache and retain at most 96 px.
-        let path = Path::new(&root);
-        let until = st.remaining_millis(Instant::now());
-        let deadline = Instant::now() + std::time::Duration::from_millis(until);
-        let live = || Instant::now() < deadline;
-        if let Ok(ctx) =
-            crate::private_services::PrivateContext::from_exclusive_lease(path, alias, epoch, &live)
-        {
-            if let Ok(Some(png)) = ctx.read_photo() {
-                view.local.photo = crate::portrait::preview_pixels(&png)
-            }
-        }
+        view.local.revealed_uid =
+            crate::account_alias::revealed_uid_for_verified_alias(Path::new(&root), alias).ok();
     }
     view.clock = clock;
     if route == "datesheet" {
         view.local.today_epoch_day = today;
     }
-    let html_route = if route == "result" { "results" } else { &route };
     let Some(html) =
-        render::document_with_store_status(html_route, Some(&view), StoreStatus::Ready)
+        render::document_with_store_status(route, Some(&view), StoreStatus::Ready)
     else {
         return std::ptr::null_mut();
     };

@@ -1,10 +1,7 @@
-//! Android SAF and picker payloads only. Native receives bounded bytes, never
-//! external file paths/URI handles. The application-owned noBackupFilesDir,
-//! currently admitted session and fresh OS picker consent come from the host.
+//! Private export and account utilities. The retired photo/import native ABI
+//! cannot read a caller-supplied document or receive academic data.
 use super::{android_offline::session, string};
-use crate::private_services::{
-    PrivateContext, RestoreFormat, ServiceError, MAX_BACKUP_BYTES, MAX_PHOTO_BYTES,
-};
+use crate::private_services::{PrivateContext, ServiceError};
 use jni::{
     objects::{JByteArray, JCharArray, JClass, JString},
     sys::{jboolean, jbyteArray, jintArray, jlong},
@@ -35,16 +32,6 @@ fn chars(env: &mut JNIEnv, a: &JCharArray) -> Option<Zeroizing<String>> {
     let mut b = Zeroizing::new(vec![0u16; n as usize]);
     env.get_char_array_region(a, 0, &mut b).ok()?;
     String::from_utf16(&b).ok().map(Zeroizing::new)
-}
-fn bytes(env: &mut JNIEnv, a: &JByteArray, max: usize) -> Option<Zeroizing<Vec<u8>>> {
-    if a.is_null() {
-        return None;
-    };
-    let n = usize::try_from(env.get_array_length(a).ok()?).ok()?;
-    if n == 0 || n > max {
-        return None;
-    };
-    env.convert_byte_array(a).ok().map(Zeroizing::new)
 }
 pub(super) fn scoped<R>(
     h: i64,
@@ -89,62 +76,26 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
 }
 #[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeImportAcademicBackup(
-    mut env: JNIEnv,
+    _: JNIEnv,
     _: JClass,
-    h: jlong,
-    root: JString,
-    file: JByteArray,
-    pass: JCharArray,
-    legacy: jboolean,
+    _: jlong,
+    _: JString,
+    _: JByteArray,
+    _: JCharArray,
+    _: jboolean,
 ) -> jintArray {
-    let (Some(root), Some(pass), Some(at)) =
-        (string(&mut env, &root, 4096), chars(&mut env, &pass), now())
-    else {
-        return std::ptr::null_mut();
-    };
-    let format = match legacy {
-        0 => RestoreFormat::EncryptedOnly,
-        1 => RestoreFormat::ExplicitLegacyJson,
-        _ => return std::ptr::null_mut(),
-    };
-    let Some(blob) = bytes(&mut env, &file, MAX_BACKUP_BYTES) else {
-        return std::ptr::null_mut();
-    };
-    let Some(r) = scoped(h, Path::new(&root), |c| {
-        c.restore_backup(&blob, &pass, format, at)
-    }) else {
-        return std::ptr::null_mut();
-    };
-    let (Ok(a), Ok(e), Ok(s)) = (
-        i32::try_from(r.added),
-        i32::try_from(r.existing),
-        i32::try_from(r.skipped),
-    ) else {
-        return std::ptr::null_mut();
-    };
-    let Ok(out) = env.new_int_array(3) else {
-        return std::ptr::null_mut();
-    };
-    if env.set_int_array_region(&out, 0, &[a, e, s]).is_err() {
-        return std::ptr::null_mut();
-    }
-    out.into_raw()
+    std::ptr::null_mut()
 }
+
 #[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeSaveReviewedPhoto(
-    mut env: JNIEnv,
+    _: JNIEnv,
     _: JClass,
-    h: jlong,
-    root: JString,
-    png: JByteArray,
+    _: jlong,
+    _: JString,
+    _: JByteArray,
 ) -> jboolean {
-    let (Some(root), Some(at)) = (string(&mut env, &root, 4096), now()) else {
-        return 0;
-    };
-    let Some(pixels) = bytes(&mut env, &png, MAX_PHOTO_BYTES) else {
-        return 0;
-    };
-    u8::from(scoped(h, Path::new(&root), |c| c.save_reviewed_png(&pixels, at)).is_some())
+    0
 }
 
 #[no_mangle]

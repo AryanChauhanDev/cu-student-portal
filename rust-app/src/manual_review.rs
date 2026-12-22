@@ -220,8 +220,8 @@ impl AttendanceReviewSession {
         }
         let alias = bind_confirmed(no_backup_root, &fresh.student_uid)
             .map_err(|_| ReviewError::NotSaved)?;
-        let mut store =
-            ScopedStore::open_private(no_backup_root, alias).map_err(|_| ReviewError::NotSaved)?;
+        let mut store = ScopedStore::open_cuims_private(no_backup_root, alias)
+            .map_err(|_| ReviewError::NotSaved)?;
         let keys: Vec<String> = old
             .summary
             .rows

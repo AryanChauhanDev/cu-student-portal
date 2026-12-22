@@ -18,6 +18,15 @@ pub fn read_current(
     shell: &Shell,
     current: StudentScope,
 ) -> cu_store::Result<AccountScreens> {
+    read_cuims_current(store, shell, current, false)
+}
+
+fn read_cuims_current(
+    store: &ScopedStore,
+    shell: &Shell,
+    current: StudentScope,
+    hide_cgpa: bool,
+) -> cu_store::Result<AccountScreens> {
     let Surface::Screen(route) = shell.surface() else {
         return Err(Error::Invalid("screen is not unlocked"));
     };
@@ -25,14 +34,27 @@ pub fn read_current(
         return Err(Error::Invalid("no locally verified academic session"));
     }
     let binding = current.storage_binding();
-    store.verify_scope(binding)?;
+    store.verify_cuims_scope(binding)?;
     let empty_seen = |k| -> cu_store::Result<bool> {
         Ok(matches!(
             store.section_observation(binding, k)?,
             SectionObservation::ConfirmedEmpty { .. }
         ))
     };
-    let mut view = AccountScreens::default();
+    let mut view = AccountScreens {
+        cgpa_hidden: hide_cgpa,
+        ..AccountScreens::default()
+    };
+    if matches!(route, Route::Home | Route::IdCard | Route::Settings) {
+        let profile = store.cuims_profile(binding)?;
+        view.display_name = profile.student_name.map(|field| field.value);
+        view.course = profile.course.map(|field| field.value);
+        view.mentor = profile.mentor_name.map(|field| field.value);
+        view.local.section = profile.section.map(|field| field.value);
+    }
+    if matches!(route, Route::Home | Route::Result) && !hide_cgpa {
+        view.cgpa = store.cuims_cgpa(binding)?.map(|(value, _)| value);
+    }
     let mut codes = std::collections::BTreeMap::new();
     if matches!(
         route,
@@ -49,18 +71,10 @@ pub fn read_current(
                 continue;
             }
             let attendance = match (u32::try_from(s.attended), u32::try_from(s.total)) {
-                (Ok(a), Ok(n)) if a <= n && n > 0 => Some((a, n)),
+                (Ok(a), Ok(n)) if a <= n && s.source == "cuims-webview" => Some((a, n)),
                 _ => None,
             };
             let info = store.subject_info(binding, s.id)?;
-            if let Some(t) = info
-                .as_ref()
-                .and_then(|x| x.target)
-                .and_then(|n| u8::try_from(n).ok())
-                .filter(|n| (1..=100).contains(n))
-            {
-                view.local.attendance_targets.insert(s.id, t);
-            }
             subjects.push(SubjectRow {
                 id: s.id,
                 name: s.name,
@@ -200,22 +214,6 @@ pub fn read_current(
         };
         view.modules = (!rows.is_empty() || empty_seen(section)?).then_some(rows);
     }
-    if matches!(route, Route::Home | Route::Subjects) {
-        for r in store.local_attendance(binding)? {
-            let v = view.local.latest_local.entry(r.subject_id).or_default();
-            if v.len() < 5 {
-                v.push((
-                    r.date,
-                    match r.mark {
-                        cu_store::AttendanceMark::Present => "Present",
-                        cu_store::AttendanceMark::Absent => "Absent",
-                        cu_store::AttendanceMark::Cancelled => "Cancelled",
-                    }
-                    .to_owned(),
-                ));
-            }
-        }
-    }
     if let Route::Subject(id) = route {
         if let Some(code) = view
             .subjects
@@ -237,23 +235,6 @@ pub fn read_current(
                 .collect();
             view.local.course_plan = Some(plans);
         }
-        let rows = store
-            .local_attendance_for(binding, id)?
-            .into_iter()
-            .take(10)
-            .map(|r| {
-                (
-                    r.date,
-                    match r.mark {
-                        cu_store::AttendanceMark::Present => "Present",
-                        cu_store::AttendanceMark::Absent => "Absent",
-                        cu_store::AttendanceMark::Cancelled => "Cancelled",
-                    }
-                    .to_owned(),
-                )
-            })
-            .collect();
-        view.local.recent_attendance = Some(rows);
     }
     Ok(view)
 }
@@ -266,35 +247,11 @@ pub fn read_current_with_settings(
     shell: &Shell,
     current: StudentScope,
 ) -> cu_store::Result<AccountScreens> {
-    let mut view = read_current(store, shell, current)?;
-    let Surface::Screen(route) = shell.surface() else {
-        return Err(Error::Invalid("screen is not unlocked"));
-    };
-    if matches!(
-        route,
-        Route::Home
-            | Route::IdCard
-            | Route::Settings
-            | Route::Subject(_)
-            | Route::Prediction
-            | Route::Subjects
-            | Route::Result
-    ) {
-        let state = prefs.profile_snapshot(current.storage_binding())?.displayed;
-        view.local.target = Some(state.target);
-        view.local.dark_theme = Some(state.dark);
-        view.cgpa_hidden = state.cgpa_hidden;
-        if matches!(route, Route::Home | Route::Result) && !state.cgpa_hidden {
-            view.cgpa = prefs.verified_cgpa(current.storage_binding())?.map(|c| c.0);
-        }
-        if matches!(route, Route::Home | Route::IdCard | Route::Settings) {
-            let present = |s: String| (!s.trim().is_empty()).then_some(s);
-            view.display_name = present(state.name);
-            view.course = present(state.course);
-            view.mentor = present(state.mentor);
-            view.local.section = present(state.section);
-        }
-    }
+    let display = prefs.read(current.storage_binding())?.settings;
+    let mut view = read_cuims_current(store, shell, current, display.cgpa_hidden)?;
+    // The preferences table still retains old user data. Only presentation
+    // settings cross into this view, never identity fields or manual targets.
+    view.local.dark_theme = Some(display.dark);
     Ok(view)
 }
 
@@ -322,71 +279,13 @@ mod tests {
     }
 }
 
-/// Opt in only after the host has wired native editors and a separate delete
-/// confirmation. Identifiers returned here refer only to editable local rows.
+/// Legacy host API name retained for callers migrating off direct editors.
+/// It is intentionally identical to the authoritative, read-only view.
 pub fn read_with_editors(
     store: &ScopedStore,
     prefs: &cu_store::ScopedPreferences,
     shell: &Shell,
     scope: StudentScope,
 ) -> cu_store::Result<AccountScreens> {
-    let mut v = read_current_with_settings(store, prefs, shell, scope)?;
-    let Surface::Screen(r) = shell.surface() else {
-        return Err(Error::Invalid("screen is not unlocked"));
-    };
-    add_manual_controls(store, scope, r, &mut v)?;
-    Ok(v)
-}
-/// Called only after a correctly admitted route snapshot; no private reads for unrelated routes.
-pub(crate) fn add_manual_controls(
-    store: &ScopedStore,
-    scope: StudentScope,
-    r: Route,
-    v: &mut AccountScreens,
-) -> cu_store::Result<()> {
-    use cu_store::{ManualKind as K, ManualRecord as M};
-    let k = match r {
-        Route::Prediction => {
-            v.local.native.horizon_picker = true;
-            return Ok(());
-        }
-        Route::Subject(id) => {
-            v.local.native.attendance_note = store
-                .manual_subject_revision(scope.storage_binding(), id)?
-                .is_some();
-            return Ok(());
-        }
-        Route::Subjects => K::Subject,
-        Route::Timetable => K::Slot,
-        Route::Marks => K::Assessment,
-        Route::Result => K::Result,
-        Route::Module(_) => K::Module,
-        Route::Settings => {
-            v.local.native.profile = true;
-            v.local.native.preferences = true;
-            return Ok(());
-        }
-        _ => return Ok(()),
-    };
-    v.local.manual_ids.clear();
-    for row in store.manual_rows(scope.storage_binding(), k)? {
-        let (kind, label) = match row.record {
-            M::Subject { name, .. } => ("subject".into(), name),
-            M::Slot {
-                room, start, day, ..
-            } => (
-                "slot".into(),
-                format!("Day {day}, {:02}:{:02} {room}", start / 60, start % 60),
-            ),
-            M::Assessment { name, .. } => ("assessment".into(), name),
-            M::Result { name, .. } => ("result".into(), name),
-            M::Module { kind, title, .. } if matches!(r,Route::Module(m) if m.id()==kind) => {
-                (kind, title)
-            }
-            _ => continue,
-        };
-        v.local.manual_ids.push((kind, row.version.id, label));
-    }
-    v.local.native.editors = true;
-    Ok(())
+    read_current_with_settings(store, prefs, shell, scope)
 }

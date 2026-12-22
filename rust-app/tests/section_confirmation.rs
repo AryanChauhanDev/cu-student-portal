@@ -3,7 +3,7 @@ use cu_portal::{
     section_review::{Error, SectionReviewSession},
     sync::Section,
 };
-use cu_store::{ScopedPreferences, ScopedStore, SectionObservation, StoreSection};
+use cu_store::{ScopedStore, SectionObservation, StoreSection};
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
@@ -112,7 +112,7 @@ fn all_twelve_are_explicitly_confirmed_and_reopened() {
         );
     }
     let b = existing_binding(&f.0, "TEST001").unwrap().unwrap();
-    let db = ScopedStore::open_existing_read_only(&f.0, b).unwrap();
+    let db = ScopedStore::open_cuims_read_only(&f.0, b).unwrap();
     assert_eq!(db.summaries(b).unwrap()[0].attended, 3);
     for sec in [
         StoreSection::Attendance,
@@ -135,12 +135,11 @@ fn all_twelve_are_explicitly_confirmed_and_reopened() {
             "{sec:?}"
         );
     }
-    let pref = ScopedPreferences::open_existing_read_only(&f.0, b)
-        .unwrap()
-        .unwrap();
-    let view = pref.profile_snapshot(b).unwrap();
-    assert_eq!(view.displayed.name, "Synthetic Student");
-    assert_eq!(pref.verified_cgpa(b).unwrap(), Some((0.0, 106)));
+    let profile = db.cuims_profile(b).unwrap();
+    assert_eq!(profile.student_name.unwrap().value, "Synthetic Student");
+    assert_eq!(db.cuims_cgpa(b).unwrap(), Some((0.0, 106)));
+    assert!(ScopedStore::open_existing_read_only(&f.0, b).is_err());
+
 }
 #[test]
 fn no_binding_or_record_for_changed_evidence_expiry_cancel_or_account() {
@@ -243,7 +242,7 @@ fn autosync_withholds_all_writes_until_fresh_identity_and_confirmation() {
     assert!(a.confirm(&identity, ORIGIN, 12, &f.0, 502, now).is_err());
     let b = existing_binding(&f.0, "TEST001").unwrap().unwrap();
     assert_eq!(
-        ScopedStore::open_existing_read_only(&f.0, b)
+        ScopedStore::open_cuims_read_only(&f.0, b)
             .unwrap()
             .summaries(b)
             .unwrap()[0]
@@ -305,7 +304,7 @@ fn auto_missing_is_not_an_empty_save_and_unexpected_accounts_cancel() {
     assert_eq!(r.groups.iter().filter(|(_, r)| r.is_some()).count(), 11);
     let b = existing_binding(&f.0, "TEST001").unwrap().unwrap();
     assert_eq!(
-        ScopedStore::open_existing_read_only(&f.0, b)
+        ScopedStore::open_cuims_read_only(&f.0, b)
             .unwrap()
             .section_observation(b, StoreSection::Attendance)
             .unwrap(),
@@ -353,7 +352,7 @@ fn same_named_assessments_keep_their_visible_ids_and_semesters_across_reopen_and
         assert_eq!(receipt.saved, entries.len());
     }
     let alias = existing_binding(&f.0, "TEST001").unwrap().unwrap();
-    let db = ScopedStore::open_existing_read_only(&f.0, alias).unwrap();
+    let db = ScopedStore::open_cuims_read_only(&f.0, alias).unwrap();
     let marks = db.marks(alias).unwrap();
     assert_eq!(marks.len(), 3);
     let score = |n: &str| {
@@ -392,7 +391,7 @@ fn weaker_unscoped_mark_cannot_overwrite_or_double_count_a_scoped_observation() 
         Err(Error::NotSaved)
     ));
     let a = existing_binding(&f.0, "TEST001").unwrap().unwrap();
-    let store = ScopedStore::open_existing_read_only(&f.0, a).unwrap();
+    let store = ScopedStore::open_cuims_read_only(&f.0, a).unwrap();
     let rows = store.marks(a).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].earned, Some(0.));
@@ -403,4 +402,23 @@ fn weaker_unscoped_mark_cannot_overwrite_or_double_count_a_scoped_observation() 
             rows: Some(1)
         }
     );
+}
+
+
+#[test]
+fn no_empty_or_untyped_sections_are_offered_as_success() {
+    let f = Fixture::new();
+    let now = Instant::now();
+    let mut review = SectionReviewSession::default();
+    for (i, section) in Section::ALL.into_iter().enumerate() {
+        let mut payload = fixture(section);
+        payload["tables"] = json!([]);
+        payload["profile"] = json!([]);
+        payload["officialCgpa"] = Value::Null;
+        assert!(matches!(
+            review.begin(section, ORIGIN, i as u64 + 1, &payload.to_string(), now),
+            Err(Error::Unavailable)
+        ));
+    }
+    assert!(std::fs::read_dir(&f.0).unwrap().next().is_none());
 }

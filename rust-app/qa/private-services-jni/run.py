@@ -27,12 +27,12 @@ def main():
         if not count or int(count[1])<80: raise AssertionError("no JNI receipt")
         # Reopen a protected but unrelated account independently after JVM exit;
         # the tested reset cannot affect this fixture's real SQLite rows.
-        other, = (private/"two").glob("academic-*.db")
+        other, = (private/"two").glob("cuims-*.sqlite")
         with closing(sqlite3.connect(other.resolve().as_uri()+"?mode=ro",uri=True)) as db:
             rows=db.execute("SELECT name,baseAttended,baseTotal,source FROM subjects").fetchall()
             if rows != [("Synthetic Calculus",8,10,"cuims-webview")]: raise AssertionError("foreign row changed")
         if list((private/"one").iterdir()) != [private/"one"/"unrelated.keep"]: raise AssertionError("unexpected reset residue")
-        third,=(private/"academic-clear-only").glob("academic-*.db")
+        third,=(private/"academic-clear-only").glob("cuims-*.sqlite")
         with closing(sqlite3.connect(third.resolve().as_uri()+"?mode=ro",uri=True)) as db:
             for table in ("subjects","slots","attendance_records","assessments","semester_results","module_items","sync_log"):
                 if db.execute("SELECT count(*) FROM "+table).fetchone()!=(0,): raise AssertionError("academic clear incomplete")

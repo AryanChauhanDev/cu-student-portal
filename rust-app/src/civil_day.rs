@@ -2,7 +2,7 @@
 const MIN: i64 = -719162;
 const MAX: i64 = 2932896;
 pub fn epoch_day(text: &str) -> Option<i64> {
-    if !crate::manual_editor::date(text) {
+    if !valid_date(text) {
         return None;
     }
     let year: i64 = text.get(0..4)?.parse().ok()?;
@@ -16,6 +16,32 @@ pub fn epoch_day(text: &str) -> Option<i64> {
             - 1
             - 719162,
     )
+}
+fn valid_date(s: &str) -> bool {
+    if s.len() != 10 || !s.is_ascii() {
+        return false;
+    }
+    let p = s.as_bytes();
+    if p[4] != b'-'
+        || p[7] != b'-'
+        || !s
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return false;
+    }
+    let y: i32 = s[..4].parse().unwrap_or(0);
+    let m: u8 = s[5..7].parse().unwrap_or(0);
+    let d: u8 = s[8..].parse().unwrap_or(0);
+    let max = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => 0,
+    };
+    y > 0 && d > 0 && d <= max
 }
 pub fn agrees_with_weekday(day: i64, weekday: u8) -> bool {
     (MIN..=MAX).contains(&day) && (day + 3).rem_euclid(7) + 1 == i64::from(weekday)

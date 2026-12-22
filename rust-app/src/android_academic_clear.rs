@@ -51,7 +51,7 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
         let mut st = a.lock().ok()?;
         let root = PathBuf::from(string(&mut env, &root, 4096)?);
         let (alias, epoch) = st.authorized_action(&root, Instant::now()).ok()?;
-        let plan = AcademicClearPlan::prepare(&root, alias).ok()?;
+        let plan = AcademicClearPlan::prepare_cuims(&root, alias).ok()?;
         let stamp = Instant::now();
         if st.picker_stamp(stamp) != Some((root.clone(), alias, epoch)) {
             return None;

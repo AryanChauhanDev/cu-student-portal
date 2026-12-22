@@ -44,7 +44,7 @@ public final class MainActivity {
     static boolean has(String text,String fragment){return text!=null&&text.contains(fragment);}
     static void seed(String root,String uid) {
         long h=nativeNewAttendanceSession(); check(h>0,"attendance handle");
-        String data="{\"ok\":true,\"origin\":\""+ORIGIN+"\",\"studentUid\":\""+uid+"\",\"tables\":[{\"headers\":[\"Subject\",\"Present\",\"Total\"],\"rows\":[[\"Synthetic Calculus\",\"8\",\"10\"]]}],\"truncated\":false,\"rejectedRows\":0}";
+        String data="{\"ok\":true,\"origin\":\""+ORIGIN+"\",\"studentUid\":\""+uid+"\",\"tables\":[{\"headers\":[\"Subject\",\"Course Code\",\"Present\",\"Total\"],\"rows\":[[\"Synthetic Calculus\",\"CAL101\",\"8\",\"10\"]]}],\"truncated\":false,\"rejectedRows\":0}";
         try {
             check(has(nativeReviewAttendance(h,data,ORIGIN,17),"Preview only"),"synthetic review");
             check(has(nativeCommitAttendance(h,data,ORIGIN,root,17),"Confirmed local save: 1 of 1"),"actual SQLite seed");
@@ -112,16 +112,25 @@ public final class MainActivity {
         Map<String,String> before=snapshot(a),beforeB=snapshot(b);
         check(nativeImportAcademicBackup(h,ar,backup,"fixture different".toCharArray(),false)==null,"wrong pass rejected");
         check(before.equals(snapshot(a)),"wrong pass leaves all local bytes untouched");
-        check(Arrays.equals(nativeImportAcademicBackup(h,ar,backup,pass,false),new int[]{0,1,0}),"explicit encrypted same-account import preserves official row and returns count");
+        check(nativeImportAcademicBackup(h,ar,backup,pass,false)==null,
+            "even valid encrypted export cannot be restored as authority");
+        byte[] legacy=("{\"app\":\"cu-student-portal\",\"version\":1,\"subjects\":["
+            +"{\"name\":\"Retired source\",\"code\":\"ZZ1\",\"baseAttended\":1,\"baseTotal\":2}]}")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        check(nativeImportAcademicBackup(h,ar,legacy,new char[0],true)==null,"legacy JSON remains disabled");
+        check(nativeImportAcademicBackup(h,ar,null,null,false)==null,"unsupported document is never read");
         check(has(nativeOfflineHtml(h,"subjects",ar),"Synthetic Calculus"),"protected record remains");
         BufferedImage im=new BufferedImage(96,60,BufferedImage.TYPE_INT_RGB);
         im.setRGB(5,6,0x7f8f6b);
         ByteArrayOutputStream os=new ByteArrayOutputStream();ImageIO.write(im,"png",os);
-        check(nativeSaveReviewedPhoto(h,ar,os.toByteArray()),"scoped normalized selected image");
+        check(!nativeSaveReviewedPhoto(h,ar,os.toByteArray()),"well-formed device portrait cannot become official");
         String id=nativeOfflineHtml(h,"idcard",ar);
-        check(has(id,"data:image/bmp;base64,")&&!has(id,aUid),"normalized ID image and ordinary UID masking");
+        check(!has(id,"data:image/bmp;base64,")&&!has(id,aUid),"no local image and ordinary UID masking");
         check(!nativeSaveReviewedPhoto(h,ar,new byte[]{0,1,2}),"invalid selected image rejected");
-        check(has(nativeRevealedIdCard(h,ar,1,720),aUid),"explicit ID after photo");
+        check(!nativeSaveReviewedPhoto(h,ar,null),"no portrait input is processed");
+        check(has(nativeRevealedIdCard(h,ar,1,720),aUid),"explicit official binding reveal still available");
+        for(int op:new int[]{2,3,4}) check(nativePinAccountForPicker(h,op,nonce+op)==0,"disabled picker operation "+op);
+        check(before.equals(snapshot(a)),"all retired import/photo/picker attempts kept authoritative bytes unchanged");
         // Put a sentinel OUTSIDE the known ownership namespace even within preview's root.
         Files.writeString(a.resolve("unrelated.keep"),"synthetic preserved");
         Files.writeString(b.resolve("foreign.keep"),"different fixture");beforeB=snapshot(b);
@@ -152,11 +161,14 @@ public final class MainActivity {
         check(beforeB.equals(snapshot(b)),"other account bytes including registry remain untouched");
         check(Arrays.equals(Files.readAllBytes(kept),backup)&&Files.readString(a.resolve("unrelated.keep")).equals("synthetic preserved"),"separately selected export and unrelated file preserved");
         Map<String,String> rest=snapshot(a);
-        check(rest.keySet().stream().noneMatch(x->x.startsWith("academic-")||x.startsWith("portrait-")||x.endsWith("policy.sqlite")||x.startsWith("cu-preferences")), "no owned academic/portrait/PIN rows left");
+        check(rest.keySet().stream().noneMatch(x->x.startsWith("academic-")||x.startsWith("cuims-")||x.startsWith("portrait-")||x.endsWith("policy.sqlite")||x.startsWith("cu-preferences")), "no owned academic/portrait/PIN rows left");
         // Unrelated disposable sandbox only. No browser callback is supplied:
         // clearing local academic records is not a full reset or sign-out.
         String third=root(base,"academic-clear-only").toString();String uid="QAPRIVATE003";
-        seed(third,uid);long clearHandle=unlock(third,true);
+        seed(third,uid);
+        Path savedOld=Path.of(third,"academic-preserved-test.db");
+        Files.writeString(savedOld,"untouched legacy fixture");
+        long clearHandle=unlock(third,true);
         check(nativePrepareAcademicClear(0,third)==null,"no unauthenticated academic clearing");
         long[] preview=nativePrepareAcademicClear(clearHandle,third);
         check(preview!=null&&preview.length==8&&preview[1]==1&&preview[7]==1,"show real subject/receipt counts");
@@ -171,7 +183,8 @@ public final class MainActivity {
         long[] removed=nativeConfirmAcademicClear(clearHandle,third,preview[0]);
         check(removed!=null&&Arrays.equals(removed,Arrays.copyOfRange(preview,1,8)),"all seven actual delete counts equal reviewed counts");
         check(nativeConfirmAcademicClear(clearHandle,third,preview[0])==null,"one-shot clear");
-        check(!has(nativeOfflineHtml(clearHandle,"subjects",third),"Synthetic Calculus"),"actually removed local subject");
+        check(!has(nativeOfflineHtml(clearHandle,"subjects",third),"Synthetic Calculus"),"actually removed reviewed subject");
+        check(Files.readString(savedOld).equals("untouched legacy fixture"),"explicit clear leaves separate legacy bytes untouched");
         check(has(nativeRevealedIdCard(clearHandle,third,1,720),uid),"private registration preserved");
         nativeEndOfflineSession(clearHandle);clearHandle=unlock(third,false);
         check(has(nativeRevealedIdCard(clearHandle,third,1,720),uid),"original app PIN and identity survive reopening");

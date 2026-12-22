@@ -84,6 +84,25 @@ impl AcademicStore {
             observed_at,
         })
     }
+    /// Reviewed native CUIMS capture only; never route legacy or pasted rows here.
+    pub(crate) fn open_cuims(
+        private_accounts_dir: impl AsRef<Path>,
+        binding: [u8; 16],
+        observed_at: i64,
+    ) -> cu_store::Result<Self> {
+        let scope =
+            StudentScope::from_local_binding(binding).ok_or(Error::Invalid("unknown account"))?;
+        if observed_at <= 0 {
+            return Err(Error::Invalid("unknown observation time"));
+        }
+        Ok(Self {
+            db: ScopedStore::open_cuims_private(private_accounts_dir, binding)?,
+            binding,
+            scope,
+            observed_at,
+        })
+    }
+
     pub fn summaries(
         &self,
         current: StudentScope,

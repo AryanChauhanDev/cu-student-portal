@@ -1,23 +1,23 @@
 //! Android private-data bridge. An Android worker holds an exclusive,
 //! foreground, authenticated account lease, closes academic handles around
 //! wipe, and independently fences activity/generation for each operation.
-//! Document and photo APIs accept bytes, never URIs or user-supplied file paths.
+//! Export is read-only. Retired restore and portrait APIs do not inspect input.
 use crate::account_alias::bound_after_system_unlock;
-use cu_store::{prepare_academic_backup, RestoreReceipt, ScopedPreferences, ScopedStore};
+use cu_store::{RestoreReceipt, ScopedPreferences, ScopedStore};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
-    fs::{self, File, OpenOptions},
-    io::{Cursor, Read, Write},
+    fs::{self, File},
+    io::Read,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 pub const MAX_BACKUP_BYTES: usize = 24 * 1024 * 1024;
 pub const MAX_PHOTO_BYTES: usize = 2 * 1024 * 1024;
-const MAX_DIM: u32 = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceError {
     LeaseExpired,
     NoAcademicData,
+    CuimsOnly,
     InvalidDocument,
     StorageUnavailable,
     InvalidPhoto,
@@ -73,8 +73,13 @@ impl<'a> PrivateContext<'a> {
     }
     pub fn export_backup(&self, passphrase: &str, at: i64) -> Result<Vec<u8>> {
         self.check()?;
-        let mut store = ScopedStore::open_existing_read_only(self.root, self.alias)
-            .map_err(|_| ServiceError::NoAcademicData)?;
+        if !ScopedStore::validate_cuims_file_for_reset(self.root, self.alias)
+            .map_err(|_| ServiceError::StorageUnavailable)?
+        {
+            return Err(ServiceError::NoAcademicData);
+        }
+        let mut store = ScopedStore::open_cuims_read_only(self.root, self.alias)
+            .map_err(|_| ServiceError::StorageUnavailable)?;
         let out = store
             .export_encrypted_backup(self.alias, passphrase, at)
             .map_err(|_| ServiceError::InvalidDocument)?;
@@ -83,40 +88,12 @@ impl<'a> PrivateContext<'a> {
     }
     pub fn restore_backup(
         &self,
-        file: &[u8],
-        phrase: &str,
-        format: RestoreFormat,
-        at: i64,
+        _file: &[u8],
+        _phrase: &str,
+        _format: RestoreFormat,
+        _at: i64,
     ) -> Result<RestoreReceipt> {
-        self.check()?;
-        if at <= 0 || file.len() > MAX_BACKUP_BYTES {
-            return Err(ServiceError::InvalidDocument);
-        }
-        let text = std::str::from_utf8(file).map_err(|_| ServiceError::InvalidDocument)?;
-        let prepared =
-            prepare_academic_backup(text, phrase, format == RestoreFormat::ExplicitLegacyJson)
-                .map_err(|_| ServiceError::InvalidDocument)?;
-        self.check()?;
-        let db = self.root.join(format!("academic-{}.db", self.hex()));
-        let has_db = inspect(self, &db)?.is_some();
-        for suffix in ["-journal", "-wal", "-shm"] {
-            let sidecar = self
-                .root
-                .join(format!("academic-{}.db{suffix}", self.hex()));
-            if inspect(self, &sidecar)?.is_some() && !has_db {
-                return Err(ServiceError::StateChanged);
-            }
-        }
-        if has_db {
-            let reader = ScopedStore::open_existing_read_only(self.root, self.alias)
-                .map_err(|_| ServiceError::StorageUnavailable)?;
-            drop(reader);
-        }
-        let mut store = ScopedStore::open_private(self.root, self.alias)
-            .map_err(|_| ServiceError::StorageUnavailable)?;
-        store
-            .merge_prepared_backup(self.alias, prepared, at)
-            .map_err(|_| ServiceError::StorageUnavailable)
+        Err(ServiceError::CuimsOnly)
     }
     fn photo_names(&self) -> [String; 2] {
         [
@@ -124,151 +101,15 @@ impl<'a> PrivateContext<'a> {
             format!("portrait-{}-b.png", self.hex()),
         ]
     }
-    fn read_photo_token(&self) -> Result<Option<String>> {
-        let p = ScopedPreferences::open_existing_read_only(self.root, self.alias)
-            .map_err(|_| ServiceError::StorageUnavailable)?;
-        let Some(p) = p else { return Ok(None) };
-        let reference = p
-            .read(self.alias)
-            .map_err(|_| ServiceError::StorageUnavailable)?
-            .settings
-            .photo_ref;
-        if reference
-            .as_ref()
-            .is_some_and(|v| !self.photo_names().contains(v))
-        {
-            return Err(ServiceError::InvalidPhoto);
-        }
-        Ok(reference)
-    }
-    /// Returns an already-normalized local portrait, not a remote URL/generic
-    /// browser file reader. Missing user selection is distinct from an error.
+    /// Existing device portraits remain private legacy files, not CUIMS identity.
     pub fn read_photo(&self) -> Result<Option<Vec<u8>>> {
         self.check()?;
-        let Some(n) = self.read_photo_token()? else {
-            return Ok(None);
-        };
-        let p = self.root.join(n);
-        let Some(st) = inspect(self, &p)? else {
-            return Err(ServiceError::InvalidPhoto);
-        };
-        if st.len > MAX_PHOTO_BYTES as u64 {
-            return Err(ServiceError::InvalidPhoto);
-        }
-        let mut data = Vec::new();
-        File::open(p)
-            .and_then(|f| f.take(MAX_PHOTO_BYTES as u64 + 1).read_to_end(&mut data))
-            .map_err(|_| ServiceError::InvalidPhoto)?;
-        // Return newly encoded pixels only, even if private cache bytes were replaced.
-        normalized_png(&data).map(Some)
+        Ok(None)
     }
-    /// Android decodes the selected image honoring bounds/orientation, strips
-    /// metadata and hands us only a PNG. We decode within dimensions, re-encode
-    /// plain pixels (never copy ancillary chunks), and atomically change slots.
-    pub fn save_reviewed_png(&self, bytes: &[u8], at: i64) -> Result<()> {
-        self.check()?;
-        if at <= 0 {
-            return Err(ServiceError::StateChanged);
-        }
-        let clean = normalized_png(bytes)?;
-        self.check()?;
-        let names = self.photo_names();
-        let old = self.read_photo_token()?;
-        let next = &names[usize::from(old.as_deref() == Some(&names[0]))];
-        let dst = self.root.join(next);
-        let tmp = self.root.join(format!("{next}.stage"));
-        inspect(self, &dst)?;
-        let mut staged = open_new(&tmp)?;
-        let staged_ok = staged.write_all(&clean).and_then(|_| staged.sync_all());
-        drop(staged);
-        if staged_ok.is_err() {
-            let _ = fs::remove_file(&tmp);
-            return Err(ServiceError::StorageUnavailable);
-        }
-        if let Err(e) = self.check() {
-            let _ = fs::remove_file(&tmp);
-            return Err(e);
-        }
-        if fs::rename(&tmp, &dst).is_err() {
-            let _ = fs::remove_file(&tmp);
-            return Err(ServiceError::StorageUnavailable);
-        }
-        // Sync the name before publishing the preferences reference. If the
-        // metadata save fails the old active photo/reference remain intact.
-        File::open(self.root)
-            .and_then(|f| f.sync_all())
-            .map_err(|_| ServiceError::StorageUnavailable)?;
-        let mut p = ScopedPreferences::open_private(self.root, self.alias)
-            .map_err(|_| ServiceError::StorageUnavailable)?;
-        let prev = p
-            .read(self.alias)
-            .map_err(|_| ServiceError::StorageUnavailable)?;
-        if prev.settings.photo_ref != old || at <= prev.revision {
-            return Err(ServiceError::StateChanged);
-        }
-        let mut settings = prev.settings;
-        settings.photo_ref = Some(next.clone());
-        p.save(self.alias, prev.revision, &settings, at)
-            .map_err(|_| ServiceError::StateChanged)?;
-        // Do not delete the old slot during or after the DB commit. At most two
-        // bounded private photos are retained; the account-data wipe covers both.
-        Ok(())
+
+    pub fn save_reviewed_png(&self, _bytes: &[u8], _at: i64) -> Result<()> {
+        Err(ServiceError::CuimsOnly)
     }
-}
-fn normalized_png(bytes: &[u8]) -> Result<Vec<u8>> {
-    if bytes.is_empty() || bytes.len() > MAX_PHOTO_BYTES {
-        return Err(ServiceError::InvalidPhoto);
-    }
-    let mut decoder = png::Decoder::new(Cursor::new(bytes));
-    decoder.set_limits(png::Limits {
-        bytes: 8 * 1024 * 1024,
-    });
-    let mut rd = decoder
-        .read_info()
-        .map_err(|_| ServiceError::InvalidPhoto)?;
-    let info = rd.info();
-    if info.width == 0
-        || info.height == 0
-        || info.width > MAX_DIM
-        || info.height > MAX_DIM
-        || info.bit_depth != png::BitDepth::Eight
-        || !matches!(info.color_type, png::ColorType::Rgb | png::ColorType::Rgba)
-        || info.animation_control.is_some()
-    {
-        return Err(ServiceError::InvalidPhoto);
-    }
-    if rd.output_buffer_size() > 4 * 1024 * 1024 {
-        return Err(ServiceError::InvalidPhoto);
-    }
-    let mut pix = vec![0; rd.output_buffer_size()];
-    let out = rd
-        .next_frame(&mut pix)
-        .map_err(|_| ServiceError::InvalidPhoto)?;
-    rd.finish().map_err(|_| ServiceError::InvalidPhoto)?;
-    let mut data = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut data, out.width, out.height);
-        enc.set_color(out.color_type);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut w = enc.write_header().map_err(|_| ServiceError::InvalidPhoto)?;
-        w.write_image_data(&pix[..out.buffer_size()])
-            .map_err(|_| ServiceError::InvalidPhoto)?;
-        w.finish().map_err(|_| ServiceError::InvalidPhoto)?;
-    }
-    if data.len() > MAX_PHOTO_BYTES {
-        return Err(ServiceError::InvalidPhoto);
-    }
-    Ok(data)
-}
-fn open_new(p: &Path) -> Result<File> {
-    let mut opts = OpenOptions::new();
-    opts.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    opts.open(p).map_err(|_| ServiceError::StorageUnavailable)
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stamp {
@@ -396,19 +237,32 @@ impl PrivateContext<'_> {
                 &["-wal", "-shm", "-journal", ""][..],
             ),
             (
+                "cuims-",
+                ".sqlite",
+                DataClass::Academic,
+                &["-journal", ""][..],
+            ),
+            (
                 "preferences-",
                 ".sqlite",
                 DataClass::Preferences,
                 &["-journal", ""][..],
             ),
         ] {
+            let family_start = entries.len();
             for suffix in suffixes {
                 let name = format!("{prefix}{hex}{ext}{suffix}");
                 let path = self.root.join(&name);
                 let state = inspect(self, &path)?;
                 // Only delete a recognized app-generated SQLite main file,
                 // not arbitrary bytes that happen to use the same filename.
-                if suffix.is_empty() && state.is_some() {
+                if suffix.is_empty() && prefix == "cuims-" {
+                    let valid = ScopedStore::validate_cuims_file_for_reset(self.root, self.alias)
+                        .map_err(|_| ServiceError::StorageUnavailable)?;
+                    if valid != state.is_some() || inspect(self, &path)? != state {
+                        return Err(ServiceError::StateChanged);
+                    }
+                } else if suffix.is_empty() && state.is_some() {
                     let mut hdr = [0u8; 100];
                     File::open(&path)
                         .and_then(|mut f| f.read_exact(&mut hdr))
@@ -429,19 +283,17 @@ impl PrivateContext<'_> {
                 }
                 entries.push((name, kind, state));
             }
+            let family = &entries[family_start..];
+            if family.last().is_some_and(|entry| entry.2.is_none())
+                && family.iter().any(|entry| entry.2.is_some())
+            {
+                return Err(ServiceError::StateChanged);
+            }
         }
         for n in self.photo_names() {
             for name in [format!("{n}.stage"), n] {
                 let state = inspect(self, &self.root.join(&name))?;
                 entries.push((name, DataClass::Portrait, state));
-            }
-        }
-        for k in [DataClass::Academic, DataClass::Preferences] {
-            let related = entries.iter().filter(|x| x.1 == k).collect::<Vec<_>>();
-            if related.last().is_some_and(|e| e.2.is_none())
-                && related.iter().any(|e| e.2.is_some())
-            {
-                return Err(ServiceError::StateChanged);
             }
         }
         static COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -559,6 +411,20 @@ mod tests {
         }
         b
     }
+    fn seed_legacy_portrait(ctx: &PrivateContext<'_>, slot: usize) -> PathBuf {
+        let path = ctx.root.join(&ctx.photo_names()[slot]);
+        fs::write(&path, png_fixture()).unwrap();
+        path
+    }
+    fn seed_cuims(ctx: &PrivateContext<'_>) {
+        let mut store = ScopedStore::open_cuims_private(ctx.root, ctx.alias).unwrap();
+        store.commit_attendance(ctx.alias, &[("official-fixture", cu_store::AttendanceInput {
+            name: "Official example",
+            code: "QA101",
+            attended: 8,
+            total: 10,
+        })], 2).unwrap();
+    }
     #[test]
     fn full_reset_requires_two_steps_os_callback_new_epoch_exact_scope_and_portal_clear() {
         let t = Temp::new();
@@ -568,7 +434,8 @@ mod tests {
         pin.enroll(&mut b"1234".to_owned(), &mut b"1234".to_owned())
             .unwrap();
         drop(pin);
-        ctx.save_reviewed_png(&png_fixture(), 1).unwrap();
+        let photo = seed_legacy_portrait(&ctx, 0);
+        seed_cuims(&ctx);
         let ext = t.0.join("kept-export-document");
         fs::write(&ext, b"keep external selection").unwrap();
         let now = Instant::now();
@@ -590,7 +457,8 @@ mod tests {
             finish_full_reset_after_platform_confirmation(c, &t.0, n, 4, true, &|| true, now),
             Err(ServiceError::ExplicitFreshConfirmationRequired)
         );
-        assert!(ctx.read_photo().unwrap().is_some());
+        assert!(photo.exists());
+        assert!(ScopedStore::validate_cuims_file_for_reset(&t.0, a).unwrap());
         assert!(t.0.join(PIN_NS).join("policy.sqlite").exists());
         let saved = ctx
             .plan_full_preview_reset(now)
@@ -607,6 +475,8 @@ mod tests {
                 && receipt.pin_cleared
                 && receipt.registration_cleared
         );
+        assert!(!photo.exists());
+        assert!(!ScopedStore::validate_cuims_file_for_reset(&t.0, a).unwrap());
         assert!(!t.0.join(PIN_NS).exists());
         assert_eq!(bound_after_system_unlock(&t.0).unwrap(), None);
         assert_eq!(fs::read(ext).unwrap(), b"keep external selection");
@@ -616,7 +486,7 @@ mod tests {
         let t = Temp::new();
         let a = crate::account_alias::bind_confirmed(&t.0, "TEST001").unwrap();
         let ctx = PrivateContext::from_exclusive_lease(&t.0, a, 3, &|| true).unwrap();
-        ctx.save_reviewed_png(&png_fixture(), 1).unwrap();
+        let photo = seed_legacy_portrait(&ctx, 0);
         let now = Instant::now();
         let c = ctx
             .plan_full_preview_reset(now)
@@ -629,7 +499,7 @@ mod tests {
             finish_full_reset_after_platform_confirmation(c, &t.0, n, 4, true, &|| true, now),
             Err(ServiceError::StateChanged)
         );
-        assert!(ctx.read_photo().unwrap().is_some());
+        assert!(photo.exists());
         fs::remove_file(t.0.join("academic-other.db")).unwrap();
         let c = ctx
             .plan_full_preview_reset(now)
@@ -646,60 +516,64 @@ mod tests {
         assert!(t.0.join(REG_NS).join("aliases.sqlite").exists());
     }
     #[test]
-    fn explicit_restore_authenticates_before_first_db_creation() {
+    fn retired_restore_cannot_touch_storage_and_read_only_export_uses_official_namespace() {
         let t = Temp::new();
         let a = crate::account_alias::bind_confirmed(&t.0, "TEST001").unwrap();
         let ctx = PrivateContext::from_exclusive_lease(&t.0, a, 5, &|| true).unwrap();
         let before = fs::read_dir(&t.0).unwrap().count();
         let pkt = include_bytes!("../crates/cu-store/tests/fixtures/jca_backup_v1.json");
-        assert!(ctx
-            .restore_backup(pkt, "incorrect", RestoreFormat::EncryptedOnly, 1)
-            .is_err());
+        let plain = br#"{"app":"cu-student-portal","version":1,"subjects":[{"name":"test","code":"X","baseAttended":1,"baseTotal":2}]}"#;
+        for (file, format) in [
+            (pkt.as_slice(), RestoreFormat::EncryptedOnly),
+            (plain.as_slice(), RestoreFormat::EncryptedOnly),
+            (plain.as_slice(), RestoreFormat::ExplicitLegacyJson),
+        ] {
+            assert!(matches!(
+                ctx.restore_backup(file, "synthetic", format, 1),
+                Err(ServiceError::CuimsOnly)
+            ));
+        }
         assert_eq!(fs::read_dir(&t.0).unwrap().count(), before);
-        let plain=br#"{"app":"cu-student-portal","version":1,"subjects":[{"name":"test","code":"X","baseAttended":1,"baseTotal":2}]}"#;
-        assert!(ctx
-            .restore_backup(plain, "", RestoreFormat::EncryptedOnly, 1)
-            .is_err());
-        assert_eq!(
-            ctx.restore_backup(plain, "", RestoreFormat::ExplicitLegacyJson, 1)
-                .unwrap()
-                .added,
-            1
-        );
-        let out = ctx.export_backup("synthetic test only", 2).unwrap();
-        assert!(std::str::from_utf8(&out)
-            .unwrap()
-            .starts_with("{\"cuEncryptedV1\":"));
+        assert!(!ScopedStore::validate_cuims_file_for_reset(&t.0, a).unwrap());
+        assert_eq!(ctx.export_backup("synthetic test only", 2), Err(ServiceError::NoAcademicData));
+        let legacy = ScopedStore::open_private(&t.0, a).unwrap();
+        assert_eq!(ctx.export_backup("synthetic test only", 2), Err(ServiceError::NoAcademicData));
+        drop(legacy);
+        seed_cuims(&ctx);
+        let out = ctx.export_backup("synthetic test only", 3).unwrap();
+        assert!(std::str::from_utf8(&out).unwrap().starts_with("{\"cuEncryptedV1\":"));
+        assert!(matches!(
+            ctx.restore_backup(&out, "synthetic test only", RestoreFormat::EncryptedOnly, 4),
+            Err(ServiceError::CuimsOnly)
+        ));
+        assert_eq!(ScopedStore::open_cuims_read_only(&t.0, a).unwrap().summaries(a).unwrap().len(), 1);
         let live = AtomicBool::new(true);
         let l = || live.load(Ordering::Relaxed);
         let expired = PrivateContext::from_exclusive_lease(&t.0, a, 5, &l).unwrap();
         live.store(false, Ordering::Relaxed);
-        assert!(matches!(
-            expired.read_photo(),
-            Err(ServiceError::LeaseExpired)
-        ));
+        assert_eq!(expired.export_backup("synthetic test only", 4), Err(ServiceError::LeaseExpired));
     }
     #[test]
-    fn private_photo_decodes_strips_metadata_and_preserves_previous_on_failure() {
+    fn local_photo_is_neither_written_nor_read_as_official_identity_and_legacy_bytes_remain_untouched() {
         let t = Temp::new();
         let a = crate::account_alias::bind_confirmed(&t.0, "TEST001").unwrap();
         let ctx = PrivateContext::from_exclusive_lease(&t.0, a, 5, &|| true).unwrap();
+        let old = seed_legacy_portrait(&ctx, 0);
+        let old_bytes = fs::read(&old).unwrap();
+        let before = fs::read_dir(&t.0).unwrap().count();
         assert_eq!(ctx.read_photo().unwrap(), None);
-        let src = png_fixture();
-        ctx.save_reviewed_png(&src, 1).unwrap();
-        let first = ctx.read_photo().unwrap().unwrap();
-        assert!(!first.windows(16).any(|x| x == b"private-metadata"));
-        assert!(ctx.save_reviewed_png(b"not an image", 2).is_err());
-        assert_eq!(ctx.read_photo().unwrap().unwrap(), first);
-        assert!(ctx.save_reviewed_png(&src, 1).is_err());
-        assert_eq!(ctx.read_photo().unwrap().unwrap(), first);
+        assert_eq!(ctx.save_reviewed_png(&png_fixture(), 1), Err(ServiceError::CuimsOnly));
+        assert_eq!(ctx.save_reviewed_png(b"not an image", 1), Err(ServiceError::CuimsOnly));
+        assert_eq!(fs::read(&old).unwrap(), old_bytes);
+        assert_eq!(fs::read_dir(&t.0).unwrap().count(), before);
+        assert!(matches!(PrivateContext { lease_live: &|| false, ..ctx }.read_photo(), Err(ServiceError::LeaseExpired)));
     }
     #[test]
     fn stale_wipe_wrong_challenge_and_symlink_never_remove_unrelated_or_academic_data() {
         let t = Temp::new();
         let a = crate::account_alias::bind_confirmed(&t.0, "TEST001").unwrap();
         let ctx = PrivateContext::from_exclusive_lease(&t.0, a, 3, &|| true).unwrap();
-        ctx.save_reviewed_png(&png_fixture(), 1).unwrap();
+        seed_legacy_portrait(&ctx, 0);
         let unrelated = t.0.join("external-export-fixture");
         fs::write(&unrelated, b"keep").unwrap();
         let now = Instant::now();
@@ -714,7 +588,7 @@ mod tests {
         let p = ctx.plan_preview_content_wipe(now).unwrap();
         let ok = FreshWipeConfirmation::after_os_verified_and_confirmed(&ctx, p.challenge(), now)
             .unwrap();
-        ctx.save_reviewed_png(&png_fixture(), 2).unwrap();
+        seed_legacy_portrait(&ctx, 1);
         assert_eq!(
             ctx.apply_preview_content_wipe(p, ok, now),
             Err(ServiceError::StateChanged)
@@ -730,6 +604,7 @@ mod tests {
         let r = ctx.apply_preview_content_wipe(p, ok, now).unwrap();
         assert!(r.complete && r.removed == r.planned);
         assert_eq!(ctx.read_photo().unwrap(), None);
+        assert!(ctx.photo_names().iter().all(|n| !t.0.join(n).exists()));
         assert_eq!(fs::read(unrelated).unwrap(), b"keep");
         assert_eq!(bound_after_system_unlock(&t.0).unwrap(), Some(a));
     }
@@ -902,6 +777,7 @@ fn refuse_other_namespaces(ctx: &PrivateContext<'_>, plan: &WipePlan) -> Result<
         };
         let reserved = [
             "academic-",
+            "cuims-",
             "preferences-",
             "portrait-",
             "cu-account-alias-",

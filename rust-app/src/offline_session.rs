@@ -241,8 +241,11 @@ impl OfflineSession {
         }
         // Opening academic content is deferred until app-PIN policy is satisfied.
         if purpose == UnlockPurpose::Offline {
-            ScopedStore::open_existing_read_only(root, alias)
-                .map_err(|_| OfflineError::NoConfirmedAccount)?;
+            let saved = ScopedStore::validate_cuims_file_for_reset(root, alias)
+                .map_err(|_| OfflineError::StorageUnavailable)?;
+            if !saved {
+                return Err(OfflineError::NoConfirmedAccount);
+            }
         }
         self.lease = Some(Lease {
             root: root.to_path_buf(),
@@ -495,7 +498,7 @@ impl OfflineSession {
         }
         let route = route_for(path).ok_or(OfflineError::InvalidRoute)?;
         let alias = self.verified_binding(root, now)?;
-        let Ok(store) = ScopedStore::open_existing_read_only(root, alias) else {
+        let Ok(store) = ScopedStore::open_cuims_read_only(root, alias) else {
             self.lock();
             return Err(OfflineError::StorageUnavailable);
         };
@@ -525,10 +528,6 @@ impl OfflineSession {
             Ok(None) => read_current(&store, &shell, current),
             Err(e) => Err(e),
         };
-        let result = result.and_then(|mut view| {
-            crate::account_view::add_manual_controls(&store, current, route, &mut view)?;
-            Ok(view)
-        });
         result.map_err(|_| {
             self.lock();
             OfflineError::StorageUnavailable
@@ -625,7 +624,7 @@ mod tests {
             builder.mode(0o700);
             builder.create(&path).unwrap();
             let alias = bind_confirmed(&path, "QAPINSET01").unwrap();
-            let mut db = ScopedStore::open_private(&path, alias).unwrap();
+            let mut db = ScopedStore::open_cuims_private(&path, alias).unwrap();
             db.commit_attendance(
                 alias,
                 &[(

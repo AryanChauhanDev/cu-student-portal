@@ -16,10 +16,17 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     _class: JClass,
     requested: JString,
 ) -> jstring {
-    let Ok(requested) = env.get_string(&requested) else {
+    let Some(requested) = string(&mut env, &requested, 48) else {
         return std::ptr::null_mut();
     };
-    let requested: String = requested.into();
+    // A stale link/direct JNI caller cannot expose a local academic input form.
+    if !matches!(
+        requested.as_str(),
+        "startup" | "returning" | "startup-unavailable" | "login" | "offline-sections"
+            | "preview-status" | "portal-blocked" | "portal-unavailable"
+    ) {
+        return std::ptr::null_mut();
+    }
     let Some(document) = render::document(&requested) else {
         return std::ptr::null_mut();
     };

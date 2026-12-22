@@ -10,7 +10,7 @@ use crate::{
         Capture, OfficialStore, Record, Section, StudentScope, VisibleRow,
     },
 };
-use cu_store::{ConfirmedProfileScope, ObservedProfile, ScopedPreferences};
+use cu_store::{ConfirmedProfileScope, ObservedProfile, ScopedStore};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -330,11 +330,6 @@ pub(crate) fn save_batch(
     }
     let section = b.section;
     let alias = bind_confirmed(root, current_uid).map_err(|_| Error::NotSaved)?;
-    // A confirmed profile-only first run can subsequently reopen its own
-    // academic namespace, even with no timetable or attendance rows yet.
-    if section == Section::Profile {
-        cu_store::ScopedStore::open_private(root, alias).map_err(|_| Error::NotSaved)?;
-    }
     let scope = StudentScope::from_local_binding(alias).ok_or(Error::NotSaved)?;
 
     let mut receipt = Receipt {
@@ -346,14 +341,14 @@ pub(crate) fn save_batch(
         cgpa_saved: false,
     };
     // Profile/CGPA are not counted as academic table rows unless a matching
-    // persisted profile receipt names actual fresh fields. Metadata is a
-    // separate durable write and has an independent receipt throughout.
+    // persisted profile receipt names actual fresh fields. Profile and GPA
+    // share the owner-bound CUIMS store, never the mixed preferences file.
     if section == Section::Profile || b.cgpa.is_some() {
         let ats = ConfirmedProfileScope::from_verified_page(captured_uid, current_uid, |uid| {
             existing_binding(root, uid).ok().flatten()
         })
         .map_err(|_| Error::NotSaved)?;
-        if let Ok(mut prefs) = ScopedPreferences::open_private(root, alias) {
+        if let Ok(mut authority) = ScopedStore::open_cuims_private(root, alias) {
             if section == Section::Profile {
                 let [row] = &b.rows[..] else {
                     return Err(Error::NotSaved);
@@ -367,8 +362,8 @@ pub(crate) fn save_batch(
                     course: p.course.clone().unwrap_or_default(),
                     section: p.section.clone().unwrap_or_default(),
                 };
-                let result = prefs
-                    .merge_verified_profile(&ats, &obs, at)
+                let result = authority
+                    .merge_cuims_profile(&ats, &obs, at)
                     .map_err(|_| Error::NotSaved)?;
                 if result.at == at && !result.fields.is_empty() {
                     receipt.saved = 1
@@ -385,7 +380,7 @@ pub(crate) fn save_batch(
                 receipt.withheld += offered.saturating_sub(result.fields.len());
             }
             if let Some(v) = b.cgpa {
-                receipt.cgpa_saved = prefs.merge_verified_cgpa(&ats, v, at).is_ok()
+                receipt.cgpa_saved = authority.merge_cuims_cgpa(&ats, v, at).is_ok()
             }
         }
     }
@@ -395,7 +390,7 @@ pub(crate) fn save_batch(
             .iter()
             .map(|r| r.key.as_str())
             .collect::<BTreeSet<_>>();
-        if let Ok(mut store) = AcademicStore::open(root, alias, at) {
+        if let Ok(mut store) = AcademicStore::open_cuims(root, alias, at) {
             if let Ok(keys) = store.commit_visible(scope, section, &b.rows) {
                 if keys.iter().all(|k| expected.contains(k.as_str())) {
                     receipt.saved = keys.len()
