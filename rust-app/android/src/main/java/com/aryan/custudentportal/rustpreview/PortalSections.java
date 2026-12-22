@@ -32,7 +32,8 @@ final class PortalSections {
     interface Host {
         boolean active(WebView pane);
         PortalPaneLease grant(WebView pane);
-        boolean finishFirstSave(WebView pane,PortalPaneLease grant);
+        boolean finishSectionSave(WebView pane, PortalPaneLease grant,
+                                  boolean afterVerifiedLogin, boolean confirmed);
         void beforeSectionFlow();
         DeviceAdmission.Verdict checkPrivate();
         DeviceAdmission.Verdict checkScreen();
@@ -530,7 +531,8 @@ final class PortalSections {
 
     private void accept(Flow current, Ticket ticket, Reply reply) {
         Document doc = currentDocument();
-        if (reply.writeAttempted && host.finishFirstSave(pane,current.grant)) return;
+        if (reply.writeAttempted
+                && host.finishSectionSave(pane, current.grant, false, confirmedWrite(reply.html))) return;
         if (!live(current, doc) || !current.controller.isPending(ticket, doc)) return;
         if (reply.blocked || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
             cancel("Private section work stopped. No new save was authorized after the device check.");
@@ -641,9 +643,15 @@ final class PortalSections {
                             cancel(counts + " No collected records are available to save.");
                             return;
                         }
-                        show(summary);
                         current.reviewReady = true;
-                        refresh(current.counts() + " Review this collected snapshot before choosing whether to save.");
+                        if (current.autoCommit) {
+                            // A user's portal-login/sync action granted exactly this foreground
+                            // import. Save still rechecks the fresh official document and UID.
+                            save(true);
+                        } else {
+                            show(summary);
+                            refresh(current.counts() + " Review this collected snapshot before choosing whether to save.");
+                        }
                     }
                 });
             }
@@ -651,12 +659,19 @@ final class PortalSections {
     }
 
     private void save() {
+        save(false);
+    }
+
+    private void save(boolean afterVerifiedLogin) {
         final Document doc = currentDocument();
         final Flow current = flow;
-        if (!live(current, doc) || !current.reviewReady || !overlayShown || current.saveRequested) return;
+        if (!live(current, doc) || !current.reviewReady || current.saveRequested
+                || (afterVerifiedLogin ? !current.autoCommit || !current.auto : !overlayShown)) return;
         current.saveRequested = true;
         current.reviewReady = false;
-        refresh("Checking the current official page. Closing this panel does not undo a Save already accepted.");
+        refresh(afterVerifiedLogin
+                ? "Verifying the official account before saving the collected CUIMS records."
+                : "Checking the current official page. Closing this panel does not undo a Save already accepted.");
         if (!current.auto) {
             Ticket ticket = current.controller.beginConfirm(doc);
             if (ticket == null) cancel("The reviewed section is no longer current.");
@@ -682,8 +697,11 @@ final class PortalSections {
                                 current.handle,wire,doc.origin,root,doc.epoch,permit));
                         ui.post(new Runnable() {
                             @Override public void run() {
-                                if (permit>=0 && host.finishFirstSave(expected,current.grant)) return;
-                                if (!live(current, currentDocument()) || !doc.same(currentDocument())) return;
+                                final Document latest = currentDocument();
+                                final boolean stillCurrent = live(current, latest) && doc.same(latest);
+                                if (permit >= 0 && host.finishSectionSave(expected, current.grant,
+                                        afterVerifiedLogin && stillCurrent, confirmedWrite(result))) return;
+                                if (!stillCurrent) return;
                                 if (result == null) {
                                     cancel("Collected save outcome could not be confirmed. No automatic retry.");
                                 } else {
@@ -705,6 +723,13 @@ final class PortalSections {
 
     private boolean live(Flow current, Document doc) {
         return current != null && current == flow && doc != null && current.valid();
+    }
+
+    // Only inspect the fixed prefix of the JNI-generated local receipt, never
+    // the portal document or its text. Missing/invalid markers mean no verified write.
+    static boolean confirmedWrite(String nativeReceipt) {
+        return nativeReceipt != null && nativeReceipt.startsWith(
+                "<!doctype html><!--cuims-native-save-confirmed--><html");
     }
 
     private static String safeHtml(String html) {

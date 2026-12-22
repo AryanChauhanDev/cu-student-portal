@@ -125,6 +125,15 @@ public class ActivityLifecycleTest {
         assertFalse(denied.contains("Synthetic Secret Course"));assertFalse(denied.contains("Welcome back"));
         locked.windowFocusChanged(false).pause().stop().destroy();
     }
+    @Test public void onlyNativeConfirmedReceiptCanMarkSuccessfulSectionSave() {
+        String marker = "<!--cuims-native-save-confirmed-->";
+        assertTrue(PortalSections.confirmedWrite("<!doctype html>" + marker + "<html lang=\"en\">"));
+        assertFalse(PortalSections.confirmedWrite(null));
+        assertFalse(PortalSections.confirmedWrite("<!doctype html><html><p>0 records saved</p>"));
+        assertFalse(PortalSections.confirmedWrite("<!doctype html><html><p>" + marker + "</p>"));
+        assertFalse(PortalSections.confirmedWrite("<!doctype html>" + marker + "<script>"));
+    }
+
     private static Field field(Object owner,String name) throws Exception {
         Field f=owner.getClass().getDeclaredField(name);
         f.setAccessible(true);

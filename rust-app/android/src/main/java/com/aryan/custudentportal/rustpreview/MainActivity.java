@@ -176,8 +176,9 @@ public final class MainActivity extends Activity {
     private final class SectionHost implements PortalSections.Host {
         @Override public boolean active(WebView view) { return activePane(view); }
         @Override public PortalPaneLease grant(WebView view) { return activePane(view) ? portalPermit : null; }
-        @Override public boolean finishFirstSave(WebView view,PortalPaneLease grant) {
-            return closeAfterFirstSave(view,grant);
+        @Override public boolean finishSectionSave(WebView view, PortalPaneLease grant,
+                                                   boolean afterVerifiedLogin, boolean confirmed) {
+            return finishPortalWrite(view, grant, afterVerifiedLogin, Boolean.valueOf(confirmed));
         }
         @Override public void beforeSectionFlow() {
             cancelAttendanceWithStatus("General section controls are active.");
@@ -283,7 +284,9 @@ public final class MainActivity extends Activity {
 
     /** Pick only the public first screen. An account receipt never grants a data
      * lease or establishes that the website still has a valid session. */
-    private void resolveColdStart() {
+    private void resolveColdStart() { resolveColdStart(false); }
+
+    private void resolveColdStart(final boolean verifyAfterSync) {
         if (checkingStartup || local==null || !"startup".equals(route) || !foregroundForPrivate()) return;
         checkingStartup=true;
         final long epoch=++startupGeneration;
@@ -304,8 +307,13 @@ public final class MainActivity extends Activity {
                 if (epoch!=startupGeneration) return;
                 checkingStartup=false;
                 if (!foregroundForPrivate() || !"startup".equals(route)) return;
-                show(DeviceAdmission.checkScreen(admission)==DeviceAdmission.Verdict.ALLOW
-                        ? resolved : "startup-unavailable",false);
+                String next = DeviceAdmission.checkScreen(admission)==DeviceAdmission.Verdict.ALLOW
+                        ? resolved : "startup-unavailable";
+                if (show(next,false) && verifyAfterSync && "returning".equals(next)) {
+                    // A successful CUIMS save only directs the user to the normal fresh
+                    // device/app PIN gate. It never grants an offline data lease itself.
+                    requestOfflineUnlock();
+                }
             });
         });
     }
@@ -489,24 +497,41 @@ public final class MainActivity extends Activity {
     }
 
     private boolean closeAfterFirstSave(WebView expected,PortalPaneLease permit) {
-        if (permit==null || !permit.isFirst() || permit!=portalPermit || expected!=portal) return false;
+        // Separate attendance workflow keeps its existing terminal recheck; it
+        // does not provide the general section writer's native outcome flag.
+        return finishPortalWrite(expected, permit, false, null);
+    }
+
+    private boolean finishPortalWrite(WebView expected, PortalPaneLease permit,
+                                      boolean afterVerifiedLogin, Boolean confirmed) {
+        if (permit == null || permit != portalPermit || expected != portal) return false;
+        final boolean openSavedApp = afterVerifiedLogin && Boolean.TRUE.equals(confirmed);
+        if (!permit.isFirst() && !openSavedApp) return false;
         closePortal(expected,null);
-        recheckPublicWorkspace();
-        if (foregroundForPrivate()) {
-            new AlertDialog.Builder(this).setTitle("CUIMS review ended")
-                    .setMessage("Use device verification if a saved account is available. No automatic retry was made.")
+        recheckPublicWorkspace(openSavedApp);
+        if (!openSavedApp && foregroundForPrivate()) {
+            String title = Boolean.TRUE.equals(confirmed) ? "CUIMS records saved"
+                    : confirmed != null ? "CUIMS save not confirmed" : "CUIMS review ended";
+            String message = Boolean.TRUE.equals(confirmed)
+                    ? "Use device verification to open your saved academics."
+                    : confirmed != null
+                        ? "No CUIMS records were confirmed saved. No automatic retry was made."
+                        : "Use device verification if a saved account is available. No automatic retry was made.";
+            new AlertDialog.Builder(this).setTitle(title).setMessage(message)
                     .setPositiveButton(android.R.string.ok,null).show();
         }
         return true;
     }
 
-    private void recheckPublicWorkspace() {
+    private void recheckPublicWorkspace() { recheckPublicWorkspace(false); }
+
+    private void recheckPublicWorkspace(boolean verifyAfterSync) {
         if (local==null || portal!=null || offlineView!=null || isDestroyed() || isFinishing()) return;
         // This is the same read-only registration probe as on app startup, not a
         // login, an authentication proof, or a claim that a previous write succeeded.
         history.clear();
         suspendColdStart();
-        if (show("startup",false)) resolveColdStart();
+        if (show("startup",false)) resolveColdStart(verifyAfterSync);
     }
 
     private boolean foregroundForPrivate() {

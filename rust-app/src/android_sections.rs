@@ -71,8 +71,22 @@ fn html_review(r: &Summary) -> String {
     s.push_str("<p>Use Save reviewed records to confirm, or Cancel.</p></main></html>");
     s
 }
+// UI-only outcome flag. It is emitted exclusively by this trusted native
+// renderer after a store receipt confirms one or more persisted observations.
+const CONFIRMED_SAVE_MARKER: &str = "<!--cuims-native-save-confirmed-->";
+
+fn mark_confirmed_save(html: &mut String, persisted: bool) {
+    if persisted {
+        html.insert_str("<!doctype html>".len(), CONFIRMED_SAVE_MARKER);
+    }
+}
+
 fn html_receipt(r: Result<Receipt, Error>) -> String {
     let mut s = start("CUIMS save result");
+    mark_confirmed_save(
+        &mut s,
+        r.as_ref().is_ok_and(|receipt| receipt.saved > 0 || receipt.cgpa_saved),
+    );
     match r{
 Ok(r)=>{let _=write!(s,"<p role=\"status\">{}: {} of {} reviewed records saved; {} withheld.</p>",r.section.label(),r.saved,r.offered,r.withheld);if r.cgpa_offered{s.push_str(if r.cgpa_saved{"<p>The official cumulative GPA was saved.</p>"}else{"<p>Saving the official cumulative GPA was not confirmed.</p>"})}},
 Err(Error::Stale)=>s.push_str("<p role=\"status\">The page, account or session changed. Nothing from this review was saved.</p>"),Err(_)=>s.push_str("<p role=\"status\">Save not confirmed. Existing records have not been replaced by an empty reading.</p>")}
@@ -421,6 +435,12 @@ fn commit_auto_sections(
     });
     match receipt {
         Some(Ok(receipt)) => {
+            mark_confirmed_save(
+                &mut out,
+                receipt.groups.iter().any(|(_, r)| {
+                    r.as_ref().is_some_and(|r| r.saved > 0 || r.cgpa_saved)
+                }),
+            );
             out.push_str("<ul>");
             for (section, receipt) in receipt.groups {
                 let _ = write!(out, "<li>{}: ", section.label());
@@ -446,4 +466,28 @@ fn commit_auto_sections(
 
 pub(super) fn any_handles() -> bool {
     table().lock().map_or(true, |t| !t.map.is_empty())
+}
+
+
+#[cfg(test)]
+mod save_receipt_tests {
+    use super::*;
+
+    #[test]
+    fn native_marker_requires_a_real_row_or_official_cgpa_receipt() {
+        let make = |saved, cgpa_saved| Receipt {
+            section: crate::sync::Section::Attendance,
+            saved,
+            offered: 1,
+            withheld: 0,
+            cgpa_offered: cgpa_saved,
+            cgpa_saved,
+        };
+        let marker = format!("<!doctype html>{CONFIRMED_SAVE_MARKER}<html");
+        assert!(html_receipt(Ok(make(1, false))).starts_with(&marker));
+        assert!(html_receipt(Ok(make(0, true))).starts_with(&marker));
+        assert!(!html_receipt(Ok(make(0, false))).contains(CONFIRMED_SAVE_MARKER));
+        assert!(!html_receipt(Err(Error::Stale)).contains(CONFIRMED_SAVE_MARKER));
+        assert!(!html_receipt(Err(Error::NotSaved)).contains(CONFIRMED_SAVE_MARKER));
+    }
 }
