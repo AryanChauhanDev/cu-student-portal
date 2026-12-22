@@ -51,6 +51,7 @@ impl ScopedStore {
         Ok(Self {
             store: Store(c),
             binding,
+            cuims_only: false,
         })
     }
 }

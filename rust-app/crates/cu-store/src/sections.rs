@@ -199,6 +199,12 @@ impl ScopedStore {
         if section == StoreSection::Attendance {
             return Err(Error::Invalid("use typed attendance commit"));
         }
+        if self.cuims_only && rows.iter().any(|(_, row)| {
+            matches!(row, AcademicInput::Module { amount, paid, .. }
+                if section == StoreSection::Fees || amount.is_some() || paid.is_some())
+        }) {
+            return Err(Error::Invalid("CUIMS fee figures require a typed fee observation"));
+        }
         let tx = self
             .store
             .0

@@ -379,7 +379,7 @@ impl ScopedStore {
         phrase: &str,
         at: i64,
     ) -> Result<RestoreReceipt> {
-        self.check(binding)?;
+        self.check_local_write(binding)?;
         if at <= 0 {
             return Err(Error::Invalid("missing import timestamp"));
         }
@@ -392,7 +392,7 @@ impl ScopedStore {
         ready: PreparedAcademicBackup,
         at: i64,
     ) -> Result<RestoreReceipt> {
-        self.check(binding)?;
+        self.check_local_write(binding)?;
         if at <= 0 {
             return Err(Error::Invalid("missing import timestamp"));
         }

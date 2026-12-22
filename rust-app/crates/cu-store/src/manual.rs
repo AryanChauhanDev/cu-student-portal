@@ -284,7 +284,7 @@ impl ScopedStore {
         record: &ManualRecord,
         at: i64,
     ) -> Result<RowVersion> {
-        self.check(b)?;
+        self.check_local_write(b)?;
         if at <= 0 || !record.valid() {
             return Err(Error::Invalid("invalid editor input"));
         }
@@ -430,7 +430,7 @@ impl ScopedStore {
         Ok(v)
     }
     pub fn delete_manual(&mut self, b: [u8; 16], kind: ManualKind, v: RowVersion) -> Result<()> {
-        self.check(b)?;
+        self.check_local_write(b)?;
         let c = self
             .store
             .0
@@ -447,6 +447,9 @@ impl ScopedStore {
     }
     pub fn manual_rows(&self, b: [u8; 16], kind: ManualKind) -> Result<Vec<ManualRow>> {
         self.check(b)?;
+        if self.cuims_only {
+            return Ok(Vec::new());
+        }
         let fields = match kind {
             ManualKind::Subject => {
                 "name,code,credits,teacher,leaves,targetOverride,baseAttended,baseTotal"
@@ -561,6 +564,9 @@ impl ScopedStore {
     }
     pub fn manual_subject_revision(&self, b: [u8; 16], id: i64) -> Result<Option<RowVersion>> {
         self.check(b)?;
+        if self.cuims_only {
+            return Ok(None);
+        }
         let row: Option<(String, i64)> = self
             .store
             .0
@@ -579,6 +585,9 @@ impl ScopedStore {
         subject: Option<i64>,
     ) -> Result<Vec<LocalAttendanceRow>> {
         self.check(b)?;
+        if self.cuims_only {
+            return Ok(Vec::new());
+        }
         let mut q=self.store.0.prepare("SELECT subjectId,date,status,updatedAt FROM attendance_records WHERE source='manual' AND (?1 IS NULL OR subjectId=?1) ORDER BY date DESC,id")?;
         let mut rows = q.query([subject])?;
         let mut out = Vec::new();
@@ -639,7 +648,7 @@ impl ScopedStore {
         expected: Option<i64>,
         at: i64,
     ) -> Result<()> {
-        self.check(b)?;
+        self.check_local_write(b)?;
         if at <= 0 || at <= expected.unwrap_or(0) || !valid_date(date) {
             return Err(Error::Invalid("invalid attendance revision or date"));
         }
@@ -708,6 +717,14 @@ impl ScopedStore {
                     let leaves: i64 = r.get(3)?;
                     let teacher: String = r.get(4)?;
                     let source: String = r.get(5)?;
+                    if self.cuims_only {
+                        return Ok(SubjectInfo {
+                            id: r.get(0)?,
+                            // This capture pipeline hasn't observed parent-subject
+                            // credits/teacher/leaves/targets; Room defaults aren't facts.
+                            credits: None, target: None, leaves: None, teacher: None, source,
+                        });
+                    }
                     let explicit = source == "manual:subject:v1";
                     Ok(SubjectInfo {
                         id: r.get(0)?,

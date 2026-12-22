@@ -201,6 +201,7 @@ impl ScopedStore {
         Ok(Self {
             store: Store(db),
             binding,
+            cuims_only: false,
         })
     }
 
@@ -213,7 +214,7 @@ impl ScopedStore {
         rows: &[PasteRow],
         at: i64,
     ) -> Result<PasteReceipt> {
-        self.check(binding)?;
+        self.check_local_write(binding)?;
         if at <= 0 || rows.is_empty() || rows.len() > 200 || rows.iter().any(|row| !row.valid()) {
             return Err(Error::Invalid("invalid reviewed paste batch"));
         }

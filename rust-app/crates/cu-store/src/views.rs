@@ -236,6 +236,16 @@ impl ScopedStore {
     }
     pub fn module_items(&self, binding: [u8; 16], kind: &str) -> Result<Vec<ModuleRow>> {
         self.check(binding)?;
-        self.store.module_items(kind)
+        let mut rows = self.store.module_items(kind)?;
+        // A new CUIMS amount-only or receipt-only page may identify a
+        // batch, but its omitted figures don't constitute a total snapshot.
+        if self.cuims_only && kind == "fees"
+            && rows.iter().any(|row| row.amount.is_none() || row.paid.is_none())
+        {
+            for row in &mut rows {
+                row.current_fee_snapshot = None;
+            }
+        }
+        Ok(rows)
     }
 }

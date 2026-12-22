@@ -43,8 +43,8 @@ pub struct ScopedPreferences {
     b: [u8; 16],
 }
 const DDL:&str="CREATE TABLE profile(slot INTEGER PRIMARY KEY CHECK(slot=1),revision INTEGER NOT NULL,name TEXT NOT NULL,course TEXT NOT NULL,section TEXT NOT NULL,mentor TEXT NOT NULL,photo TEXT,dark INTEGER NOT NULL,target INTEGER NOT NULL,hidden INTEGER NOT NULL,ready INTEGER NOT NULL)";
-const OFFICIAL_DDL:&str="CREATE TABLE observed_profile(field TEXT PRIMARY KEY CHECK(field IN ('student_name','mentor_name','course','section')),value TEXT NOT NULL,observed_at INTEGER NOT NULL)";
-const CGPA_DDL:&str="CREATE TABLE official_cgpa(slot INTEGER PRIMARY KEY CHECK(slot=1),value REAL NOT NULL CHECK(value>=0 AND value<=10),observed_at INTEGER NOT NULL CHECK(observed_at>0))";
+pub(crate) const OFFICIAL_DDL:&str="CREATE TABLE observed_profile(field TEXT PRIMARY KEY CHECK(field IN ('student_name','mentor_name','course','section')),value TEXT NOT NULL,observed_at INTEGER NOT NULL)";
+pub(crate) const CGPA_DDL:&str="CREATE TABLE official_cgpa(slot INTEGER PRIMARY KEY CHECK(slot=1),value REAL NOT NULL CHECK(value>=0 AND value<=10),observed_at INTEGER NOT NULL CHECK(observed_at>0))";
 fn valid(s: &ProfileSettings) -> bool {
     [&s.name, &s.course, &s.section, &s.mentor]
         .iter()
@@ -268,7 +268,7 @@ pub struct ObservedProfile {
 }
 /// Matching visible and explicitly confirmed identities still require an existing
 /// account registry lookup. This type stores only its alias, never the UID.
-pub struct ConfirmedProfileScope([u8; 16]);
+pub struct ConfirmedProfileScope(pub(crate) [u8; 16]);
 impl ConfirmedProfileScope {
     pub fn from_verified_page(
         confirmed_uid: &str,
@@ -322,7 +322,7 @@ fn bad_course(s: &str) -> bool {
         .iter()
         .any(|x| s.eq_ignore_ascii_case(x))
 }
-fn profile_in(c: &Connection) -> Result<OfficialProfile> {
+pub(crate) fn profile_in(c: &Connection) -> Result<OfficialProfile> {
     let mut out = OfficialProfile::default();
     let mut q = c.prepare("SELECT field,value,observed_at FROM observed_profile")?;
     let mut rows = q.query([])?;
@@ -360,71 +360,7 @@ impl ScopedPreferences {
         at: i64,
     ) -> Result<ProfileReceipt> {
         self.verify(scope.0)?;
-        if at <= 0
-            || [
-                &input.student_name,
-                &input.mentor_name,
-                &input.course,
-                &input.section,
-            ]
-            .iter()
-            .any(|s| s.len() > 512 || s.chars().any(char::is_control))
-        {
-            return Err(Error::Invalid("invalid profile observation"));
-        }
-        let t = self
-            .c
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let prior = profile_in(&t)?;
-        if [
-            &prior.student_name,
-            &prior.mentor_name,
-            &prior.course,
-            &prior.section,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|f| f.observed_at >= at)
-        {
-            return Err(Error::Invalid("stale profile observation"));
-        }
-        let mentor = input.mentor_name.trim();
-        let previous_mentor = prior.mentor_name.as_ref().map_or("", |x| x.value.as_str());
-        let mut fields = Vec::new();
-        for (key, val) in [
-            ("student_name", input.student_name.trim()),
-            ("mentor_name", mentor),
-            ("course", input.course.trim()),
-            ("section", input.section.trim()),
-        ] {
-            if val.is_empty()
-                || (key == "student_name"
-                    && (val.eq_ignore_ascii_case(mentor)
-                        || val.eq_ignore_ascii_case(previous_mentor)))
-                || (key == "course" && bad_course(val))
-            {
-                continue;
-            }
-            t.execute("INSERT INTO observed_profile(field,value,observed_at) VALUES(?,?,?) ON CONFLICT(field) DO UPDATE SET value=excluded.value,observed_at=excluded.observed_at",params![key,val,at])?;
-            fields.push(key);
-        }
-        if fields.is_empty() {
-            return Err(Error::Invalid("no unambiguous observed profile fields"));
-        }
-        if !mentor.is_empty()
-            && !fields.contains(&"student_name")
-            && prior
-                .student_name
-                .as_ref()
-                .is_some_and(|f| f.value.eq_ignore_ascii_case(mentor))
-        {
-            t.execute(
-                "DELETE FROM observed_profile WHERE field='student_name'",
-                [],
-            )?;
-        }
-        t.commit()?;
-        Ok(ProfileReceipt { at, fields })
+        merge_profile_in(&mut self.c, input, at)
     }
     /// Effective display is derived, never written over the user's local
     /// settings. Original local values and each official value/timestamp remain available.
@@ -481,32 +417,104 @@ impl ScopedPreferences {
         at: i64,
     ) -> Result<()> {
         self.verify(scope.0)?;
-        if !cgpa.is_finite() || !(0.0..=10.0).contains(&cgpa) || at <= 0 {
-            return Err(Error::Invalid("invalid observed cumulative GPA"));
-        }
-        let tx = self
-            .c
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let n=tx.execute("INSERT INTO official_cgpa(slot,value,observed_at) VALUES(1,?1,?2) ON CONFLICT(slot) DO UPDATE SET value=excluded.value,observed_at=excluded.observed_at WHERE official_cgpa.observed_at<excluded.observed_at",params![cgpa,at])?;
-        if n != 1 {
-            return Err(Error::Invalid("stale cumulative GPA observation"));
-        }
-        tx.commit()?;
-        Ok(())
+        merge_cgpa_in(&mut self.c, cgpa, at)
     }
     pub fn verified_cgpa(&self, b: [u8; 16]) -> Result<Option<(f64, i64)>> {
         self.verify(b)?;
-        let row = self
-            .c
-            .query_row(
-                "SELECT value,observed_at FROM official_cgpa WHERE slot=1",
-                [],
-                |r| Ok((r.get::<_, f64>(0)?, r.get::<_, i64>(1)?)),
-            )
-            .optional()?;
-        if row.is_some_and(|(n, t)| t <= 0 || !n.is_finite() || !(0.0..=10.0).contains(&n)) {
-            return Err(Error::Invalid("invalid stored cumulative GPA"));
-        }
-        Ok(row)
+        cgpa_in(&self.c)
     }
+}
+
+pub(crate) fn merge_profile_in(
+    c: &mut Connection, input: &ObservedProfile, at: i64,
+) -> Result<ProfileReceipt> {
+    if at <= 0
+        || [
+            &input.student_name,
+            &input.mentor_name,
+            &input.course,
+            &input.section,
+        ]
+        .iter()
+        .any(|s| s.len() > 512 || s.chars().any(char::is_control))
+    {
+        return Err(Error::Invalid("invalid profile observation"));
+    }
+    let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let prior = profile_in(&t)?;
+    if [
+        &prior.student_name,
+        &prior.mentor_name,
+        &prior.course,
+        &prior.section,
+    ]
+    .into_iter()
+    .flatten()
+    .any(|f| f.observed_at >= at)
+    {
+        return Err(Error::Invalid("stale profile observation"));
+    }
+    let mentor = input.mentor_name.trim();
+    let previous_mentor = prior.mentor_name.as_ref().map_or("", |x| x.value.as_str());
+    let mut fields = Vec::new();
+    for (key, val) in [
+        ("student_name", input.student_name.trim()),
+        ("mentor_name", mentor),
+        ("course", input.course.trim()),
+        ("section", input.section.trim()),
+    ] {
+        if val.is_empty()
+            || (key == "student_name"
+                && (val.eq_ignore_ascii_case(mentor)
+                    || val.eq_ignore_ascii_case(previous_mentor)))
+            || (key == "course" && bad_course(val))
+        {
+            continue;
+        }
+        t.execute("INSERT INTO observed_profile(field,value,observed_at) VALUES(?,?,?) ON CONFLICT(field) DO UPDATE SET value=excluded.value,observed_at=excluded.observed_at",params![key,val,at])?;
+        fields.push(key);
+    }
+    if fields.is_empty() {
+        return Err(Error::Invalid("no unambiguous observed profile fields"));
+    }
+    if !mentor.is_empty()
+        && !fields.contains(&"student_name")
+        && prior
+            .student_name
+            .as_ref()
+            .is_some_and(|f| f.value.eq_ignore_ascii_case(mentor))
+    {
+        t.execute(
+            "DELETE FROM observed_profile WHERE field='student_name'",
+            [],
+        )?;
+    }
+    t.commit()?;
+    Ok(ProfileReceipt { at, fields })
+}
+
+pub(crate) fn merge_cgpa_in(c: &mut Connection, cgpa: f64, at: i64) -> Result<()> {
+    if !cgpa.is_finite() || !(0.0..=10.0).contains(&cgpa) || at <= 0 {
+        return Err(Error::Invalid("invalid observed cumulative GPA"));
+    }
+    let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let n=tx.execute("INSERT INTO official_cgpa(slot,value,observed_at) VALUES(1,?1,?2) ON CONFLICT(slot) DO UPDATE SET value=excluded.value,observed_at=excluded.observed_at WHERE official_cgpa.observed_at<excluded.observed_at",params![cgpa,at])?;
+    if n != 1 {
+        return Err(Error::Invalid("stale cumulative GPA observation"));
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn cgpa_in(c: &Connection) -> Result<Option<(f64, i64)>> {
+    let row = c.query_row(
+            "SELECT value,observed_at FROM official_cgpa WHERE slot=1",
+            [],
+            |r| Ok((r.get::<_, f64>(0)?, r.get::<_, i64>(1)?)),
+        )
+        .optional()?;
+    if row.is_some_and(|(n, t)| t <= 0 || !n.is_finite() || !(0.0..=10.0).contains(&n)) {
+        return Err(Error::Invalid("invalid stored cumulative GPA"));
+    }
+    Ok(row)
 }

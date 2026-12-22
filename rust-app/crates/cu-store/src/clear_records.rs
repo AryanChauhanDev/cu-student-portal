@@ -14,10 +14,14 @@ const TABLES: [&str; 7] = [
     "module_items",
     "sync_log",
 ];
-fn counts(c: &Connection) -> Result<[i64; 7]> {
-    let mut rows = [0; 7];
+fn counts(c: &Connection, cuims_only: bool) -> Result<[i64; 7]> {
+    let mut rows = [0i64; 7];
     for (i, t) in TABLES.iter().enumerate() {
         rows[i] = c.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0))?;
+    }
+    if cuims_only {
+        let gpa: i64 = c.query_row("SELECT count(*) FROM official_cgpa", [], |r| r.get(0))?;
+        rows[4] = rows[4].checked_add(gpa).ok_or(Error::Invalid("row count overflow"))?;
     }
     Ok(rows)
 }
@@ -42,15 +46,23 @@ pub struct AcademicClearPlan {
 #[cfg(unix)]
 impl AcademicClearPlan {
     pub fn prepare(root: &Path, alias: [u8; 16]) -> Result<Self> {
-        let path = root.join(format!(
-            "academic-{}.db",
-            alias.iter().map(|v| format!("{v:02x}")).collect::<String>()
-        ));
+        Self::prepare_scope(root, alias, false)
+    }
+    /// Explicit review of only the CUIMS cache for this binding. The mixed
+    /// historical store and verified profile identity are not opened or removed.
+    pub fn prepare_cuims(root: &Path, alias: [u8; 16]) -> Result<Self> {
+        Self::prepare_scope(root, alias, true)
+    }
+    fn prepare_scope(root: &Path, alias: [u8; 16], cuims_only: bool) -> Result<Self> {
+        let key: String = alias.iter().map(|v| format!("{v:02x}")).collect();
+        let path = root.join(if cuims_only { format!("cuims-{key}.sqlite") }
+            else { format!("academic-{key}.db") });
         let file_id = physical(&path)?;
-        let mut db = ScopedStore::open_existing_read_write(root, alias)?;
+        let mut db = if cuims_only { ScopedStore::open_cuims_existing_write(root, alias)? }
+            else { ScopedStore::open_existing_read_write(root, alias)? };
         let tx = db.store.0.transaction()?;
         let version = tx.query_row("PRAGMA data_version", [], |r| r.get(0))?;
-        let rows = counts(&tx)?;
+        let rows = counts(&tx, cuims_only)?;
         tx.commit()?;
         if physical(&path)? != file_id {
             return Err(Error::Invalid("academic file changed"));
@@ -77,13 +89,14 @@ impl AcademicClearPlan {
         if !still_authorized() || physical(&self.path)? != self.file_id {
             return Err(Error::Invalid("clear no longer authorized"));
         }
+        let cuims_only = self.db.cuims_only;
         let tx = self
             .db
             .store
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let changed: i64 = tx.query_row("PRAGMA data_version", [], |r| r.get(0))?;
-        if changed != self.version || counts(&tx)? != self.rows || !still_authorized() {
+        if changed != self.version || counts(&tx, cuims_only)? != self.rows || !still_authorized() {
             return Err(Error::Invalid("academic review changed"));
         }
         let mut actual = [0; 7];
@@ -92,8 +105,13 @@ impl AcademicClearPlan {
             actual[i] = i64::try_from(tx.execute(&format!("DELETE FROM {}", TABLES[i]), [])?)
                 .map_err(|_| Error::Invalid("row count overflow"))?;
         }
+        if cuims_only {
+            let gpa = i64::try_from(tx.execute("DELETE FROM official_cgpa", [])?)
+                .map_err(|_| Error::Invalid("row count overflow"))?;
+            actual[4] = actual[4].checked_add(gpa).ok_or(Error::Invalid("row count overflow"))?;
+        }
         if actual != self.rows
-            || counts(&tx)? != [0; 7]
+            || counts(&tx, cuims_only)? != [0; 7]
             || physical(&self.path)? != self.file_id
             || !still_authorized()
         {
@@ -143,7 +161,7 @@ mod tests {
         let p = AcademicClearPlan::prepare(&d, [7; 16]).unwrap();
         assert_eq!(p.summary(), [1; 7]);
         assert_eq!(p.confirm([7; 16], || true).unwrap(), [1; 7]);
-        assert_eq!(counts(&Connection::open(&path).unwrap()).unwrap(), [0; 7]);
+        assert_eq!(counts(&Connection::open(&path).unwrap(), false).unwrap(), [0; 7]);
         assert!(ScopedStore::open_existing_read_only(&d, [7; 16]).is_ok());
         assert_eq!(fs::read(note).unwrap(), b"keep");
         let q = AcademicClearPlan::prepare(&d, [7; 16]).unwrap();
@@ -169,7 +187,7 @@ mod tests {
                 calls.get() < 3
             })
             .is_err());
-        assert_eq!(counts(&Connection::open(&path).unwrap()).unwrap(), [1; 7]);
+        assert_eq!(counts(&Connection::open(&path).unwrap(), false).unwrap(), [1; 7]);
         fs::remove_dir_all(d).unwrap();
     }
 }

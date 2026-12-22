@@ -352,6 +352,7 @@ fn valid_date(s: &str) -> bool {
 pub struct ScopedStore {
     store: Store,
     binding: [u8; 16],
+    cuims_only: bool,
 }
 impl ScopedStore {
     pub fn open_private(accounts_dir: impl AsRef<Path>, binding: [u8; 16]) -> Result<Self> {
@@ -366,6 +367,7 @@ impl ScopedStore {
         Ok(Self {
             store: Store::open(path)?,
             binding,
+            cuims_only: false,
         })
     }
     /// Verify the opaque binding without reading headers or rows.
@@ -380,6 +382,13 @@ impl ScopedStore {
         }
         Ok(())
     }
+    fn check_local_write(&self, binding: [u8; 16]) -> Result<()> {
+        self.check(binding)?;
+        if self.cuims_only {
+            return Err(Error::Invalid("local records cannot enter the CUIMS store"));
+        }
+        Ok(())
+    }
     pub fn summaries(&self, binding: [u8; 16]) -> Result<Vec<SubjectSummary>> {
         self.check(binding)?;
         self.store.summaries()
@@ -391,6 +400,9 @@ impl ScopedStore {
         at: i64,
     ) -> Result<BTreeSet<String>> {
         self.check(binding)?;
+        if self.cuims_only && at <= 0 {
+            return Err(Error::Invalid("unknown CUIMS attendance observation timestamp"));
+        }
         let mut keys = BTreeSet::new();
         for (key, _) in rows {
             if key.trim().is_empty() || !keys.insert((*key).to_owned()) {
@@ -413,6 +425,7 @@ mod sections;
 pub use sections::*;
 
 mod read_only;
+mod cuims;
 mod backup;
 pub use backup::{prepare_academic_backup,PreparedAcademicBackup,RestoreReceipt};
 mod manual;
