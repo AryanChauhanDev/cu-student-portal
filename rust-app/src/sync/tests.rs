@@ -547,13 +547,15 @@ fn parsed_results_keep_missing_explicit_score_and_never_guess_semester_or_credit
     ];
     assert_eq!(parsed_rows(Section::Result, None, header, rows).1, 3);
     let (valid, invalid, _) = parsed_rows(Section::Result, Some("Semester: 4"), header, rows);
-    assert_eq!(invalid, 2);
-    assert_eq!(valid.len(), 1);
+    assert_eq!(invalid, 1);
+    assert_eq!(valid.len(), 2);
     assert!(
         matches!(&valid[0].record, Record::Result { subject, semester, points, credits, .. }
         if subject.code.as_deref() == Some("CS101") && subject.title == "Synthetic Algorithms" &&
             semester == "4" && points.is_none() && *credits == Some(3.0))
     );
+    assert!(matches!(&valid[1].record, Record::Result { grade: Some(grade), points: None, credits: None, .. }
+        if grade == "A"));
     let header = &["Semester", "Subject", "Grade", "Grade Point", "Credits"];
     let (valid, invalid, _) = parsed_rows(
         Section::Result,
@@ -619,7 +621,7 @@ fn typed_modules_keep_reported_money_without_creating_paid_values() {
             "Due Date",
         ],
         &[
-            &["Fixture tuition", "₹1,200.00", "700", "500", "28/12/26"],
+            &["Fixture tuition", "₹1,200.00", "700", "500", "28/12/2026"],
             &["Fixture partial", "1200", "", "", ""],
             &["Fixture due receipt", "", "", "500", ""],
             &["Fixture contradictory", "1200", "700", "700", ""],
@@ -1028,4 +1030,155 @@ fn bd6_profile_grid_account_conflict_stops_entire_run_and_any_save() {
     let mut store = FakeStore::default();
     assert_eq!(sync.commit(page, &mut store), Err(SyncError::Invalidated));
     assert!(store.checked_keys.is_empty());
+}
+
+#[test]
+fn official_assessments_need_a_visible_name_and_preserve_zero() {
+    assert!(matches!(
+        parse_structured_table(
+            Section::Marks,
+            Some(Section::Marks),
+            None,
+            &["Subject", "Marks Obtained", "Max Marks"],
+            &[&["Synthetic Physics", "0", "10"]],
+        ),
+        Capture::NoRecognizedRows
+    ));
+    let (rows, invalid, _) = parsed_rows(
+        Section::Marks,
+        None,
+        &["Subject", "Marks Obtained", "Max Marks", "Exam Name"],
+        &[
+            &["Synthetic Physics", "0", "10", ""],
+            &["Synthetic Physics", "0", "10", "Synthetic Quiz"],
+        ],
+    );
+    assert_eq!(invalid, 1);
+    assert!(matches!(
+        &rows[0].record,
+        Record::Mark { exam, earned, maximum, .. }
+        if exam == "Synthetic Quiz" && *earned == 0. && *maximum == 10.
+    ));
+}
+
+#[test]
+fn official_timetable_never_selects_one_of_contradictory_visible_times_or_codes() {
+    let (rows, invalid, _) = parsed_rows(
+        Section::Timetable,
+        None,
+        &["Course Name", "Course Code", "Day", "Time Slot", "Start Time", "End Time"],
+        &[
+            &["PH101: Synthetic Physics", "PH102", "Monday", "", "09:00", "10:00"],
+            &["Synthetic Physics", "PH101", "Monday", "09:00–10:00", "09:10", "10:00"],
+            &["Synthetic Physics", "PH101", "Monday", "09:00–10:00", "09:00", ""],
+            &["Synthetic Physics", "PH101", "Monday", "09:00–10:00", "", ""],
+            &["Synthetic Chemistry", "CH101", "Tuesday", "1:00 PM–2:00 PM", "13:00", "14:00"],
+        ],
+    );
+    assert_eq!((rows.len(), invalid), (2, 3));
+    assert!(matches!(&rows[0].record, Record::Timetable {
+        starts_at: 540, ends_at: 600, day: 1, ..
+    }));
+    assert!(matches!(&rows[1].record, Record::Timetable {
+        starts_at: 780, ends_at: 840, day: 2, ..
+    }));
+}
+
+#[test]
+fn official_result_fields_keep_absence_and_zero_without_inferred_points() {
+    let (rows, invalid, _) = parsed_rows(
+        Section::Result,
+        Some("2"),
+        &["Subject", "Grade", "Grade Point", "Credits"],
+        &[
+            &["Synthetic Grade Only", "A", "", ""],
+            &["Synthetic Point Only", "", "0", "0"],
+            &["Synthetic No Grade Or Points", "", "", "3"],
+        ],
+    );
+    assert_eq!((rows.len(), invalid), (2, 1));
+    assert!(matches!(&rows[0].record, Record::Result { grade: Some(grade), points: None, credits: None, .. }
+        if grade == "A"));
+    assert!(matches!(&rows[1].record, Record::Result { grade: None, points: Some(0.), credits: Some(0.), .. }));
+}
+
+#[test]
+fn official_fee_status_is_only_the_observed_field_and_amount_precision_is_bounded() {
+    let (rows, invalid, _) = parsed_rows(
+        Section::Fees,
+        None,
+        &["Fee Type", "Paid Amount", "Due Amount", "Due Date", "Payment Date", "Status"],
+        &[
+            &["Synthetic payment", "₹1,23,456.50", "", "", "2027-04-24", "Pending review"],
+            &["Synthetic due", "", "0", "2027-05-24", "", ""],
+            &["Synthetic bogus grouping", "₹1,2,345", "", "", "", ""],
+            &["Synthetic too precise", "1.001", "", "", "", ""],
+            &["Synthetic missing fractional digits", "1.", "", "", "", ""],
+        ],
+    );
+    assert_eq!((rows.len(), invalid), (2, 3));
+    assert!(matches!(&rows[0].record, Record::Module {
+        paid: Some(123456.5), status: Some(status), details: Some(details), ..
+    } if status == "Pending review" && details == "Payment date: 2027-04-24"));
+    assert!(matches!(&rows[1].record, Record::Module {
+        due_amount: Some(0.), status: None, details: Some(details), ..
+    } if details == "Due date: 2027-05-24"));
+}
+
+#[test]
+fn official_dates_withhold_ambiguous_forms_and_leaves_keep_distinct_date_roles() {
+    let (date_rows, invalid, _) = parsed_rows(
+        Section::DateSheet,
+        None,
+        &["Subject", "Exam Date"],
+        &[
+            &["Synthetic uncertain order", "04/05/2027"],
+            &["Synthetic uncertain century", "24/05/27"],
+            &["Synthetic date named", "04 May 2027"],
+            &["Synthetic date ISO", "2027-05-04"],
+        ],
+    );
+    assert_eq!((date_rows.len(), invalid), (2, 2));
+    assert!(date_rows.iter().all(|row| matches!(&row.record, Record::Module { date: Some(date), .. } if date == "2027-05-04")));
+
+    let (leave_rows, invalid, _) = parsed_rows(
+        Section::Leaves,
+        None,
+        &["Leave Type", "From Date", "To Date", "Applied Date", "Status"],
+        &[
+            &["Synthetic valid leave", "2027-04-24", "2027-04-26", "2027-04-22", "Pending"],
+            &["Synthetic invalid leave", "2027-04-26", "2027-04-24", "2027-04-22", "Pending"],
+        ],
+    );
+    assert_eq!((leave_rows.len(), invalid), (1, 1));
+    assert!(matches!(&leave_rows[0].record, Record::Module { details: Some(details), .. }
+        if details == "From date: 2027-04-24 · Applied date: 2027-04-22 · To date: 2027-04-26"));
+}
+
+#[test]
+fn official_messages_keep_sender_and_body_distinct_without_guessing_subject() {
+    let (rows, invalid, _) = parsed_rows(
+        Section::Messages,
+        None,
+        &["Subject", "Sender", "Message"],
+        &[
+            &["Synthetic new notice", "Fixture Faculty", "Fixture message."],
+            &["Synthetic second notice", "Fixture Registrar", ""],
+        ],
+    );
+    assert_eq!((rows.len(), invalid), (2, 0));
+    assert!(matches!(&rows[0].record, Record::Module { details: Some(details), .. }
+        if details == "Sender: Fixture Faculty · Fixture message."));
+    assert!(matches!(&rows[1].record, Record::Module { details: Some(details), .. }
+        if details == "Sender: Fixture Registrar"));
+    assert!(matches!(
+        parse_structured_table(
+            Section::Messages,
+            Some(Section::Messages),
+            None,
+            &["Sender", "Message"],
+            &[&["Fixture Faculty","Fixture message."]],
+        ),
+        Capture::NoRecognizedRows
+    ));
 }

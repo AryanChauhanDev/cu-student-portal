@@ -21,8 +21,8 @@ fn fixture(section: Section) -> Value {
             vec!["Synthetic Physics", "Monday", "09:00", "09:45"],
         ),
         Section::Marks => (
-            vec!["Subject", "Marks Obtained", "Max Marks"],
-            vec!["Synthetic Physics", "0", "8"],
+            vec!["Subject", "Marks Obtained", "Max Marks", "Exam Name"],
+            vec!["Synthetic Physics", "0", "8", "Synthetic Quiz"],
         ),
         Section::Syllabus => (
             vec!["Topic", "Details"],
@@ -376,4 +376,21 @@ fn strict_visible_link_can_be_matched_to_current_account_without_any_prior_bindi
         academic_get_path(context(1), Section::Marks, ORIGIN, "OTHER002", &raw),
         Err(WireError::WrongAccount)
     );
+}
+
+#[test]
+fn official_link_failures_remain_human_account_or_origin_blocks() {
+    for (error, expected) in [
+        ("sign_in", WireError::SignInRequired),
+        ("missing_student_uid", WireError::WrongAccount),
+        ("ambiguous_student_uid", WireError::WrongAccount),
+        ("wrong_origin", WireError::WrongOrigin),
+        ("not_main_frame", WireError::WrongOrigin),
+        ("section_unavailable", WireError::Unavailable),
+    ] {
+        assert_eq!(
+            observed_link(Section::Marks, ORIGIN, &json!({"ok":false,"error":error}).to_string()),
+            Err(expected)
+        );
+    }
 }

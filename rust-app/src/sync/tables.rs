@@ -172,6 +172,10 @@ struct ModuleTable {
     module: Module,
     title: usize,
     date: Option<usize>,
+    due_or_from: Option<usize>,
+    paid_or_applied: Option<usize>,
+    end_date: Option<usize>,
+    sender: Option<usize>,
     detail: Option<usize>,
     code: Option<usize>,
     time: Option<usize>,
@@ -199,14 +203,14 @@ enum Shape {
         academic: Academic,
         earned: usize,
         maximum: usize,
-        exam: Option<usize>,
+        exam: usize,
         id: Option<usize>,
     },
     Result {
         academic: Academic,
-        grade: usize,
+        grade: Option<usize>,
         points: Option<usize>,
-        credits: usize,
+        credits: Option<usize>,
     },
     Module(ModuleTable),
 }
@@ -251,29 +255,31 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
             }));
         }
         return if target == Marks {
-            let (Some(earned), Some(maximum)) = (columns.unique(SCORE)?, columns.unique(MAXIMUM)?)
-            else {
+            let (Some(earned), Some(maximum), Some(exam)) = (
+                columns.unique(SCORE)?,
+                columns.unique(MAXIMUM)?,
+                columns.unique(EXAM)?,
+            ) else {
                 return Ok(None);
             };
             Ok(Some(Shape::Marks {
                 academic,
                 earned,
                 maximum,
-                exam: columns.unique(EXAM)?,
+                exam,
                 id: columns.unique(&["assessmentid", "examid", "componentid", "assessmentcode"])?,
             }))
         } else {
-            let (Some(grade), Some(credits)) = (
-                columns.unique(&["grade", "lettergrade"])?,
-                columns.unique(&["credit", "credits", "coursecredits", "creditvalue"])?,
-            ) else {
+            let grade = columns.unique(&["grade", "lettergrade"])?;
+            let points = columns.unique(&["gradepoint", "gradepoints", "gp"])?;
+            if grade.is_none() && points.is_none() {
                 return Ok(None);
-            };
+            }
             Ok(Some(Shape::Result {
                 academic,
                 grade,
-                credits,
-                points: columns.unique(&["gradepoint", "gradepoints", "gp"])?,
+                credits: columns.unique(&["credit", "credits", "coursecredits", "creditvalue"])?,
+                points,
             }))
         };
     }
@@ -305,10 +311,7 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
             Module::Notices,
             &["notice", "noticetitle", "announcement", "subject", "title"],
         ),
-        Messages => (
-            Module::Messages,
-            &["subject", "title", "messagetitle", "message"],
-        ),
+        Messages => (Module::Messages, &["subject", "title", "messagetitle"]),
         Fees => (
             Module::Fees,
             &[
@@ -342,7 +345,6 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
     // Named headers such as message title/body and fee type/receipt can both
     // legitimately appear. Prefer the title role instead of rejecting the table.
     let (primary, fallback) = match target {
-        Messages => (&["subject", "title", "messagetitle"][..], &["message"][..]),
         Fees => (
             &[
                 "feetype",
@@ -362,8 +364,6 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
     let date = columns.prefer(
         match target {
             DateSheet => &["examdate"],
-            Fees => &["duedate", "paymentdate"],
-            Leaves => &["fromdate", "startdate", "applieddate", "applicationdate"],
             Notices | Messages => &["posteddate", "receiveddate"],
             _ => &[],
         },
@@ -373,18 +373,36 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
         match target {
             DateSheet => &["room", "roomno", "allocatedroom"],
             Messages => &["message", "content", "details", "description"],
-            Leaves => &["enddate", "todate"],
             _ => &[],
         },
         &[
             "details",
             "description",
             "content",
-            "sender",
             "faculty",
             "remarks",
         ],
     )?;
+    let due_or_from = match target {
+        Fees => columns.unique(&["duedate"])?,
+        Leaves => columns.unique(&["fromdate", "startdate"])?,
+        _ => None,
+    };
+    let paid_or_applied = match target {
+        Fees => columns.unique(&["paymentdate"])?,
+        Leaves => columns.unique(&["applieddate", "applicationdate"])?,
+        _ => None,
+    };
+    let end_date = if target == Leaves {
+        columns.unique(&["enddate", "todate"])?
+    } else {
+        None
+    };
+    let sender = if target == Messages {
+        columns.unique(&["sender", "sentby"])?
+    } else {
+        None
+    };
     let code = columns.unique(&["subjectcode", "coursecode", "papercode"])?;
     let time = columns.unique(&["time", "examtime", "timing"])?;
     let seat = if target == DateSheet {
@@ -404,7 +422,10 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
     let status = columns.unique(&["status", "leavestatus", "paymentstatus", "feestatus"])?;
     if (module == Module::DateSheet && date.is_none())
         || (module == Module::Fees && amount.is_none() && paid.is_none() && due.is_none())
-        || (module == Module::Leaves && date.is_none() && detail.is_none() && status.is_none())
+        || (module == Module::Leaves
+            && [date, due_or_from, paid_or_applied, end_date, status]
+                .into_iter()
+                .all(|field| field.is_none()))
     {
         return Ok(None);
     }
@@ -412,6 +433,10 @@ fn shape(target: Section, columns: &Columns) -> Result<Option<Shape>, ()> {
         module,
         title,
         date,
+        due_or_from,
+        paid_or_applied,
+        end_date,
+        sender,
         detail,
         code,
         time,
@@ -491,8 +516,13 @@ fn subject(academic: &Academic, row: &[&str]) -> Option<Subject> {
     {
         return None;
     }
-    let code =
-        optional(cell(row, academic.code)).or_else(|| combined.map(|(code, _)| code.to_owned()));
+    let explicit_code = optional(cell(row, academic.code));
+    if let (Some(explicit), Some((embedded, _))) = (explicit_code.as_deref(), combined) {
+        if !explicit.eq_ignore_ascii_case(embedded) {
+            return None;
+        }
+    }
+    let code = explicit_code.or_else(|| combined.map(|(code, _)| code.to_owned()));
     Some(Subject {
         title: title.to_owned(),
         code,
@@ -556,14 +586,14 @@ fn key(parts: &[&str]) -> String {
         .collect()
 }
 
-fn positive_credits(value: &str) -> Option<f64> {
+fn observed_credits(value: &str) -> Option<f64> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     value
         .parse::<u32>()
         .ok()
-        .filter(|value| *value > 0)
+        .filter(|value| *value <= 2048)
         .map(f64::from)
 }
 
@@ -642,7 +672,11 @@ fn parse_row(shape: &Shape, selected: Option<u8>, row: &[&str], headers: &[&str]
             if maximum <= 0.0 || earned > maximum {
                 return RowRead::Invalid;
             }
-            let exam = optional(cell(row, *exam)).unwrap_or_else(|| "Exam".to_owned());
+            let exam_name = cell(row, Some(*exam));
+            if ignore_title(exam_name, headers[*exam]) {
+                return RowRead::Invalid;
+            }
+            let exam = exam_name.to_owned();
             let semester = sem.map(|value| value.to_string());
             let id = cell(row, *id);
             let code_or_title = subject.code.as_deref().unwrap_or(&subject.title);
@@ -668,37 +702,53 @@ fn parse_row(shape: &Shape, selected: Option<u8>, row: &[&str], headers: &[&str]
             if ignore_title(cell(row, Some(academic.title)), headers[academic.title]) {
                 return RowRead::Ignored;
             }
-            let (Some(subject), Some(credits), Ok(Some(sem))) = (
+            let (Some(subject), Ok(Some(sem))) = (
                 subject(academic, row),
-                positive_credits(cell(row, Some(*credits))),
                 semester_for(row, academic.semester, selected),
             ) else {
                 return RowRead::Invalid;
             };
             let semester = sem.to_string();
-            let grade = cell(row, Some(*grade)).to_ascii_uppercase();
-            if !matches!(
-                grade.as_str(),
-                "O" | "A+" | "A" | "B+" | "B" | "C" | "P" | "F"
-            ) {
-                return RowRead::Invalid;
-            }
-            let explicit_points = match points {
-                Some(_) => match plain_number(cell(row, *points)) {
+            let raw_grade = cell(row, *grade);
+            let grade = if raw_grade.is_empty() {
+                None
+            } else {
+                let value = raw_grade.to_ascii_uppercase();
+                if !matches!(value.as_str(), "O" | "A+" | "A" | "B+" | "B" | "C" | "P" | "F") {
+                    return RowRead::Invalid;
+                }
+                Some(value)
+            };
+            let raw_points = cell(row, *points);
+            let explicit_points = if raw_points.is_empty() {
+                None
+            } else {
+                match plain_number(raw_points) {
                     Some(value) if value <= 10.0 => Some(value),
                     _ => return RowRead::Invalid,
-                },
-                None => None,
+                }
             };
+            let raw_credits = cell(row, *credits);
+            let credits = if raw_credits.is_empty() {
+                None
+            } else {
+                let Some(value) = observed_credits(raw_credits) else {
+                    return RowRead::Invalid;
+                };
+                Some(value)
+            };
+            if grade.is_none() && explicit_points.is_none() {
+                return RowRead::Invalid;
+            }
             let key = key(&[&semester, subject.code.as_deref().unwrap_or(&subject.title)]);
             RowRead::Valid(VisibleRow {
                 key,
                 record: Record::Result {
                     subject,
                     semester,
-                    grade: Some(grade),
+                    grade,
                     points: explicit_points,
-                    credits: Some(credits),
+                    credits,
                 },
             })
         }
@@ -722,11 +772,17 @@ fn normalize_date(raw: &str) -> Option<String> {
             third.parse().ok()?,
         )
     } else {
-        let mut year = third.parse().ok()?;
-        if third.len() == 2 {
-            year += 2000;
-        } else if third.len() != 4 {
+        // A short year or a date with two possible month/day orders is not
+        // a reliable date to put on the student's schedule.
+        if third.len() != 4 || !third.bytes().all(|b| b.is_ascii_digit()) {
             return None;
+        }
+        let year = third.parse().ok()?;
+        let day = first.parse::<u8>().ok()?;
+        if let Ok(number) = second.parse::<u8>() {
+            if day <= 12 && number <= 12 && number != day {
+                return None;
+            }
         }
         let month = second.parse().ok().or_else(|| {
             let label = second.to_ascii_lowercase();
@@ -749,7 +805,7 @@ fn normalize_date(raw: &str) -> Option<String> {
                 .position(|(short, full)| &label == short || &label == full)
                 .map(|index| index as u8 + 1)
         })?;
-        (year, month, first.parse().ok()?)
+        (year, month, day)
     };
     let days = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -774,19 +830,23 @@ fn money(raw: &str) -> Result<Option<f64>, ()> {
         .unwrap_or(&lower)
         .trim();
     let (whole, fractional) = body.split_once('.').unwrap_or((body, ""));
-    if whole.is_empty() || !fractional.bytes().all(|byte| byte.is_ascii_digit()) {
+    if whole.is_empty()
+        || (body.contains('.') && !(1..=2).contains(&fractional.len()))
+        || !fractional.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return Err(());
     }
-    if whole.contains(',') {
-        let groups: Vec<_> = whole.split(',').collect();
-        if groups
-            .first()
-            .map_or(true, |group| group.is_empty() || group.len() > 3)
-            || groups.last().map_or(true, |group| group.len() != 3)
-            || !groups.iter().all(|group| {
-                (1..=3).contains(&group.len()) && group.bytes().all(|byte| byte.is_ascii_digit())
-            })
-        {
+    let groups: Vec<_> = whole.split(',').collect();
+    if !groups.iter().all(|part| {
+        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
+    }) {
+        return Err(());
+    }
+    if groups.len() > 1 {
+        let inside = &groups[1..groups.len() - 1];
+        let west = groups[0].len() <= 3 && inside.iter().all(|part| part.len() == 3);
+        let india = groups[0].len() <= 2 && inside.iter().all(|part| part.len() == 2);
+        if groups.last().is_none_or(|last| last.len() != 3) || !(west || india) {
             return Err(());
         }
     }
@@ -798,22 +858,40 @@ fn parse_module_row(shape: &ModuleTable, row: &[&str], headers: &[&str]) -> RowR
     if ignore_title(name, headers[shape.title]) {
         return RowRead::Ignored;
     }
-    let raw_date = cell(row, shape.date);
-    let date = if raw_date.is_empty() {
-        if shape.module == Module::DateSheet {
-            return RowRead::Invalid;
-        }
-        None
-    } else {
-        match normalize_date(raw_date) {
-            Some(date) => Some(date),
-            None => return RowRead::Invalid,
+    let observed_date = |column| {
+        let raw = cell(row, column);
+        if raw.is_empty() {
+            Ok(None)
+        } else {
+            normalize_date(raw).map(Some).ok_or(())
         }
     };
+    let (Ok(generic_date), Ok(due_or_from), Ok(paid_or_applied), Ok(end_date)) = (
+        observed_date(shape.date),
+        observed_date(shape.due_or_from),
+        observed_date(shape.paid_or_applied),
+        observed_date(shape.end_date),
+    ) else {
+        return RowRead::Invalid;
+    };
+    if shape.module == Module::Leaves
+        && due_or_from.as_ref().zip(end_date.as_ref()).is_some_and(|(from, end)| from > end)
+    {
+        return RowRead::Invalid;
+    }
+    let date = due_or_from
+        .as_ref()
+        .or(paid_or_applied.as_ref())
+        .or(generic_date.as_ref())
+        .or(end_date.as_ref())
+        .cloned();
+    if shape.module == Module::DateSheet && date.is_none() {
+        return RowRead::Invalid;
+    }
     let mut amount = None;
     let mut paid = None;
     let mut due_amount = None;
-    let mut status = optional(cell(row, shape.status));
+    let status = optional(cell(row, shape.status));
     if shape.module == Module::Fees {
         let (Ok(total), Ok(actual_paid), Ok(due)) = (
             money(cell(row, shape.amount)),
@@ -842,11 +920,6 @@ fn parse_module_row(shape: &ModuleTable, row: &[&str], headers: &[&str]) -> RowR
         // "amount + balance" never certifies a payment or a bank receipt.
         amount = total;
         paid = actual_paid;
-        if total.is_none() && actual_paid.is_some() && due.is_none() {
-            status = Some("Paid receipt".to_owned());
-        } else if total.is_none() && actual_paid.is_none() && due.is_some() {
-            status = Some("Due amount only".to_owned());
-        }
     }
     let code = cell(row, shape.code);
     let title = if code.is_empty() {
@@ -858,8 +931,28 @@ fn parse_module_row(shape: &ModuleTable, row: &[&str], headers: &[&str]) -> RowR
     let time = cell(row, shape.time);
     let seat =
         optional(cell(row, shape.seat)).map_or_else(String::new, |value| format!("Seat {value}"));
-    let details = [detail, time, seat.as_str()]
+    let labeled_sender = optional(cell(row, shape.sender)).map(|value| format!("Sender: {value}"));
+    let labeled_date = |label: &str, value: Option<&String>| {
+        value.map(|value| format!("{label}: {value}"))
+    };
+    let dates = if shape.module == Module::Fees {
+        [
+            labeled_date("Due date", due_or_from.as_ref()),
+            labeled_date("Payment date", paid_or_applied.as_ref()),
+            None,
+        ]
+    } else if shape.module == Module::Leaves {
+        [
+            labeled_date("From date", due_or_from.as_ref()),
+            labeled_date("Applied date", paid_or_applied.as_ref()),
+            labeled_date("To date", end_date.as_ref()),
+        ]
+    } else {
+        [None, None, None]
+    };
+    let details = [labeled_sender.as_deref().unwrap_or(""), detail, time, seat.as_str()]
         .into_iter()
+        .chain(dates.iter().filter_map(Option::as_deref))
         .filter(|part| !part.is_empty() && *part != name)
         .collect::<Vec<_>>()
         .join(" · ");
@@ -931,16 +1024,31 @@ fn access_time_range(
     start: Option<usize>,
     end: Option<usize>,
 ) -> Option<(u16, u16)> {
-    let (from, to) = if start.is_some() && end.is_some() {
-        (cell(row, start), cell(row, end))
-    } else {
-        let raw = cell(row, range);
-        raw.split_once(" to ")
-            .or_else(|| raw.split_once(['-', '–', '—']))?
+    let pair = |from, to| {
+        let (start, ampm_start) = clock(from)?;
+        let (end, ampm_end) = clock(to)?;
+        (ampm_start == ampm_end && start < end).then_some((start, end))
     };
-    let (start, ampm_start) = clock(from)?;
-    let (end, ampm_end) = clock(to)?;
-    (ampm_start == ampm_end && start < end).then_some((start, end))
+    let from = cell(row, start);
+    let to = cell(row, end);
+    let raw = cell(row, range);
+    let exact = if from.is_empty() && to.is_empty() {
+        None
+    } else {
+        Some(pair(from, to)?)
+    };
+    let joined = if raw.is_empty() {
+        None
+    } else {
+        let (first, last) = raw
+            .split_once(" to ")
+            .or_else(|| raw.split_once(['-', '–', '—']))?;
+        Some(pair(first, last)?)
+    };
+    match (exact, joined) {
+        (Some(a), Some(b)) if a != b => None,
+        (a, b) => a.or(b),
+    }
 }
 
 /// Parse explicit portal profile labels only after verifying the view belongs

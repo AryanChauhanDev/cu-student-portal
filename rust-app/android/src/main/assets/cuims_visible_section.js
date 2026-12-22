@@ -120,7 +120,9 @@
       }
     }
     if (observedIds.size > 1 || ambiguousUid) return reject("ambiguous_student_uid");
-    if (!observedIds.size) return reject("missing_student_uid");
+    // A visible same-origin child can add matching academic evidence, but it
+    // cannot authenticate the main page or select an account for a write.
+    if (!mainIdentity || !observedIds.size) return reject("missing_student_uid");
     const studentUid = observedIds.values().next().value;
     if (identityOnly) return JSON.stringify({ok:true, origin, studentUid});
     if (action === "link" || action === "menu-link") {
@@ -237,16 +239,16 @@
         "Seat Number":["seat","seatno","seatnumber"]},
       notices: {"Notice Title":["notice","noticetitle","announcement","subject","title"],"Posted Date":["date","posteddate"],
         "Details":["details","description","content","remarks"],"Notice ID":["noticeid","recordid"]},
-      messages: {"Subject":["subject","title","messagetitle"],"Message":["message","content","details","description","sender"],
-        "Received Date":["date","posteddate","receiveddate"],"Message ID":["messageid","recordid"]},
+      messages: {"Subject":["subject","title","messagetitle"],"Message":["message","content","details","description"],
+        "Sender":["sender","sentby","from"],"Received Date":["date","posteddate","receiveddate"],"Message ID":["messageid","recordid"]},
       fees: {"Fee Type":["feetype","feehead","head","particulars","description","installment"],
         "Receipt No":["receiptno","receipt"],"Total Amount":["amount","feeamount","totalamount","fees"],
         "Paid Amount":["paid","paidamount","amountpaid","paymentamount"],
         "Due Amount":["due","dueamount","balance","balanceamount","outstandingamount"],
-        "Due Date":["date","duedate","paymentdate"],"Status":["status","paymentstatus","feestatus"]},
+        "Date":["date"],"Due Date":["duedate"],"Payment Date":["paymentdate"],"Status":["status","paymentstatus","feestatus"]},
       leaves: {"Leave Type":["leavetype","reason","leavereason","type","leave"],
-        "From Date":["date","fromdate","startdate","applieddate","applicationdate"],"To Date":["enddate","todate"],
-        "Status":["status","leavestatus"],"Application ID":["applicationid","recordid"]},
+        "Date":["date"],"From Date":["fromdate","startdate"],"To Date":["enddate","todate"],
+        "Applied Date":["applieddate","applicationdate"],"Status":["status","leavestatus"],"Application ID":["applicationid","recordid"]},
        "hostel-mess": {"Hostel":["hostel","hostelname","mess","messname","particulars","service"],
         "Date":["date"],"Details":["details","description","content","remarks","room","roomno","allocatedroom"],"Status":["status"]},
     };
@@ -341,20 +343,16 @@
       const recognized = {
         attendance: has("Subject") && (has("Attendance %") || has("Total") && (has("Present") || has("Absent"))),
         timetable: has("Subject") && has("Day") && (has("Time Slot") || has("Start Time") && has("End Time")),
-        marks: has("Subject") && has("Marks Obtained") && has("Max Marks"),
-        result: has("Subject") && has("Grade") && has("Credits"),
+        marks: has("Subject") && has("Exam Name") && has("Marks Obtained") && has("Max Marks"),
+        result: has("Subject") && (has("Grade") || has("Grade Point")),
         syllabus: has("Topic"),
         "date-sheet": has("Subject") && has("Exam Date"),
-        notices: has("Notice Title"), messages: has("Subject") || has("Message"),
+        notices: has("Notice Title"), messages: has("Subject"),
         fees: (has("Fee Type")||has("Receipt No")) && (has("Total Amount")||has("Paid Amount")||has("Due Amount")),
-        leaves: has("Leave Type") && (has("From Date")||has("To Date")||has("Status")),
+        leaves: has("Leave Type") && (has("Date")||has("From Date")||has("To Date")||has("Applied Date")||has("Status")),
         "hostel-mess": has("Hostel"),
       }[section];
       if (!recognized) return null;
-      if (section === "messages" && !has("Subject")) {
-        fields.Subject=fields.Message;
-        delete fields.Message;
-      }
       return {fields,duplicate,combined};
     }
     function encodeTable(rows) {
@@ -382,7 +380,11 @@
         if (name && head.combined) {
           const parts=/^([A-Za-z0-9][A-Za-z0-9\-–]{0,31})\s*(?::|\||\s[-–]\s)\s*(.+)$/u.exec(name);
           if (parts && /[0-9]/.test(parts[1])) {
-            if (!values["Course Code"]) values["Course Code"] = parts[1];
+            const separate=values["Course Code"];
+            if (separate && separate.toUpperCase() !== parts[1].toUpperCase()) {
+              rejectedRows++; continue;
+            }
+            if (!separate) values["Course Code"] = parts[1];
             values.Subject = name = parts[2];
           }
         }

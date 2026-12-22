@@ -41,8 +41,8 @@ fn fixture(section: Section) -> Value {
             vec!["Synthetic Physics", "Monday", "09:00", "09:45"],
         ),
         Section::Marks => (
-            vec!["Subject", "Marks Obtained", "Max Marks"],
-            vec!["Synthetic Physics", "0", "8"],
+            vec!["Subject", "Marks Obtained", "Max Marks", "Exam Name"],
+            vec!["Synthetic Physics", "0", "8", "Synthetic Quiz"],
         ),
         Section::Syllabus => (
             vec!["Topic", "Details"],

@@ -302,20 +302,24 @@ fn headers_for(section: Section) -> &'static [&'static str] {
             "Seat Number",
         ],
         Section::Notices => &["Notice Title", "Posted Date", "Details", "Notice ID"],
-        Section::Messages => &["Subject", "Received Date", "Message", "Message ID"],
+        Section::Messages => &["Subject", "Received Date", "Message", "Sender", "Message ID"],
         Section::Fees => &[
             "Fee Type",
             "Receipt No",
             "Total Amount",
             "Paid Amount",
             "Due Amount",
+            "Date",
             "Due Date",
+            "Payment Date",
             "Status",
         ],
         Section::Leaves => &[
             "Leave Type",
+            "Date",
             "From Date",
             "To Date",
+            "Applied Date",
             "Status",
             "Application ID",
         ],
@@ -423,7 +427,7 @@ fn read_capture(target: Section, expected_origin: &str, wire: &str) -> Result<Sn
             .official_cgpa
             .as_deref()
             .is_some_and(|value| cgpa(value).is_none())
-        || (matches!(target, Section::Profile | Section::Attendance)
+        || (!matches!(target, Section::Marks | Section::Result | Section::Timetable)
             && snap.selected_semester.is_some())
         || snap.selected_semester.as_deref().is_some_and(|semester| {
             semester
@@ -523,7 +527,26 @@ pub(crate) fn observed_link(
         return Err(WireError::WrongOrigin);
     }
     let wire = decode_wire(wire, 4096, 2048)?;
-    let reply: LinkWire = serde_json::from_str(&wire).map_err(|_| WireError::Unavailable)?;
+    let reply: LinkWire = match serde_json::from_str(&wire) {
+        Ok(value) => value,
+        Err(_) => {
+            let failure: Failure = serde_json::from_str(&wire).map_err(|_| WireError::Malformed)?;
+            if failure.ok {
+                return Err(WireError::Malformed);
+            }
+            return Err(match failure.error.as_str() {
+                "wrong_origin" | "not_main_frame" => WireError::WrongOrigin,
+                "missing_student_uid" | "ambiguous_student_uid" => WireError::WrongAccount,
+                "sign_in" => WireError::SignInRequired,
+                "wrong_section" => WireError::WrongSection,
+                "capture_limit" => WireError::TooLarge,
+                "not_ready" | "section_unavailable" | "ambiguous_section" | "capture_failed" => {
+                    WireError::Unavailable
+                }
+                _ => WireError::Malformed,
+            });
+        }
+    };
     if !reply.ok {
         return Err(WireError::Malformed);
     }

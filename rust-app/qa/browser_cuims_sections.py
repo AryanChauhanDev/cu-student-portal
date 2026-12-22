@@ -84,6 +84,9 @@ def main():
                 assert len(result["tables"])==1 and result["tables"][0]["rows"], result
                 if section=="hostel-mess":
                     assert "Details" in result["tables"][0]["headers"], result
+            if section=="messages":
+                assert "Sender" in result["tables"][0]["headers"],result
+                assert "Message" not in result["tables"][0]["headers"],result
             if section=="result":
                 assert result["officialCgpa"]=="8.25",result
             else:
@@ -91,6 +94,11 @@ def main():
             if args.wire_dir:
                 args.wire_dir.mkdir(exist_ok=True,parents=True)
                 (args.wire_dir/(section+".json")).write_text(json.dumps(result))
+        captured_identity=json.loads(tab.evaluate(js,["identity",None,canonical]))
+        assert captured_identity=={"ok":True,"origin":canonical,"studentUid":"TEST001"},captured_identity
+        passed.append("fresh_main_frame_identity_for_twelve_section_replay")
+        if args.wire_dir:
+            (args.wire_dir/"identity.json").write_text(json.dumps(captured_identity))
         marks=table(raw["marks"])
         first=raw["marks"][1]
         second=raw["marks"][2]
@@ -117,6 +125,36 @@ def main():
         assert result=={"ok":False,"error":"sign_in"},result
         result=run("other_identity_no_import","marks",page("Internal Marks",marks,official_uid+"<p>Student UID: TEST002</p>"))
         assert result=={"ok":False,"error":"ambiguous_student_uid"},result
+        visible_uid_only_in_child='<iframe srcdoc="'+html.escape(page("Internal Marks",marks),quote=True)+'"></iframe>'
+        for action in ("capture","link","identity"):
+            result=run("child_uid_is_not_sufficient_"+action,"marks",page("Dashboard",visible_uid_only_in_child,identity=""),action=action)
+            assert result=={"ok":False,"error":"missing_student_uid"},result
+        result=run("assessment_identity_is_not_fabricated","marks",page("Internal Marks",table([
+            ["Subject","Marks Obtained","Max Marks"],["Fixture Physics","0","20"],
+        ])))
+        assert result=={"ok":False,"error":"section_unavailable"},result
+        result=run("grade_without_credits_stays_visible","result",page("Semester Grade Card",table([
+            ["Subject","Semester","Grade"],["Fixture Physics","2","A"],
+        ])))
+        assert result["ok"] and result["tables"][0]["headers"]==["Subject","Semester","Grade"],result
+        result=run("sender_is_not_a_message_body","messages",page("Inbox",table([
+            ["Subject","Sender","Message"],["Fixture update","Fixture Faculty","Fixture body."],
+        ])))
+        assert result["tables"][0]=={"headers":["Subject","Sender","Message"],
+            "rows":[["Fixture update","Fixture Faculty","Fixture body."]]},result
+        result=run("due_and_payment_dates_not_relabelled","fees",page("Fee Details",table([
+            ["Fee Type","Paid","Due Date","Payment Date","Status"],
+            ["Fixture fee","0","2026-12-28","2026-12-21","Pending"],
+        ])))
+        assert result["tables"][0]["headers"]==["Fee Type","Paid Amount","Due Date","Payment Date","Status"],result
+        result=run("conflicting_combined_course_code_not_guessed","marks",page("Internal Marks",table([
+            ["Subject Code and Name","Course Code","Exam","Obtained","Max Marks"],
+            ["PH101: Fixture physics","PH102","Quiz","0","10"],
+            ["CH101: Fixture chemistry","CH101","Quiz","1","10"],
+        ])))
+        assert result["ok"] and result["rejectedRows"]==1 and result["tables"][0]["rows"]==[
+            ["Fixture chemistry","CH101","Quiz","1","10"]],result
+
         result=run("outside_current_section","marks",page("Internal Marks","<h2>Fees</h2>"+marks))
         assert result=={"ok":False,"error":"section_unavailable"},result
         result=run("safe_static_layout_form","marks",page("Internal Marks","<form>"+marks+"</form>"))
