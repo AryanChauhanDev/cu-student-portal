@@ -1,181 +1,80 @@
-<img src="assets/banner.png" alt="CU Student Portal banner" width="100%" />
+<p align="center"><img src="assets/banner.png" alt="CU Student Portal banner" width="100%" /></p>
 
 <div align="center">
-<img src="https://skillicons.dev/icons?i=kotlin,androidstudio,git,github&theme=dark" alt="Kotlin, Android Studio, Git and GitHub" />
-<img src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://skillicons.dev/icons?i=rust,java,js,androidstudio,sqlite,git,github&theme=dark" alt="Rust, Java, JavaScript, Android, SQLite, Git and GitHub" />
+  <br>
+  <img src="https://img.shields.io/badge/Rust-primary%20implementation-B7410E?style=for-the-badge&logo=rust" alt="Rust primary implementation" />
+  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android" alt="Android 10 and newer" />
+  <img src="https://img.shields.io/badge/Status-test%20preview-orange?style=for-the-badge" alt="Test preview" />
 </div>
 
-# CU Student Portal
+# CU Student Portal — Rust rewrite
 
-An offline-first Android companion for Chandigarh University students — attendance
-with safe-to-miss prediction, timetable, marks performance radar, results/CGPA,
-and local modules for messages, date sheet, leaves, notices, fees, hostel & mess,
-and a digital ID reference card. Everything in one app, always available offline.
+An offline-first Android companion for Chandigarh University students. This
+branch contains an independent, Rust-first implementation alongside the
+preserved historical Kotlin application. It is not an official university app.
 
+**Start here:** [Rust implementation](rust-app/README.md) ·
+[Build instructions](rust-app/android/README.md) ·
+[Verification guide](rust-app/qa/README.md) ·
+[Device acceptance checklist](rust-app/qa/ANDROID_DEVICE_ACCEPTANCE.md)
 
-## Screenshots
+## What is implemented
 
-Select a screenshot to open it at full size. These are the Android app’s
-Compose screens rendered with Robolectric using sample data.
+- In-app official CUIMS sign-in and visible-section review, with manual CAPTCHA
+  and submission. The Rust app does not store or replay university passwords.
+- Account-bound imports for 12 academic sections, explicit confirmation before
+  saving, and accurate receipts for available, missing or rejected records.
+- Offline profile, attendance, timetable, marks, semester results and grade
+  information, with six modules and attendance forecasting.
+- Local record editors, encrypted backup, guarded data clearing and PIN/biometric
+  controls. Official records and hypothetical forecasts remain separate.
 
-<p align="center">
-  <a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="CUIMS login and optional auto-fill" width="240" /></a>
-  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Home with attendance, course and CGPA" width="240" /></a>
-  <a href="docs/screenshots/timetable.png"><img src="docs/screenshots/timetable.png" alt="Weekly timetable with rooms and teachers" width="240" /></a>
-</p>
+## Languages and architecture
 
-<p align="center">
-  <a href="docs/screenshots/marks.png"><img src="docs/screenshots/marks.png" alt="Marks and performance radar" width="240" /></a>
-  <a href="docs/screenshots/result.png"><img src="docs/screenshots/result.png" alt="Semester results and grade points" width="240" /></a>
-  <a href="docs/screenshots/lock.png"><img src="docs/screenshots/lock.png" alt="App lock PIN keypad" width="240" /></a>
-</p>
+| Language | Role | Tracked lines |
+| --- | --- | ---: |
+| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering, and tests | 25,837 |
+| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 7,742 |
+| JavaScript | Bounded visible-page extraction | 695 |
 
-Run `scripts/refresh-screenshots.sh` from a configured Android checkout to
-regenerate all six PNGs with Robolectric. Review the images and `git diff`
-before committing. Ordinary tests write to `app/build/screenshots`.
+Counts are physical lines in the standalone `rust-app/` subtree of the
+[verified source snapshot](https://github.com/AryanChauhanDev/cu-student-portal/commit/0c1ed9b94c35a8118a80707262e209b1b7739604),
+including tests and comments; they are not GitHub Linguist percentages. The
+complete rewrite subtree at that snapshot contains 43,323 text lines including
+configuration and documentation. No legacy Kotlin code is linked into the
+Rust preview.
 
-## Features
+## Verification snapshot
 
-- **Login-first, official portal** — "Login with CUIMS" opens the official
-  CUIMS page (`uims.cuchd.in` / `students.cuchd.in`) inside the app. Use the key icon for optional local password saving and filling.
-  Complete CAPTCHA and submit on the official page.
-- **Auto Sync and review** — after login, Auto Sync opens available academic
-  sections, reads visible records and reports which sections were saved. To
-  review a specific page, open it in CUIMS and tap **Review this page before
-  importing**. Paste-text import and local editing are also available.
-- **Home** — greeting and profile, course/mentor card, CGPA hide toggle, and
-  8 quick-action modules: Messages, Prediction, Date Sheet, Leaves, Notices,
-  Fees, Hostel & Mess, ID Card — all working local modules, no dead buttons.
-- **Subject cards** — animated attendance ring with target tick, "Safe to miss
-  N classes" / must-attend pill, attended/total, last-5 class dots, filter & sort.
-- **Prediction** — can-miss / must-attend calculation per subject and overall,
-  with a forecast slider. Targets default to 75% for basic subjects and 90%
-  for DCPD subjects, and are configurable in Settings.
-- **TimeTable** — Mon–Sat day pills with per-day class counts, class cards with
-  teacher name + E-code, group (GP-A/GP-All), Lecture/Tutorial/Practical/Lab
-  type pill, time range and block/room. Full add/edit/delete.
-- **Marks** — performance radar with average pill (tap a point for detail),
-  subjects/exams summary chips, expandable per-subject exam lists.
-- **Result** — semester selector, grades, SGPA/CGPA progression across semesters.
-- **Offline-first database** — Room (SQLite) is the single source of truth.
-  Screens render instantly from local data with no loading spinners; sync
-  updates the UI reactively in the background. See [DATABASE.md](DATABASE.md).
-- **Design** — muted academic palette (deep petrol teal + warm amber on ink),
-  Inter typography, spring-based motion, haptics, edge-to-edge layout,
-  dark ink theme and warm paper light theme.
-- **Backup** — export/import encrypted academic JSON through the
-  system file picker.
+Two complete local/offline rounds passed on the linked source snapshot:
 
-## Download & install
+| Scope | Each round |
+| --- | ---: |
+| Rust workspace | 246/246 |
+| Chromium synthetic UI checks | 121/121 |
+| Synthetic CUIMS sections saved and reopened | 12/12 |
+| Private-service JNI assertions | 339/339 |
+| Simulated Android scenarios | 8/8 |
+| QA parity tests | 10/10 |
 
-1. Download `CU-Student-Portal-v1.apk` from the
-   [GitHub Release](https://github.com/AryanChauhanDev/cu-student-portal/releases).
-2. Open the APK on your phone and allow **Install unknown apps** for your
-   browser/file manager when Android asks.
-3. Install and open the app. **Android 10 (API 29) or newer is required.**
-4. The APK is debug-signed (a sideload build, not a Play Store build), so
-   Play Protect may ask for confirmation — that is expected.
+Four-architecture debug packaging, JNI exports, APK signature and alignment
+were also checked. These results are separate, partly overlapping scopes.
+They do **not** establish physical-device behavior, live CUIMS, or 1,000
+consecutive release rounds.
 
-## How login & sync work
+## Android installation
 
-1. Open the app → Login screen → tap **Login with CUIMS**.
-2. The app attempts to fill your saved UID on a recognized official login
-   form. Tap Next if needed. To opt in on the password page, tap the key,
-   enter your password and choose **Save & enable auto-fill**. On later visits
-   the app tries the same UID and login form. If the form changes or is
-   unsupported, enter the password manually. Complete CAPTCHA and submit yourself.
-3. Auto Sync looks for the profile and academic sections after login.
-   The final report distinguishes saved sections from missing links, empty
-   responses, expired sessions and failed saves. You can stay in CUIMS and
-   open a missing page for manual extraction, or return Home. **Copy sync
-   status** copies section outcomes and the app version without profile or
-   academic record contents.
-4. From then on the app works fully offline from its local database.
-   Re-sync whenever you want fresh numbers; if the portal session expires,
-   just log in again in the app.
+The Rust preview targets Android 10+ and uses a separate package
+(`com.aryan.custudentportal.rustpreview`), so it does not replace the original
+app. [Releases](https://github.com/AryanChauhanDev/cu-student-portal/releases)
+include historical Kotlin builds; read each release's source, signing and
+test status before installing. Do not uninstall an existing app to work around
+a signing-certificate mismatch.
 
-## Offline sync verification
+## Historical reference
 
-- `./gradlew :app:testDebugUnitTest` tests parsing, Room persistence and Compose
-  screens.
-- `node scripts/check-login.mjs` tests the embedded login, navigation and
-  extraction scripts using local fixtures.
-- On macOS, `scripts/check-webkit.sh` runs the production sync coordinator
-  through a real, offline WebKit document. Set `KOTLIN_COMPILER_CLASSPATH` and
-  `KOTLIN_TEST_CLASSPATH` to existing local compiler and test library JARs.
-  The optional argument writes generic response fixtures to the specified file.
-  The test starts on a mentor-only dashboard and exercises collapsed menus,
-  delayed content, same-origin frames, and all 12 section types. The Room test
-  replays its captured responses. No live CUIMS data or credentials are used.
-
-## Privacy & security
-
-- Password saving is optional. The key icon saves a password for your UID
-  using AES-GCM with an Android Keystore key. Previously saved passwords
-  require a new opt-in for automatic filling. Use **Fill saved** on the
-  official password page, or **Forget saved password** to remove it.
-  Logout keeps local data. CAPTCHA and final submission stay manual.
-- Room and DataStore live in app-private storage. Android backup and device
-  transfer are disabled in the manifest and extraction rules. Manual exports
-  use a separate backup passphrase and AES-GCM. Keep the passphrase safe.
-  Old plain JSON files can still be imported. Backups exclude login credentials.
-- Auto Sync imports detected sections automatically. Manual extraction offers
-  review. Missing sections may retain older local data.
-
-- **App PIN lock (v1.3):** optional 4-6 digit PIN protects local data if the
-  phone is stolen. The PIN is stored only as a salted PBKDF2 hash, never plain.
-  Optional biometric unlock, re-lock after a background timeout, and
-  **5 wrong PIN attempts wipe all local data** (database, profile/UID, CUIMS
-  session, files). The failed-attempt counter survives app restarts.
-- **Root check (v1.3):** on a rooted device the app refuses to show data
-  (best-effort detection; data is not deleted, unroot and reopen).
-- Screenshots are blocked on the lock and login screens; a Settings toggle
-  can block them across the whole app.
-
-## Tech stack
-
-- **Kotlin** + **Jetpack Compose** (Material 3), single-activity architecture
-- **Room** (SQLite) offline-first database with Flow-based reactive UI
-- **DataStore** for profile/settings, ViewModel + StateFlow
-- `minSdk 29` (Android 10), `targetSdk 35`, `compileSdk 36`
-- Unit tests for prediction math and portal parsing; Compose screenshot renders
-
-## Database
-
-Room is the single source of truth: normalized schema with foreign keys,
-indices on hot queries, unique keys for de-duplication, WAL mode, and SQL
-aggregates for attendance percentages, safe-to-miss inputs, radar averages
-and CGPA. Sync merges incrementally — portal totals win, manual records are
-never wiped, and every import records its provenance. Full schema and design
-notes: [DATABASE.md](DATABASE.md).
-
-## Build from source
-
-Requirements: JDK 17 or 21 and the Android SDK (platform 36).
-
-```bash
-./gradlew assembleDebug        # build the debug APK
-./gradlew testDebugUnitTest    # run unit tests
-```
-
-For the optional Rust attendance engine, use stable Rust with
-`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android`
-and NDK r27c under `ANDROID_HOME` on macOS or Linux. Run
-`./gradlew -PrustForecast=true assembleDebug`. Android-only builds use Kotlin.
-
-The APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
-GitHub Actions workflows for CI build/test and tag-based releases are in
-`.github/workflows/`.
-
-## Roadmap & honest limits
-
-- Sync extraction depends on the CUIMS page layout. If the portal changes its
-  pages, extraction may need an update; paste-text import
-  keep working regardless.
-- There is no background auto-sync — syncing is a deliberate tap, so the app
-  never touches the portal without you.
-- The release APK is debug-signed and larger than a Play Store build would be.
-  A signed release build and store publishing are future work.
-- Planned: security pack (domain lock, biometric app lock, encrypted
-  database), richer result analytics, and reminder notifications.
-
+The original Kotlin/Compose source and its screenshots remain available at
+[`bd6bf45`](https://github.com/AryanChauhanDev/cu-student-portal/tree/bd6bf45332a21a916d0a719953285b437ac0ba9e).
+The historical [README](https://github.com/AryanChauhanDev/cu-student-portal/blob/bd6bf45332a21a916d0a719953285b437ac0ba9e/README.md)
+describes that app, not the Rust preview.

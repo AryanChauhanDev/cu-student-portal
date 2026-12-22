@@ -39,7 +39,8 @@ class ReleaseSourceTests(unittest.TestCase):
     def test_remote_source_accepts_fresh_clone_without_unpublished_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = audit(self.clone(Path(tmp)))
-            self.assertEqual(result["legacy_unchanged_paths"], 80)
+            self.assertEqual(result["legacy_unchanged_paths"], 79)
+            self.assertEqual(result["legacy_documentation_updated_paths"], ["README.md"])
             self.assertEqual(result["baseline_named_methods"], 81)
             self.assertEqual(result["obligations"], 32)
             self.assertEqual(result["source_dispositions"], {"implemented_connected": 28, "device_evidence_only": 3, "deliberate_difference": 1})

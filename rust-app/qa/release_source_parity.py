@@ -16,7 +16,9 @@ from parity import PIN, git, git_tree, json_file, verify_inventory
 
 REFERENCE_RELEASE_SOURCE = "0da40c19c8aa24eaaabbb090311a7577eab24198"
 # Includes the reviewed offline-session Marks assertions; no fixture exemption.
-RELEASE_INPUT_SHA256 = "14fd2745a7f70a866aef4d6909dd59e4069e26bd50dd558de03ce4fd0c22daff"
+RELEASE_INPUT_SHA256 = "fa1f385b506d1a6d090f788800fbd814c1c7664a8c7704ef276b39e5b3458c2e"
+# Root README is the sole approved legacy-documentation refresh; exact blob pinned.
+PROJECT_README_BLOB = "c05ee7265bf2a360c55f19b3bea4d1027230cc58"
 SELF_FILES = frozenset({
     "rust-app/qa/release_source_parity.py",
     "rust-app/qa/test_release_source_parity.py",
@@ -103,7 +105,9 @@ def audit(repo):
         raise ValueError("only bd6bf45 is the accepted baseline")
     legacy = verify_inventory(repo, baseline)
     candidate = git_tree(repo, head)
-    if {p: data for p, data in candidate.items() if not p.startswith("rust-app/")} != legacy:
+    expected_legacy = dict(legacy)
+    expected_legacy["README.md"] = ("100644", "blob", PROJECT_README_BLOB)
+    if {p: data for p, data in candidate.items() if not p.startswith("rust-app/")} != expected_legacy:
         raise ValueError("legacy source paths, bytes, or modes differ")
     git(repo, "merge-base", "--is-ancestor", PIN, head)
     digest, count = inputs_sha256(candidate)
@@ -122,6 +126,8 @@ def audit(repo):
             if needle not in docs[path]:
                 raise ValueError(f"missing exact source anchor: {path}::{needle}")
     manifest = ET.fromstring(docs[A+"src/main/AndroidManifest.xml"])
+    if (manifest.get(ANDROID+"versionName") != "1.8" or manifest.get(ANDROID+"versionCode") != "8"):
+        raise ValueError("Android preview version differs")
     if manifest.attrib.get("package") != "com.aryan.custudentportal.rustpreview":
         raise ValueError("legacy and preview package identity must be distinct")
     sdk = manifest.find("uses-sdk")
@@ -144,7 +150,7 @@ def audit(repo):
     dispositions = {row: EXCEPTIONS.get(row, "implemented_connected") for row in ids}
     return {
         "candidate": head, "tree": tree, "reference_release_source": REFERENCE_RELEASE_SOURCE, "baseline": PIN,
-        "release_inputs_sha256": digest, "release_inputs_tracked": count, "legacy_unchanged_paths": len(legacy),
+        "release_inputs_sha256": digest, "release_inputs_tracked": count, "legacy_unchanged_paths": len(legacy) - 1, "legacy_documentation_updated_paths": ["README.md"],
         "baseline_named_methods": len(baseline["source_test_cases"]), "visual_reference_count": len(baseline["image_references"]),
         "named_source_anchor_checks": sum(map(len, ANCHORS.values())),
         "obligations": len(ids), "source_dispositions": dict(Counter(dispositions.values())),

@@ -1,5 +1,9 @@
 # CU Student Portal — Rust Android implementation
 
+![Primary language: Rust](https://img.shields.io/badge/Primary-Rust-B7410E?logo=rust) ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android) ![Status: test preview](https://img.shields.io/badge/Status-test%20preview-orange)
+
+The standalone source at [0c1ed9b](https://github.com/AryanChauhanDev/cu-student-portal/commit/0c1ed9b94c35a8118a80707262e209b1b7739604) contains 25,837 Rust lines (80 files), 7,742 Java lines and 695 JavaScript lines, including tests and comments. [See the project overview](../README.md) for the two-round verification snapshot.
+
 [Reference source: `bd6bf45`](https://github.com/AryanChauhanDev/cu-student-portal/tree/bd6bf45332a21a916d0a719953285b437ac0ba9e). This is a separate application, not a Rust wrapper around the Kotlin product. The original source remains alongside it as the behavioral reference. The preview package, `com.aryan.custudentportal.rustpreview`, does not replace the original or read its sandbox.
 
 ## Following a record from portal to phone storage
