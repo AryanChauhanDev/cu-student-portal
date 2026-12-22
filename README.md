@@ -30,11 +30,13 @@ preserved historical Kotlin application. It is not an official university app.
 - Local record editors, encrypted backup, guarded data clearing and PIN/biometric
   controls. Official records and hypothetical forecasts remain separate.
 
-## Redesigned Rust UI preview
+## Redesigned Rust UI — latest premium preview
 
-The new development UI retains the familiar CU layout with clearer attendance,
-quicker module access, more readable cards, original interface icons, responsive
-navigation and reduced-motion support. Optional, original code-designed click
+The refined development UI retains the familiar CU layout with compact
+academic overview, real attendance rings and target markers, a time-first
+timetable, a complete course-name chart key, direct semester selection, and
+purpose-specific campus tools. Navigation and original interface icons stay
+consistent, with stationary tap targets and reduced-motion support. Optional, original code-designed click
 sounds can be enabled in Settings; the system mute and accessibility settings
 remain in control. The published v1.8 APK is unchanged.
 
@@ -43,35 +45,37 @@ The following gallery is generated from the actual development renderer using
 These are not physical Android screenshots or a live CUIMS session.
 
 <p align="center">
-  <a href="rust-app/docs/ui-preview/login.png"><img src="rust-app/docs/ui-preview/login.png" alt="Login — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/home.png"><img src="rust-app/docs/ui-preview/home.png" alt="Home — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/timetable.png"><img src="rust-app/docs/ui-preview/timetable.png" alt="Timetable — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/login.png"><img src="rust-app/docs/ui-premium/login.png" alt="Login — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/home.png"><img src="rust-app/docs/ui-premium/home.png" alt="Home — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/timetable.png"><img src="rust-app/docs/ui-premium/timetable.png" alt="Timetable — synthetic redesigned preview" width="195" /></a>
 </p>
 <p align="center">
-  <a href="rust-app/docs/ui-preview/marks.png"><img src="rust-app/docs/ui-preview/marks.png" alt="Marks — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/results.png"><img src="rust-app/docs/ui-preview/results.png" alt="Results — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/prediction.png"><img src="rust-app/docs/ui-preview/prediction.png" alt="Prediction — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/marks.png"><img src="rust-app/docs/ui-premium/marks.png" alt="Marks — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/results.png"><img src="rust-app/docs/ui-premium/results.png" alt="Results — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/prediction.png"><img src="rust-app/docs/ui-premium/prediction.png" alt="Prediction — synthetic redesigned preview" width="195" /></a>
 </p>
 <p align="center">
-  <a href="rust-app/docs/ui-preview/subject-1.png"><img src="rust-app/docs/ui-preview/subject-1.png" alt="Subject details — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/forecast.png"><img src="rust-app/docs/ui-preview/forecast.png" alt="Forecast — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/scenario.png"><img src="rust-app/docs/ui-preview/scenario.png" alt="Attendance what-if — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/subject-1.png"><img src="rust-app/docs/ui-premium/subject-1.png" alt="Subject details — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/forecast.png"><img src="rust-app/docs/ui-premium/forecast.png" alt="Forecast — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/scenario.png"><img src="rust-app/docs/ui-premium/scenario.png" alt="Attendance what-if — synthetic redesigned preview" width="195" /></a>
 </p>
 <p align="center">
-  <a href="rust-app/docs/ui-preview/messages.png"><img src="rust-app/docs/ui-preview/messages.png" alt="Messages — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/datesheet.png"><img src="rust-app/docs/ui-preview/datesheet.png" alt="Date Sheet — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/leaves.png"><img src="rust-app/docs/ui-preview/leaves.png" alt="Leaves — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/messages.png"><img src="rust-app/docs/ui-premium/messages.png" alt="Messages — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/datesheet.png"><img src="rust-app/docs/ui-premium/datesheet.png" alt="Date Sheet — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/leaves.png"><img src="rust-app/docs/ui-premium/leaves.png" alt="Leaves — synthetic redesigned preview" width="195" /></a>
 </p>
 <p align="center">
-  <a href="rust-app/docs/ui-preview/notices.png"><img src="rust-app/docs/ui-preview/notices.png" alt="Notices — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/fees.png"><img src="rust-app/docs/ui-preview/fees.png" alt="Fees — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/hostel.png"><img src="rust-app/docs/ui-preview/hostel.png" alt="Hostel &amp; Mess — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/notices.png"><img src="rust-app/docs/ui-premium/notices.png" alt="Notices — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/fees.png"><img src="rust-app/docs/ui-premium/fees.png" alt="Fees — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/hostel.png"><img src="rust-app/docs/ui-premium/hostel.png" alt="Hostel &amp; Mess — synthetic redesigned preview" width="195" /></a>
 </p>
 <p align="center">
-  <a href="rust-app/docs/ui-preview/idcard.png"><img src="rust-app/docs/ui-preview/idcard.png" alt="ID Card — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/more.png"><img src="rust-app/docs/ui-preview/more.png" alt="More — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-preview/settings.png"><img src="rust-app/docs/ui-preview/settings.png" alt="Settings — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/idcard.png"><img src="rust-app/docs/ui-premium/idcard.png" alt="ID Card — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/more.png"><img src="rust-app/docs/ui-premium/more.png" alt="More — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-premium/settings.png"><img src="rust-app/docs/ui-premium/settings.png" alt="Settings — synthetic redesigned preview" width="195" /></a>
 </p>
+
+The [first redesigned preview screenshots](rust-app/docs/ui-preview) remain archived for comparison.
 
 ## Published v1.8 app screenshots
 
@@ -94,20 +98,19 @@ Select any screenshot to open it at full size.
 
 | Language | Role | Tracked lines |
 | --- | --- | ---: |
-| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering, and tests | 25,837 |
-| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 7,742 |
+| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 26,735 |
+| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 8,386 |
 | JavaScript | Bounded visible-page extraction | 695 |
+| CSS | Responsive, accessible, hand-authored interface and motion | 2,318 |
 
-Counts are physical lines in the standalone `rust-app/` subtree of the
-[verified source snapshot](https://github.com/AryanChauhanDev/cu-student-portal/commit/0c1ed9b94c35a8118a80707262e209b1b7739604),
-including tests and comments; they are not GitHub Linguist percentages. The
-complete rewrite subtree at that snapshot contains 43,323 text lines including
-configuration and documentation. No legacy Kotlin code is linked into the
-Rust preview.
+These physical source line counts are for the premium development preview's
+tracked `rust-app/` subtree, including tests and comments. They are not GitHub
+Linguist percentages. The original Kotlin app remains in its own subtree and
+is not linked into this Rust preview.
 
 ## Verification snapshot
 
-Two complete local/offline rounds passed on the linked source snapshot:
+The earlier [verified rewrite snapshot](https://github.com/AryanChauhanDev/cu-student-portal/commit/0c1ed9b94c35a8118a80707262e209b1b7739604) passed two complete local/offline rounds. These historical counts are not a claim of premium-preview acceptance:
 
 | Scope | Each round |
 | --- | ---: |

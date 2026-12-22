@@ -16,9 +16,9 @@ from parity import PIN, git, git_tree, json_file, verify_inventory
 
 REFERENCE_RELEASE_SOURCE = "0da40c19c8aa24eaaabbb090311a7577eab24198"
 # Includes the reviewed offline-session Marks assertions; no fixture exemption.
-RELEASE_INPUT_SHA256 = "b330422856dd98cc69f289294bff9be90ba4d2559c5f5e179eedb7a412ba1684"
+RELEASE_INPUT_SHA256 = "5492246b313d49f8086efc0ea831f5e150ac127af2279b7d77eb82b625b5f246"
 # Root README is the sole approved legacy-documentation refresh; exact blob pinned.
-PROJECT_README_BLOB = "307f2e2c1d5f92f6d512ef18825a430efb33b257"
+PROJECT_README_BLOB = "a54084bbe37e7c3628d33ac23e35f2303e26c68c"
 SELF_FILES = frozenset({
     "rust-app/qa/release_source_parity.py",
     "rust-app/qa/test_release_source_parity.py",
