@@ -21,14 +21,22 @@ spec.loader.exec_module(capture_module)
 
 def verify_storage(root):
     for label in ("first", "different"):
-        files = list((root / label).glob("academic-*.db"))
-        if len(files) != 1:
-            raise AssertionError("expected a single seeded academic database per confirmed account")
+        scope = root / label
+        files = list(scope.glob("cuims-*.sqlite"))
+        if (len(files) != 1 or not re.fullmatch(r"cuims-[0-9a-f]{32}\.sqlite", files[0].name)
+                or files[0].is_symlink() or any(scope.glob("academic-*"))
+                or any(scope.glob("cuims-*.sqlite-*"))):
+            raise AssertionError("expected one owner-bound CUIMS database, without mixed cache or sidecars")
         with closing(sqlite3.connect(files[0].resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            if (db.execute("SELECT slot, lower(hex(binding)) FROM cuims_authority").fetchall()
+                    != [(1, files[0].stem.removeprefix("cuims-"))]
+                    or db.execute("PRAGMA application_id").fetchone() != (0x43554F31,)
+                    or db.execute("PRAGMA journal_mode").fetchone() != ("delete",)):
+                raise AssertionError("SQLite file is not the exact CUIMS owner namespace")
             rows = db.execute("SELECT name,baseAttended,baseTotal,source FROM subjects ORDER BY name").fetchall()
             if rows != [("Synthetic Art", 8, 10, "cuims-webview"), ("Synthetic Science", 0, 5, "cuims-webview")]:
                 raise AssertionError("unexpected post-read SQLite contents")
-            if db.execute("SELECT count(*) FROM sync_log WHERE detail=',Attendance,' AND count=2").fetchone() != (1,):
+            if db.execute("SELECT source,detail,count FROM sync_log").fetchall() != [("cuims-webview", ",Attendance,", 2)]:
                 raise AssertionError("expected one real seed receipt, no offline read receipt or mutation")
     if any((root / "unbound").iterdir()):
         raise AssertionError("offline unlock created state without a confirmed account")
@@ -66,7 +74,7 @@ def main():
                 print(process.stderr)
             raise RuntimeError("actual offline read JNI was not verified")
         count = re.fullmatch(r"OfflineSessionJni: (\d+) checks passed; subjects=(true|false); sqlite-sidecars=(\d+)", process.stdout.strip())
-        if not count or not int(count[1]):
+        if not count or not int(count[1]) or int(count[3]) != 0:
             raise RuntimeError("host read receipt missing")
         verify_storage(private)
         subjects = count[2] == "true"

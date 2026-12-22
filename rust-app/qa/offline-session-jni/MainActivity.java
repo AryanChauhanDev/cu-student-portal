@@ -185,22 +185,10 @@ public final class MainActivity {
             nativeEndOfflineSession(other);
             if (freshProcessScope != 0) nativeEndOfflineSession(freshProcessScope);
         }
-        Map<String,String> afterA = disk(a);
-        int sidecars = 0;
-        for (String entry : new java.util.TreeSet<>(afterA.keySet())) {
-            if (!beforeA.containsKey(entry)
-                    && entry.matches("academic-[0-9a-f]{32}\\.db-(shm|wal)")) {
-                if (entry.endsWith("-wal")) {
-                    yes(Files.size(a.resolve(entry)) == 0, "read-only SQLite WAL sidecar contains no frames");
-                }
-                afterA.remove(entry);
-                sidecars++;
-            }
-        }
-        yes(afterA.equals(beforeA), "first persistent academic database and registry byte-identical across offline reads");
+        yes(disk(a).equals(beforeA), "CUIMS database, registry and entire file inventory byte-identical across offline reads");
         yes(disk(b).equals(beforeB), "other account database and registry byte-identical");
         noFiles(empty, "no account or files spawned by failed unlock");
         System.out.println("OfflineSessionJni: " + assertions + " checks passed; subjects="
-            + subjectsRouteRendersLiveStore + "; sqlite-sidecars=" + sidecars);
+            + subjectsRouteRendersLiveStore + "; sqlite-sidecars=0");
     }
 }

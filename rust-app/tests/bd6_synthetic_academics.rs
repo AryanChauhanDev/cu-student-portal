@@ -1,21 +1,26 @@
 //! Differential against bd6bf45's two frozen synthetic source fixtures.
 //! No old Kotlin invoked: these are source-fixture contract comparisons, not a
 //! shared WebKit/WebView execution or actual portal/device parity claim.
+use cu_portal::account_alias::existing_binding;
 use cu_portal::account_view::read_current;
-use cu_portal::persistence::{capture_visible_attendance, store_section, AcademicStore};
+use cu_portal::persistence::{capture_visible_attendance, store_section};
+use cu_portal::section_review::SectionReviewSession;
 use cu_portal::sync::{
-    parse_profile_grid, parse_structured_table, Capture, Context, Coordinator, Mode, Outcome,
-    Record, Section, StudentScope,
+    parse_profile_grid, parse_structured_table, Capture, Context, Record, Section, StudentScope,
 };
-use cu_store::{ScopedStore, SectionObservation};
+use cu_store::{AttendanceInput, ScopedStore, SectionObservation};
 use cu_ui_model::{Module, Route, SecuritySettings, Shell};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+#[path = "support/reviewed_cuims.rs"]
+mod reviewed_cuims;
+use reviewed_cuims::{visible_fixture, ORIGIN as OFFICIAL, STUDENT};
 
 const SOURCE_BUNDLE: &str = include_str!("../../app/src/test/resources/browser-responses.json");
 const VISIBLE_PAGES: &str = include_str!("../../app/src/test/resources/portal-pages.json");
-const OFFICIAL: &str = "https://students.cuchd.in";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Temp(PathBuf);
@@ -160,6 +165,34 @@ fn decode_response(section: Section, context: Context, frozen: &Value) -> Captur
         observed_semester.as_deref(),
     )
 }
+/// These fixed aliases describe only the pinned synthetic fixture columns.
+/// The strict wire still validates all headers, account and row values.
+fn reviewed_browser_fixture(section: Section, frozen: &Value) -> String {
+    let decoded = nested(&frozen[section.label()]);
+    let cells = table(&decoded["tables"][0]);
+    let headers: Vec<_> = cells[0]
+        .iter()
+        .map(|h| match (section, *h) {
+            (_, "Course Name" | "Course Title") => "Subject",
+            (Section::Timetable, "Faculty Name") => "Teacher",
+            (Section::Timetable, "Type") => "Class Type",
+            (Section::Marks, "Exam") => "Exam Name",
+            (Section::Marks, "Obtained") => "Marks Obtained",
+            (Section::DateSheet, "Time") => "Exam Time",
+            (Section::Notices, "Date") => "Posted Date",
+            (Section::HostelMess, "Hostel Name") => "Hostel",
+            (Section::HostelMess, "Room No") => "Details",
+            (Section::Fees, "Amount") => "Total Amount",
+            (_, other) => other,
+        })
+        .collect();
+    let data: Vec<_> = cells[1..].iter().map(Vec::as_slice).collect();
+    let semester = (section == Section::Result).then(|| {
+        assert_eq!(decoded["semester_filter"], true);
+        decoded["semester"].as_u64().unwrap().to_string()
+    });
+    visible_fixture(section, &headers, &data, semester.as_deref())
+}
 fn context() -> (StudentScope, Context) {
     let binding = StudentScope::from_local_binding([56; 16]).unwrap();
     (
@@ -222,38 +255,38 @@ fn all_twelve_pinned_sections_match_frozen_browser_and_visible_page_records() {
 #[test]
 fn eleven_representable_browser_sections_reopen_with_independent_receipts_and_scoped_ui() {
     let wire: Value = serde_json::from_str(SOURCE_BUNDLE).unwrap();
-    let (binding, context) = context();
-    let alias = binding.storage_binding();
+    let (_, context) = context();
     let temp = Temp::new();
     let mut receipts = Vec::new();
+    let now = Instant::now();
+    let mut review = SectionReviewSession::default();
     for (index, section) in Section::ALL.into_iter().enumerate() {
         let Some(store_kind) = store_section(section) else {
             assert_eq!(
                 section,
                 Section::Profile,
-                "only profile is deliberately excluded from durable comparison"
+                "only profile is deliberately excluded from durable table comparison"
             );
             continue;
         };
         let at = 1000 + index as i64;
+        let generation = index as u64 + 1;
         let expected = if section == Section::Marks { 2 } else { 1 };
-        let mut store = AcademicStore::open(&temp.0, alias, at).unwrap();
-        let mut review = Coordinator::new(binding, Mode::ReviewCurrentPage(section));
-        let request = review.request(context).unwrap();
-        review
-            .receive(request, context, decode_response(section, context, &wire))
-            .unwrap();
-        review.commit(context, &mut store).unwrap();
-        assert_eq!(
-            review.outcome(section),
-            Some(Outcome::Saved { rows: expected }),
-            "{}",
-            section.label()
-        );
+        assert_rows(decode_response(section, context, &wire), section, expected);
+        let raw = reviewed_browser_fixture(section, &wire);
+        let preview = review.begin(section, OFFICIAL, generation, &raw, now).unwrap();
+        assert_eq!(preview.lines.len(), expected, "{}", section.label());
+        assert_eq!(preview.withheld, 0);
+        assert!(preview.lines.iter().flatten().all(|value| !value.contains(STUDENT)));
+        let receipt = review.confirm(section, OFFICIAL, generation, &raw, &temp.0, at, now).unwrap();
+        assert_eq!((receipt.saved, receipt.offered, receipt.withheld), (expected, expected, 0));
+        assert!(!receipt.cgpa_saved);
         receipts.push((store_kind, at, expected));
     }
     assert_eq!(receipts.len(), 11);
-    let db = ScopedStore::open_private(&temp.0, alias).unwrap();
+    let alias = existing_binding(&temp.0, STUDENT).unwrap().unwrap();
+    let binding = StudentScope::from_local_binding(alias).unwrap();
+    let db = ScopedStore::open_cuims_read_only(&temp.0, alias).unwrap();
     for (kind, at, expected) in receipts {
         assert_eq!(
             db.section_observation(alias, kind).unwrap(),
@@ -273,8 +306,17 @@ fn eleven_representable_browser_sections_reopen_with_independent_receipts_and_sc
         true,
     );
     assert!(shell.go(Route::Subjects));
+    // A legacy room file may even contain historical rows labelled as portal
+    // data. The official-only view rejects it for the same student regardless.
+    let mut mixed = ScopedStore::open_private(&temp.0, alias).unwrap();
+    mixed.commit_attendance(alias, &[("legacy-only", AttendanceInput {
+        name: "Legacy-only fixture", code: "L001", attended: 10, total: 10,
+    })], 3000).unwrap();
+    assert_eq!(mixed.summaries(alias).unwrap().len(), 1);
+    assert!(read_current(&mixed, &shell, binding).is_err());
     let subjects = read_current(&db, &shell, binding).unwrap();
     let rows = subjects.subjects.unwrap();
+    assert_eq!(rows.len(), 1, "mixed legacy subjects must never leak into the new store");
     assert_eq!(
         (rows[0].name.as_str(), rows[0].attendance),
         ("Algorithms", Some((8, 10)))
@@ -336,25 +378,32 @@ fn eleven_representable_browser_sections_reopen_with_independent_receipts_and_sc
 
 #[test]
 fn visible_fee_pairs_and_due_only_make_it_through_real_adapter_without_invention() {
-    use cu_portal::sync::OfficialStore;
     let t = Temp::new();
-    let (scope, ctx) = context();
-    let mut db = AcademicStore::open(&t.0, scope.storage_binding(), 1).unwrap();
+    let (_, ctx) = context();
     let grid = vec![
         vec!["Fee Type", "Total Amount", "Paid Amount", "Balance"],
         vec!["Fixture A", "", "", "0.00"],
         vec!["Fixture B", "125.00", "", "20.50"],
         vec!["Fixture C", "", "12.00", "0.00"],
     ];
-    let rows = assert_rows(parse(Section::Fees, ctx, &grid, None), Section::Fees, 3);
-    assert_eq!(
-        db.commit_visible(scope, Section::Fees, &rows)
-            .unwrap()
-            .len(),
-        3
+    assert_rows(parse(Section::Fees, ctx, &grid, None), Section::Fees, 3);
+    let rows: Vec<_> = grid[1..].iter().map(Vec::as_slice).collect();
+    let raw = visible_fixture(
+        Section::Fees,
+        &["Fee Type", "Total Amount", "Paid Amount", "Due Amount"],
+        &rows,
+        None,
     );
-    drop(db);
-    let db = ScopedStore::open_existing_read_only(&t.0, scope.storage_binding()).unwrap();
+    let mut review = SectionReviewSession::default();
+    let now = Instant::now();
+    let preview = review.begin(Section::Fees, OFFICIAL, 1, &raw, now).unwrap();
+    assert_eq!(preview.lines.len(), 3);
+    assert_eq!(existing_binding(&t.0, STUDENT).unwrap(), None);
+    let receipt = review.confirm(Section::Fees, OFFICIAL, 1, &raw, &t.0, 1, now).unwrap();
+    assert_eq!((receipt.saved, receipt.offered, receipt.withheld), (3, 3, 0));
+    let alias = existing_binding(&t.0, STUDENT).unwrap().unwrap();
+    let scope = StudentScope::from_local_binding(alias).unwrap();
+    let db = ScopedStore::open_cuims_read_only(&t.0, alias).unwrap();
     let mut shell = Shell::new();
     shell.set_rooted(false);
     shell.hydrate(

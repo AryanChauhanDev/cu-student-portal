@@ -1,8 +1,20 @@
-use cu_portal::academics::Attendance;
-use cu_portal::persistence::{capture_visible_attendance, AttendanceStore};
-use cu_portal::sync::{Advance, Context, Coordinator, Mode, Outcome, Section, StudentScope};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use cu_portal::{
+    account_alias::existing_binding,
+    academics::Attendance,
+    section_review::{Error, SectionReviewSession},
+    sync::{Section, StudentScope},
+};
+use cu_store::ScopedStore;
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Instant,
+};
+
+#[path = "support/reviewed_cuims.rs"]
+mod reviewed_cuims;
+use reviewed_cuims::{visible_fixture, ORIGIN, STUDENT};
+
 static ID: AtomicU64 = AtomicU64::new(1);
 struct Temp(PathBuf);
 impl Temp {
@@ -25,62 +37,34 @@ impl Drop for Temp {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
-fn grid(lines: &[&[&str]]) -> Vec<Vec<String>> {
-    lines
-        .iter()
-        .map(|r| r.iter().map(|s| s.to_string()).collect())
-        .collect()
-}
-fn context(s: StudentScope, doc: u64) -> Context {
-    Context::new(
-        "https://students.cuchd.in",
-        "https://students.cuchd.in",
-        s,
-        doc,
-    )
-    .unwrap()
-}
-
 #[test]
 fn actual_commit_reopen_forecast_and_wrong_account_boundary() {
     let temp = Temp::new();
-    let a = [1; 16];
-    let b = [2; 16];
-    let student = StudentScope::from_local_binding(a).unwrap();
-    let other = StudentScope::from_local_binding(b).unwrap();
-    let doc = context(student, 7);
-    let mut coord = Coordinator::new(student, Mode::ReviewCurrentPage(Section::Attendance));
-    let mut store = AttendanceStore::open(&temp.0, a, 1_000).unwrap();
-    let req = coord.request(doc).unwrap();
-    let table = grid(&[
+    let other_binding = [2; 16];
+    let other = StudentScope::from_local_binding(other_binding).unwrap();
+    let now = Instant::now();
+    let mut review = SectionReviewSession::default();
+    let raw = visible_fixture(
+        Section::Attendance,
+        &["Subject", "Course Code", "Present", "Total", "Attendance %"],
         &[
-            "Course Name",
-            "Course Code",
-            "Present",
-            "Total",
-            "Attendance %",
+            &["Algorithms", "CS101", "8", "10", "80%"],
+            &["Systems", "", "27", "34", "79.4%"],
+            &["Unknown", "", "", "", "90%"],
         ],
-        &["Algorithms", "CS101", "8", "10", "80%"],
-        &["Systems", "", "27", "34", "79.4%"],
-        &["Unknown", "", "", "", "90%"],
-    ]);
-    let (origin, cap) = capture_visible_attendance(doc, &table);
-    assert_eq!(coord.receive(req, origin, cap), Ok(Advance::ReadyToSave));
-    assert!(store.summaries(student).unwrap().is_empty());
-    assert_eq!(coord.review(Section::Attendance).unwrap().len(), 2);
-    coord.commit(doc, &mut store).unwrap();
-    assert_eq!(
-        coord.outcome(Section::Attendance),
-        Some(Outcome::Partial {
-            saved: 2,
-            offered: 2
-        })
+        None,
     );
-    assert!(!coord.copyable_status().contains("Algorithms"));
-    drop(store);
-    let reopened = AttendanceStore::open(&temp.0, a, 1_001).unwrap();
-    assert!(reopened.summaries(other).is_err());
-    let data = reopened.summaries(student).unwrap();
+    let staged = review.begin(Section::Attendance, ORIGIN, 7, &raw, now).unwrap();
+    assert_eq!(existing_binding(&temp.0, STUDENT).unwrap(), None);
+    assert!(staged.lines.iter().flatten().all(|v| !v.contains(STUDENT)));
+    assert_eq!((staged.lines.len(), staged.withheld), (2, 1));
+    let receipt = review.confirm(Section::Attendance, ORIGIN, 7, &raw, &temp.0, 1_000, now).unwrap();
+    assert_eq!((receipt.saved, receipt.offered, receipt.withheld), (2, 2, 1));
+
+    let alias = existing_binding(&temp.0, STUDENT).unwrap().unwrap();
+    let reopened = ScopedStore::open_cuims_read_only(&temp.0, alias).unwrap();
+    assert!(reopened.summaries(other.storage_binding()).is_err());
+    let data = reopened.summaries(alias).unwrap();
     assert_eq!(data.len(), 2);
     assert_eq!(data[0].code, "CS101");
     assert_eq!(data[1].code, "");
@@ -92,70 +76,56 @@ fn actual_commit_reopen_forecast_and_wrong_account_boundary() {
     .forecast(75)
     .unwrap();
     assert_eq!(predicted.can_miss, 2);
-    assert!(AttendanceStore::open(&temp.0, b, 1_002)
+    assert!(ScopedStore::open_cuims_read_only(&temp.0, other_binding)
         .unwrap()
-        .summaries(other)
+        .summaries(other_binding)
         .unwrap()
         .is_empty());
 }
+
 #[test]
 fn changed_document_never_writes_old_review_to_sqlite() {
     let temp = Temp::new();
-    let binding = [3; 16];
-    let s = StudentScope::from_local_binding(binding).unwrap();
-    let mut db = AttendanceStore::open(&temp.0, binding, 100).unwrap();
-    let mut c = Coordinator::new(s, Mode::ReviewCurrentPage(Section::Attendance));
-    let d = context(s, 1);
-    let req = c.request(d).unwrap();
-    let (d, cap) = capture_visible_attendance(
-        d,
-        &grid(&[&["Subject", "Present", "Total"], &["Networks", "0", "10"]]),
+    let mut review = SectionReviewSession::default();
+    let now = Instant::now();
+    let raw = visible_fixture(
+        Section::Attendance,
+        &["Subject", "Present", "Total"],
+        &[&["Networks", "0", "10"]],
+        None,
     );
-    c.receive(req, d, cap).unwrap();
-    assert!(c.commit(context(s, 2), &mut db).is_err());
-    assert!(db.summaries(s).unwrap().is_empty());
+    review.begin(Section::Attendance, ORIGIN, 1, &raw, now).unwrap();
+    assert_eq!(
+        review.confirm(Section::Attendance, ORIGIN, 2, &raw, &temp.0, 100, now),
+        Err(Error::Stale)
+    );
+    assert_eq!(existing_binding(&temp.0, STUDENT).unwrap(), None);
+    assert!(std::fs::read_dir(&temp.0).unwrap().next().is_none());
 }
+
 #[test]
 fn structured_sections_commit_to_disk_and_visible_pages_read_only_the_current_account() {
     use cu_portal::account_view::read_current;
-    use cu_portal::persistence::AcademicStore;
-    use cu_portal::sync::{parse_structured_table, Capture};
-    use cu_store::ScopedStore;
     use cu_ui_model::{Module, Route, SecuritySettings, Shell};
     let temp = Temp::new();
-    let b = [5; 16];
-    let s = StudentScope::from_local_binding(b).unwrap();
-    let page = context(s, 19);
-    let mut db = AcademicStore::open(&temp.0, b, 1234).unwrap();
-    fn run(
-        db: &mut AcademicStore,
-        s: StudentScope,
-        page: Context,
-        sec: Section,
-        data: Capture,
-    ) -> Option<Outcome> {
-        let mut c = Coordinator::new(s, Mode::ReviewCurrentPage(sec));
-        let req = c.request(page).unwrap();
-        c.receive(req, page, data).unwrap();
-        c.commit(page, db).unwrap();
-        c.outcome(sec)
-    }
+    let now = Instant::now();
+    let mut review = SectionReviewSession::default();
     let sets: &[(Section, Option<&str>, &[&str], &[&str])] = &[
         (
             Section::Marks,
             None,
-            &["Max Marks", "Course Title", "Exam Name", "Marks Obtained"],
+            &["Max Marks", "Subject", "Exam Name", "Marks Obtained"],
             &["20", "Synthetic Art", "Quiz", "0"],
         ),
         (
             Section::Timetable,
             None,
-            &["Weekday", "Time Slot", "Course Name", "Room"],
+            &["Day", "Time Slot", "Subject", "Room"],
             &["Sunday", "9:30 AM – 10:20 AM", "Synthetic Art", "B12"],
         ),
         (
             Section::Result,
-            Some("Semester 3"),
+            Some("3"),
             &["Subject", "Grade", "Credits"],
             &["Synthetic Art", "B", "2"],
         ),
@@ -166,29 +136,24 @@ fn structured_sections_commit_to_disk_and_visible_pages_read_only_the_current_ac
             &["Synthetic reminder", "Bring notes", "2026-06-22"],
         ),
     ];
-    for (sec, sel, h, r) in sets {
-        let cap = parse_structured_table(*sec, Some(*sec), *sel, h, &[*r]);
-        assert_eq!(
-            run(&mut db, s, page, *sec, cap),
-            Some(Outcome::Saved { rows: 1 }),
-            "{}",
-            sec.label()
-        );
+    for (i, (sec, sel, h, r)) in sets.iter().enumerate() {
+        let generation = i as u64 + 1;
+        let raw = visible_fixture(*sec, h, &[*r], *sel);
+        let preview = review.begin(*sec, ORIGIN, generation, &raw, now).unwrap();
+        assert_eq!(preview.lines.len(), 1, "{}", sec.label());
+        let receipt = review.confirm(*sec, ORIGIN, generation, &raw, &temp.0, 1234 + i as i64, now).unwrap();
+        assert_eq!((receipt.saved, receipt.offered, receipt.withheld), (1, 1, 0));
     }
-    // Semesters can't be silently discarded on a save to a schema without one.
-    let cap = parse_structured_table(
-        Section::Marks,
-        Some(Section::Marks),
-        Some("Semester 4"),
-        sets[0].2,
-        &[sets[0].3],
-    );
+    // A scoped assessment cannot silently merge with the earlier unscoped row.
+    let raw = visible_fixture(Section::Marks, sets[0].2, &[sets[0].3], Some("4"));
+    review.begin(Section::Marks, ORIGIN, 5, &raw, now).unwrap();
     assert_eq!(
-        run(&mut db, s, page, Section::Marks, cap),
-        Some(Outcome::UnconfirmedSave)
+        review.confirm(Section::Marks, ORIGIN, 5, &raw, &temp.0, 1239, now),
+        Err(Error::NotSaved)
     );
-    drop(db);
-    let reopened = ScopedStore::open_private(&temp.0, b).unwrap();
+    let b = existing_binding(&temp.0, STUDENT).unwrap().unwrap();
+    let s = StudentScope::from_local_binding(b).unwrap();
+    let reopened = ScopedStore::open_cuims_read_only(&temp.0, b).unwrap();
     let mut shell = Shell::new();
     shell.set_rooted(false);
     shell.hydrate(

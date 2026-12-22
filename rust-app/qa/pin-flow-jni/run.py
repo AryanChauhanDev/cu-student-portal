@@ -36,13 +36,22 @@ def main():
         tested = re.fullmatch(r"PinFlowJni: (\d+) checks passed", output.stdout.strip())
         if not tested or not int(tested[1]):
             raise SystemExit("no actual host JNI receipt")
-        stores = list(root.glob("academic-*.db"))
-        if len(stores) != 1:
-            raise AssertionError("expected one exact current-account SQLite database")
+        stores = list(root.glob("cuims-*.sqlite"))
+        if (len(stores) != 1 or not re.fullmatch(r"cuims-[0-9a-f]{32}\.sqlite", stores[0].name)
+                or stores[0].is_symlink() or any(root.glob("academic-*"))
+                or any(root.glob("cuims-*.sqlite-*"))):
+            raise AssertionError("expected one owner-bound CUIMS database, without mixed cache or sidecars")
         with closing(sqlite3.connect(stores[0].resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            if (db.execute("SELECT slot, lower(hex(binding)) FROM cuims_authority").fetchall()
+                    != [(1, stores[0].stem.removeprefix("cuims-"))]
+                    or db.execute("PRAGMA application_id").fetchone() != (0x43554F31,)
+                    or db.execute("PRAGMA journal_mode").fetchone() != ("delete",)):
+                raise AssertionError("SQLite file is not the exact CUIMS owner namespace")
             rows = db.execute("SELECT name,baseAttended,baseTotal,source FROM subjects").fetchall()
-            receipts = db.execute("SELECT detail,count FROM sync_log ORDER BY id").fetchall()
-            if rows != [("Synthetic Calculus",9,10,"cuims-webview")] or receipts != [(",Attendance,",1)]*2:
+            receipts = db.execute("SELECT at,source,detail,count FROM sync_log ORDER BY id").fetchall()
+            if (rows != [("Synthetic Calculus",9,10,"cuims-webview")] or len(receipts) != 2
+                    or any(at <= 0 or (source, detail, count) != ("cuims-webview", ",Attendance,", 1)
+                           for at, source, detail, count in receipts)):
                 raise AssertionError("returning or stale admission changed the exact recorded writes")
         print(json.dumps({"jvm_checks":int(tested[1]),"confirmed_writes":2,"retained_rows":1,
                           "lock_replay_admits_old_lease":False,"system_credential_callback_simulated":True,

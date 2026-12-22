@@ -88,10 +88,14 @@ def capture(chromium, root):
 
 def verify_sqlite(root):
     # Reopen the real Rust-created academic database read-only after JVM exit.
-    candidates = list((root / "saved").glob("academic-*.db"))
-    if len(candidates) != 1:
-        raise AssertionError("expected exactly one saved account database")
+    saved = root / "saved"
+    candidates = list(saved.glob("cuims-*.sqlite"))
+    if len(candidates) != 1 or list(saved.glob("academic-*.db")):
+        raise AssertionError("expected one CUIMS-only account database and no mixed legacy store")
     with closing(sqlite3.connect(candidates[0].resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+        if (connection.execute("PRAGMA application_id").fetchone() != (0x43554F31,)
+                or connection.execute("SELECT slot,length(binding) FROM cuims_authority").fetchall() != [(1, 16)]):
+            raise AssertionError("reopened database is not an owner-bound CUIMS authority store")
         actual = connection.execute(
             "SELECT name,baseAttended,baseTotal,source FROM subjects ORDER BY name"
         ).fetchall()

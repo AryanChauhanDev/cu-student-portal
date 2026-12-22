@@ -50,12 +50,12 @@ are not physical Android screenshots, real student records, or live CUIMS proof.
 
 | Language | Role | Tracked lines |
 | --- | --- | ---: |
-| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 26,735 |
-| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 8,386 |
-| JavaScript | Bounded visible-page extraction | 695 |
-| CSS | Responsive, accessible, hand-authored interface and motion | 2,318 |
+| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 25,547 |
+| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 8,034 |
+| JavaScript | Bounded visible-page extraction | 697 |
+| CSS | Responsive, accessible, hand-authored interface and motion | 2,190 |
 
-These physical source line counts are for the premium development preview's
+These physical source line counts are for the CUIMS-only development preview's
 tracked `rust-app/` subtree, including tests and comments. They are not GitHub
 Linguist percentages. The original Kotlin app remains in its own subtree and
 is not linked into this Rust preview.
