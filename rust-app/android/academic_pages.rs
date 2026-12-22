@@ -663,14 +663,19 @@ fn marks(a: &AccountScreens) -> String {
     let mut s = String::from(
         r#"<div class="marks-screen analytics-screen"><div class="analytics-toolbar">"#,
     );
-    if let (Some(_), Some(roster), Some(exams)) =
-        (&a.marks, &a.local.marks_roster, a.local.saved_assessments)
-    {
-        let _ = write!(
-            s,
-            r#"<p class="analytics-count">{} saved subjects · {exams} saved exams</p>"#,
-            roster.len()
-        );
+    if let (Some(roster), Some(exams)) = (&a.local.marks_roster, a.local.saved_assessments) {
+        // A known local roster can coexist with unavailable CUIMS marks. A
+        // local cache count is not the portal's official number of exams.
+        if a.marks.is_some() || (!roster.is_empty() && exams == 0) {
+            let where_saved = if a.marks.is_none() { "On this device: " } else { "" };
+            let subject_word = if roster.len() == 1 { "subject" } else { "subjects" };
+            let exam_word = if exams == 1 { "exam" } else { "exams" };
+            let _ = write!(
+                s,
+                r#"<p class="analytics-count">{where_saved}{} saved {subject_word} · {exams} saved {exam_word}</p>"#,
+                roster.len()
+            );
+        }
     }
     link(&mut s, "autosync", "Refresh marks from CUIMS", false);
     s.push_str("</div>");

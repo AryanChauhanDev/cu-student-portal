@@ -309,6 +309,21 @@ mod scoped_tests {
         }
     }
     #[test]
+    fn marks_local_roster_does_not_turn_unobserved_cuims_marks_into_zero() {
+        let mut a = AccountScreens::default();
+        a.local.marks_roster = Some(Vec::new());
+        a.local.saved_assessments = Some(0);
+        let page = document_with_account("marks", Some(&a)).unwrap();
+        assert!(!page.contains("0 saved subjects · 0 saved exams"));
+        a.local.marks_roster = Some(vec![(1, "Verified roster course".into(), "V1".into())]);
+        let page = document_with_account("marks", Some(&a)).unwrap();
+        assert!(page.contains("On this device: 1 saved subject · 0 saved exams"));
+        assert!(page.contains("<summary>Verified roster course · 0 saved exams</summary><p>Marks unavailable.</p>"));
+        assert!(page.contains("Marks unavailable on this device."));
+        assert!(!page.contains("No saved assessments."));
+        assert!(!page.contains("Subject marks radar"));
+    }
+    #[test]
     fn unavailable_empty_zero_and_ambiguous_weights_are_not_conflated() {
         let mut a = AccountScreens::default();
         assert!(document_with_account("marks", Some(&a))

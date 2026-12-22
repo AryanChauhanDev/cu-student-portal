@@ -149,7 +149,7 @@ public final class MainActivity {
                     "no UID leak from the subjects route");
             }
             String marks = nativeOfflineHtml(one, "marks", a.toString());
-            yes(contains(marks, "2 saved subjects · 0 saved exams") &&
+            yes(contains(marks, "On this device: 2 saved subjects · 0 saved exams") &&
                 contains(marks, "<summary>Synthetic Art · 0 saved exams</summary><p>Marks unavailable.</p>") &&
                 contains(marks, "<summary>Synthetic Science · 0 saved exams</summary><p>Marks unavailable.</p>"),
                 "Marks shows the subject roster but has no saved exams");
