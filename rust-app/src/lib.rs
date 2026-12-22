@@ -12,8 +12,6 @@ pub mod attendance_review;
 mod android_render_tests;
 pub mod persistence;
 
-pub mod scenario;
-
 pub mod account_view;
 
 pub mod course_targets;

@@ -1,4 +1,4 @@
-//! Private read-only pages; all user-supplied text is escaped and never appears in a URL.
+//! Private CUIMS-only academic pages; scoped observations are escaped and never placed in URLs.
 //! Called only after the trusted local account + device gate has succeeded.
 use cu_ui_model::{AccountScreens, AssessmentEntry, Module, ModuleEntry, Weekday};
 use std::{collections::BTreeMap, fmt::Write};
@@ -45,19 +45,6 @@ const MAIN: [(&str, &str); 4] = [
     ("timetable", "Timetable"),
     ("results", "Result"),
 ];
-// These are presentation tokens for explicit saved statuses, never inferred
-// from attendance totals or from a leave request in a different section.
-fn local_attendance_tone(status: &str) -> &'static str {
-    match status {
-        "Present" => "present",
-        "Absent" => "absent",
-        "Leave" | "On leave" => "leave",
-        "Cancelled" | "Canceled" => "cancelled",
-        "Pending" => "pending",
-        _ => "unknown",
-    }
-}
-
 fn home_section_icon(out: &mut String, path: &str) {
     // Called only with static, original icon geometry. Markup, not an image asset.
     let _ = write!(
@@ -113,7 +100,7 @@ fn subjects_list(data: &AccountScreens) -> String {
             &row.name,
             &row.code,
             data.local.target.unwrap_or(0),
-            data.local.attendance_targets.get(&row.id).copied(),
+            None, // no manually edited per-subject targets
         );
         let _ = write!(
             out,
@@ -161,24 +148,10 @@ fn subjects_list(data: &AccountScreens) -> String {
             out.push_str(r#"<small class="forecast-badge unknown">Attendance unavailable</small>"#);
         }
         out.push_str("</span>");
-        let history = data.local.latest_local.get(&row.id).filter(|v| !v.is_empty());
-        if observed.is_some() || history.is_some() {
-            out.push_str(r#"<span class="subject-evidence">"#);
-            if let Some((a, t)) = observed {
-                out.push_str(r#"<span class="subject-counts">"#);
-                home_attendance_gauge(&mut out, a, t, target);
-                let _ = write!(out, r#"<small>{a}/{t}</small></span>"#);
-            }
-            out.push_str(r#"<span class="evidence-dots" aria-hidden="true">"#);
-            let recorded = history.map_or(0, |rows| rows.len().min(5));
-            for (_, status) in history.into_iter().flatten().take(5) {
-                let _ = write!(out, r#"<i class="{}"></i>"#, local_attendance_tone(status));
-            }
-            for _ in recorded..5 {
-                out.push_str(r#"<span class="unrecorded"></span>"#);
-            }
-            out.push_str("</span>");
-            out.push_str("</span>");
+        if let Some((a, t)) = observed {
+            out.push_str(r#"<span class="subject-evidence"><span class="subject-counts">"#);
+            home_attendance_gauge(&mut out, a, t, target);
+            let _ = write!(out, r#"<small>{a}/{t}</small></span></span>"#);
         }
         out.push_str(r#"<span class="subject-disclosure" aria-hidden="true"></span></summary><div class="subject-card-details">"#);
         match row.attendance {
@@ -193,18 +166,6 @@ fn subjects_list(data: &AccountScreens) -> String {
                 out.push_str("<p>No classes held. Attendance percentage unavailable.</p>")
             }
             _ => out.push_str("<p>Attendance unavailable.</p>"),
-        }
-        if let Some(dates) = history {
-            out.push_str(r#"<p>Latest local attendance notes:</p><ul class="home-attendance-history">"#);
-            for (date, status) in dates.iter().take(5) {
-                let _ = write!(
-                    out,
-                    r#"<li class="{}">{}</li>"#,
-                    local_attendance_tone(status),
-                    esc(&format!("{date} · {status}"))
-                );
-            }
-            out.push_str("</ul>");
         }
         if row.id > 0 {
             link(
@@ -228,29 +189,21 @@ fn home(a: &AccountScreens) -> String {
         _ => "Welcome",
     };
     let mut s = String::from(r#"<div class="home-dashboard"><header class="identity-header">"#);
-    if a.local.native.photo {
-        let _ = write!(
-            s,
-            r#"<a class="home-photo-action" href="/screen/select-photo" aria-label="Choose profile photo">{}</a>"#,
-            photo(a)
-        );
-    } else {
-        let _ = write!(
-            s,
-            r#"<a class="home-photo-action" href="/screen/idcard" aria-label="Open profile and ID card">{}</a>"#,
-            photo(a)
-        );
-    }
+    let _ = write!(
+        s,
+        r#"<a class="home-photo-action" href="/screen/idcard" aria-label="Open profile and ID card">{}</a>"#,
+        profile_mark(a)
+    );
     let name = a.display_name.as_deref().filter(|n| !n.trim().is_empty());
     let _ = write!(
         s,
         r#"<div class="home-greeting"><p>{greeting}</p><h2>{}</h2>"#,
-        esc(name.unwrap_or("Student"))
+        esc(name.unwrap_or("Student name unavailable"))
     );
     optional(&mut s, "Section", a.local.section.as_deref());
     s.push_str(r#"</div><nav aria-label="Home options">"#);
     for (route, label, icon) in [
-        ("subjects", "All subjects", "M12 5v14M5 12h14"),
+        ("subjects", "All subjects", "M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"),
         ("settings", "Settings", "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM9.8 3h4.4l.5 2.6 1.8 1.1 2.5-.8 2.2 3.8-1.9 1.8v2.1l1.9 1.8-2.2 3.8-2.5-.8-1.8 1.1-.5 2.6H9.8l-.5-2.6-1.8-1.1-2.5.8-2.2-3.8 1.9-1.8v-2.1L2.8 9.7 5 5.9l2.5.8 1.8-1.1z"),
         ("more", "More", "M4 7h16M4 12h16M4 17h16"),
     ] {
@@ -346,7 +299,7 @@ fn home(a: &AccountScreens) -> String {
     }
     s.push_str(&subjects_list(a));
     if a.subjects.as_ref().is_none_or(Vec::is_empty) {
-        s.push_str(r#"<p class="home-empty-hint">Use Auto Sync to check CUIMS, or open All subjects to review your saved workspace.</p>"#);
+        s.push_str(r#"<p class="home-empty-hint">Use Auto Sync to load your subject list from official CUIMS.</p>"#);
     }
     s.push_str("</div>");
     s
@@ -400,9 +353,6 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
     } else {
         s.push_str("<div class=\"timetable-day-head\"><h2>Choose a weekday</h2><p class=\"timetable-count\">Current local day unavailable.</p></div>");
     }
-    if a.local.native.editors {
-        s.push_str(r#"<a class="timetable-add" href="/screen/new-slot"><span aria-hidden="true">+</span> Add local class</a>"#);
-    }
     s.push_str(r#"</div><nav aria-label="Choose weekday" class="days timetable-days">"#);
     for d in Weekday::DAYS {
         let title = d.label();
@@ -435,7 +385,7 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
         )),
         (Some(_), None) => Some((
             "Timetable unavailable on this device.",
-            "Open CUIMS to review and import your timetable.",
+            "Open CUIMS to verify and refresh your timetable.",
             true,
         )),
         _ => None,
@@ -544,26 +494,6 @@ fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
                 s.push_str("</article></li>");
             }
             s.push_str("</ol>");
-        }
-    }
-    if a.local.native.editors {
-        let local = a
-            .local
-            .manual_ids
-            .iter()
-            .filter(|(kind, id, _)| kind == "slot" && *id > 0)
-            .collect::<Vec<_>>();
-        if !local.is_empty() {
-            s.push_str(r#"<details class="timetable-edit"><summary>Edit local classes</summary><p>Only classes added on this device can be edited here.</p>"#);
-            for (_, id, title) in local {
-                link(
-                    &mut s,
-                    &format!("edit-slot-{id}"),
-                    &format!("Edit {title}"),
-                    false,
-                );
-            }
-            s.push_str("</details>");
         }
     }
     s.push_str("</section>");
@@ -733,7 +663,9 @@ fn marks(a: &AccountScreens) -> String {
     let mut s = String::from(
         r#"<div class="marks-screen analytics-screen"><div class="analytics-toolbar">"#,
     );
-    if let (Some(roster), Some(exams)) = (&a.local.marks_roster, a.local.saved_assessments) {
+    if let (Some(_), Some(roster), Some(exams)) =
+        (&a.marks, &a.local.marks_roster, a.local.saved_assessments)
+    {
         let _ = write!(
             s,
             r#"<p class="analytics-count">{} saved subjects · {exams} saved exams</p>"#,
@@ -763,7 +695,7 @@ fn marks(a: &AccountScreens) -> String {
         s.push_str("</section>");
     }
     if let Some(cards) = a.local.marks_syllabus.as_ref().filter(|v| !v.is_empty()) {
-        s.push_str(r#"<section class="marks-syllabus"><h2>Syllabus</h2><p class="analytics-hint">Saved syllabus entries on this device.</p>"#);
+        s.push_str(r#"<section class="marks-syllabus"><h2>Syllabus</h2><p class="analytics-hint">Syllabus entries saved from CUIMS.</p>"#);
         for (title, body) in cards {
             let _ = write!(s, "<article><h3>{}</h3>", esc(title));
             if !body.trim().is_empty() {
@@ -1043,37 +975,37 @@ fn module_intro(m: Module) -> (&'static str, &'static str, &'static str, &'stati
     match m {
         Module::Messages => (
             "Inbox",
-            "Read the university messages saved here.",
+            "Read messages from your last saved CUIMS refresh.",
             "Saved messages",
             "No saved messages",
         ),
         Module::DateSheet => (
             "Exams",
-            "Saved exam dates, rooms, and seats.",
+            "Exam dates, rooms, and seats saved from CUIMS.",
             "Exam schedule",
             "No saved exams",
         ),
         Module::Leaves => (
             "Applications",
-            "Review recorded leave decisions and requests.",
+            "Review leave decisions and requests saved from CUIMS.",
             "Saved applications",
             "No saved leave applications",
         ),
         Module::Notices => (
             "Bulletin",
-            "Keep saved announcements close at hand.",
+            "Read notices saved from CUIMS.",
             "Notice board",
             "No saved notices",
         ),
         Module::Fees => (
             "Finances",
-            "Review your saved balances and receipts.",
+            "Review balances and receipts saved from CUIMS.",
             "Fee entries",
             "No saved fee entries",
         ),
         Module::Hostel => (
             "Campus life",
-            "Saved residence, mess, and request details.",
+            "Residence, mess, and request details saved from CUIMS.",
             "Campus records",
             "No saved hostel or mess entries",
         ),
@@ -1227,12 +1159,7 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
         r#"<div class="cu-tool-page" data-tool="{id}"><header class="cu-tool-intro">{}<div class="cu-tool-intro-copy"><span class="cu-tool-eyebrow">{eyebrow}</span><p>{description}</p></div>"#,
         tool_mark(id)
     );
-    if a.local.native.editors {
-        let _ = write!(
-            s,
-            r#"<a class="cu-tool-add" href="/screen/new-module-{id}"><span aria-hidden="true">+</span> Add local entry</a>"#
-        );
-    }
+    s.push_str(r#"<a class="cu-tool-refresh" href="/screen/autosync"><span aria-hidden="true">↻</span> Refresh from CUIMS</a>"#);
     s.push_str("</header>");
     let rows: Vec<&ModuleEntry> = a
         .modules
@@ -1240,12 +1167,13 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
         .flatten()
         .filter(|r| r.module == m)
         .collect();
-    if a.modules.is_none() {
-        s.push_str(r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>Section unavailable</h2><p>This section is unavailable on this device.</p></section>"#);
+    let confirmed_for_module = a.modules.as_ref().is_some_and(|all| all.is_empty() || !rows.is_empty());
+    if !confirmed_for_module {
+        s.push_str(r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>Section unavailable</h2><p>This section is unavailable on this device. Refresh it from CUIMS.</p></section>"#);
     } else if rows.is_empty() {
         let _ = write!(
             s,
-            r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>{empty}</h2><p>No saved entries in this section.</p></section>"#
+            r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>{empty}</h2><p>No entries in the saved CUIMS observation.</p></section>"#
         );
     }
     if m == Module::Fees && !rows.is_empty() {
@@ -1263,17 +1191,6 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
         }
         s.push_str("</div></section>");
     }
-    if a.local.native.editors {
-        let mut actions = String::new();
-        for (kind, n, title) in &a.local.manual_ids {
-            if kind == id && *n > 0 {
-                link(&mut actions, &format!("edit-module-{n}"), &format!("Edit {title}"), false);
-            }
-        }
-        if !actions.is_empty() {
-            let _ = write!(s, r#"<section class="cu-tool-edits"><h2>Edit local entries</h2>{actions}</section>"#);
-        }
-    }
     s.push_str("</div>");
     s
 }
@@ -1281,10 +1198,10 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
 fn id_card(a: &AccountScreens) -> String {
     let mut body = String::new();
     module_back(&mut body);
-    body.push_str(r#"<div class="cu-tool-page" data-tool="idcard"><section class="cu-id-surface" aria-label="Saved student profile"><header class="cu-id-banner">"#);
+    body.push_str(r#"<div class="cu-tool-page" data-tool="idcard"><section class="cu-id-surface" aria-label="Saved CUIMS student profile"><header class="cu-id-banner">"#);
     body.push_str(&tool_mark("idcard"));
-    body.push_str(r#"<div><span class="cu-tool-eyebrow">Personal reference</span><p>Not an official university ID.</p></div></header><div class="cu-id-identity">"#);
-    body.push_str(&photo(a));
+    body.push_str(r#"<div><span class="cu-tool-eyebrow">Personal reference</span><p>Profile details from the last saved CUIMS sync. Not an official university ID.</p></div></header><div class="cu-id-identity">"#);
+    body.push_str(&profile_mark(a));
     body.push_str("<div>");
     if let Some(name) = a.display_name.as_deref().filter(|n| !n.trim().is_empty()) {
         let _ = write!(body, "<h2>{}</h2>", esc(name));
@@ -1306,9 +1223,6 @@ fn id_card(a: &AccountScreens) -> String {
         body.push_str("<p>University UID: hidden.</p>");
     }
     body.push_str("</div></section>");
-    if a.local.native.photo {
-        link(&mut body, "select-photo", "Choose profile photo", false);
-    }
     body.push_str("</div>");
     body
 }
@@ -1325,7 +1239,7 @@ pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, 
         "sync" | "autosync" => (
             "CUIMS",
             String::from(
-                r#"<p>Open the official portal. A visited page is not a saved record.</p><a href="/portal/students">Open CUIMS Students</a><a href="/portal/uims">Open CUIMS UIMS</a>"#,
+                r#"<p>Open official CUIMS to refresh university records. The app saves only records it can verify for your account. Opening a portal page by itself does not save data.</p><a href="/portal/students">Open CUIMS Students</a>"#,
             ),
         ),
         _ if route.starts_with("subject-") => {
@@ -1355,13 +1269,7 @@ pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, 
         }
     };
     if a.local.native.sync_tools && matches!(route, "settings" | "sync" | "autosync") {
-        s.push_str(r#"<section aria-label="Local sync tools"><h2>Sync tools</h2><p>Only paste academic records you intend to review. Pasted rows are local and never reported as official CUIMS data.</p><a href="/action/manual-import">Paste an academic table for local review</a><a href="/screen/copy-sync-status">Copy redacted sync status</a></section>"#);
-    }
-    match cu_ui_model::destination(route).map(|d| d.route()) {
-        Some(cu_ui_model::Route::Subjects) => manual_actions(&mut s, a, "subject", None),
-        Some(cu_ui_model::Route::Marks) => manual_actions(&mut s, a, "assessment", None),
-        Some(cu_ui_model::Route::Result) => manual_actions(&mut s, a, "result", None),
-        _ => {}
+        s.push_str(r#"<section aria-label="Sync status"><h2>Sync status</h2><p>Copy a summary of verified refreshes without student details.</p><a href="/screen/copy-sync-status">Copy redacted sync status</a></section>"#);
     }
     s.push_str("<nav aria-label=\"Academic pages\">");
     for (id, label) in MAIN {
@@ -1376,22 +1284,17 @@ pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, 
     Some((title, s))
 }
 
-fn photo(a: &AccountScreens) -> String {
-    if let Some(pic) = &a.local.photo {
-        return format!(
-            r#"<img class="avatar" alt="Selected profile photo" width="64" height="64" src="{}">"#,
-            pic.data_uri()
-        );
+// Local, user-selected portraits are not CUIMS data. The fallback is a
+// decorative mark, not a student photograph or an invented name.
+fn profile_mark(a: &AccountScreens) -> String {
+    let mut out = String::from(r#"<span class="avatar" aria-hidden="true">"#);
+    if let Some(c) = a.display_name.as_deref().and_then(|s| s.trim().chars().next()) {
+        out.push_str(&esc(&c.to_uppercase().to_string()));
+    } else {
+        home_section_icon(&mut out, "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-7 8v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1H5z");
     }
-    let letter = a
-        .display_name
-        .as_deref()
-        .and_then(|s| s.trim().chars().next())
-        .map_or_else(|| "•".into(), |c| c.to_uppercase().to_string());
-    format!(
-        "<span class=\"avatar\" aria-hidden=\"true\">{}</span>",
-        esc(&letter)
-    )
+    out.push_str("</span>");
+    out
 }
 fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -> String {
     use crate::academics::{scheduled_classes, Attendance, Required};
@@ -1406,7 +1309,7 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
         &r.name,
         &r.code,
         a.local.target.unwrap_or(0),
-        a.local.attendance_targets.get(&r.id).copied(),
+        None, // no manually edited per-subject targets
     );
     let mut out = String::from(r#"<div class="forecast-observed">"#);
     home_attendance_gauge(&mut out, observed.attended(), observed.total(), target);
@@ -1417,7 +1320,7 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
         observed.total()
     );
     if let Some(t) = target {
-        let _ = write!(out, "<small>{t}% target</small>");
+        let _ = write!(out, "<small>{t}% app forecast target</small>");
     }
     out.push_str("</span></div>");
     if let Some(t) = target {
@@ -1441,15 +1344,12 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
     let planned = a
         .clock
         .and_then(|clock| {
-            a.timetable.as_ref().and_then(|_| {
-                let weekdays = a
-                    .local
-                    .weekdays
-                    .get(&r.id)
-                    .map(|v| v.iter().map(|d| d.iso()).collect::<Vec<_>>())
-                    .unwrap_or_default();
-                scheduled_classes(clock.day.iso(), u32::from(days), &weekdays).ok()
-            })
+            let timetable = a.timetable.as_ref()?;
+            if timetable.is_empty() {
+                return Some(0);
+            }
+            let weekdays = a.local.weekdays.get(&r.id)?.iter().map(|d| d.iso()).collect::<Vec<_>>();
+            scheduled_classes(clock.day.iso(), u32::from(days), &weekdays).ok()
         })
         .and_then(|n| u32::try_from(n).ok());
     match planned {
@@ -1471,14 +1371,14 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
             }
         }
         None => out.push_str(&note(
-            "Schedule or local day unavailable; no future class count was assumed.",
+            "Verified class times or the local day are unavailable; no future class count was assumed.",
         )),
     };
     out
 }
 fn predictions(a: &AccountScreens, days: u8) -> String {
     let mut out = format!(
-        r#"<div class="prediction-page"><section class="prediction-period" aria-label="Forecast controls"><p class="prediction-caption">Attendance forecast</p><h2>Next {days} days</h2><p>Based on your saved classes. This does not change your CUIMS attendance.</p><nav class="days prediction-presets" aria-label="Forecast period">"#
+        r#"<div class="prediction-page"><section class="prediction-period" aria-label="Forecast controls"><p class="prediction-caption">Attendance forecast</p><h2>Next {days} days</h2><p>Uses attendance and class times from your saved CUIMS sync. The app forecast target is not a university rule.</p><nav class="days prediction-presets" aria-label="Forecast period">"#
     );
     let mut presets = vec![7, 30, 60, 90, days];
     presets.sort_unstable();
@@ -1499,14 +1399,6 @@ fn predictions(a: &AccountScreens, days: u8) -> String {
         link(&mut out, &format!("prediction-{}", days + 1), "One day longer", false);
     }
     out.push_str("</nav>");
-    if a.local.native.horizon_picker {
-        link(
-            &mut out,
-            &format!("choose-horizon-{days}"),
-            "Choose any forecast window (slider)",
-            false,
-        );
-    }
     out.push_str("</section>");
     match &a.subjects {
         None => out.push_str(&note("Subjects unavailable.")),
@@ -1519,12 +1411,6 @@ fn predictions(a: &AccountScreens, days: u8) -> String {
             }
         }
     }
-    link(
-        &mut out,
-        "forecast",
-        "Lock saved academics and open the separate what-if calculator",
-        false,
-    );
     out.push_str("</div>");
     out
 }
@@ -1585,30 +1471,7 @@ fn scoped_subject(a: &AccountScreens, id: i64) -> String {
         }
         _ => s.push_str(&note("No linked course plan available.")),
     };
-    s.push_str(r#"</section></div><section class="subject-detail-panel subject-local-notes"><h3>Local attendance notes</h3><p>Manually recorded on this device, not official CUIMS history.</p>"#);
-    match &a.local.recent_attendance {
-        Some(v) if !v.is_empty() => {
-            s.push_str(r#"<ul class="home-attendance-history">"#);
-            for (date, status) in v.iter().take(10) {
-                let _ = write!(
-                    s,
-                    r#"<li class="{}">{}</li>"#,
-                    local_attendance_tone(status),
-                    esc(&format!("{date} · {status}"))
-                );
-            }
-            s.push_str("</ul>");
-        }
-        _ => s.push_str(&note("No dated attendance entries available.")),
-    };
-    if a.local.native.attendance_note {
-        s.push_str("<p>Present and absent notes contribute to this local subject’s forecast. Cancelled classes do not. University attendance is unchanged.</p>");
-        link(&mut s,&format!("new-attendance-note-{id}"),"Add local attendance note",false);
-        if a.local.recent_attendance.as_ref().is_some_and(|v|!v.is_empty()) {
-            link(&mut s,&format!("correct-attendance-note-{id}"),"Correct a saved local note",false);
-        }
-    }
-    s.push_str("</section>");
+    s.push_str("</section></div>");
     link(&mut s, "subjects", "All subjects", false);
     s.push_str("</div>");
     s
@@ -1638,8 +1501,8 @@ fn more() -> String {
             group_open = true;
         }
         let description = match r {
-            Route::Sync => "Review imports from the official portal",
-            Route::Prediction => "Plan around your current attendance",
+            Route::Sync => "Refresh from the official CUIMS portal",
+            Route::Prediction => "Estimate from the last saved CUIMS sync",
             Route::Subjects => "Attendance, classes, and course plans",
             Route::Module(Module::Messages) => "Saved university messages",
             Route::Module(Module::DateSheet) => "Exam schedule and countdowns",
@@ -1648,7 +1511,7 @@ fn more() -> String {
             Route::Module(Module::Fees) => "Balances and receipts",
             Route::Module(Module::Hostel) => "Residence details and mess notices",
             Route::IdCard => "Your private student profile",
-            Route::Settings => "Display, backups, and privacy",
+            Route::Settings => "Display and account privacy",
             _ => "",
         };
         let label = esc(r.label());
@@ -1686,7 +1549,7 @@ fn settings(a: &AccountScreens) -> String {
     let n = &a.local.native;
     let mut s = String::new();
     module_back(&mut s);
-    s.push_str(r#"<div class="cu-tool-page cu-tool-settings" data-tool="settings"><section class="cu-setting-card"><header><p>On this device</p><h2>Local profile</h2></header><div class="cu-profile-facts">"#);
+    s.push_str(r#"<div class="cu-tool-page cu-tool-settings" data-tool="settings"><section class="cu-setting-card"><header><p>Last saved CUIMS sync</p><h2>Student profile</h2></header><div class="cu-profile-facts">"#);
     for (label, v) in [
         ("Student", &a.display_name),
         ("Course", &a.course),
@@ -1695,25 +1558,18 @@ fn settings(a: &AccountScreens) -> String {
     ] {
         optional(&mut s, label, v.as_deref());
     }
-    s.push_str("</div>");
-    if n.profile {
-        setting_link(&mut s, "edit-profile", "Edit local profile", None);
+    if [&a.display_name, &a.course, &a.local.section, &a.mentor]
+        .into_iter()
+        .all(|field| field.as_deref().is_none_or(|s| s.trim().is_empty()))
+    {
+        s.push_str(&note("Verified profile details unavailable. Refresh from official CUIMS."));
     }
-    if n.photo {
-        setting_link(&mut s, "select-photo", "Choose profile photo", None);
-    }
-    s.push_str(r#"</section><section class="cu-setting-card"><header><p>Preferences</p><h2>Display and attendance</h2></header>"#);
+    s.push_str(r#"</div></section><section class="cu-setting-card"><header><p>On this device</p><h2>Display preferences</h2></header>"#);
     if let Some(d) = a.local.dark_theme {
         s.push_str(&note(if d { "Dark theme" } else { "Light theme" }));
     }
-    if let Some(t) = a.local.target {
-        let _ = write!(
-            s,
-            "<p>Attendance target: {t}% (professional development subjects normally use 90%).</p>"
-        );
-    }
     if n.preferences {
-        setting_link(&mut s, "edit-preferences", "Change display or attendance target", None);
+        setting_link(&mut s, "edit-preferences", "Change display preferences", Some("Device theme and CGPA visibility only."));
         setting_link(
             &mut s,
             "interface-sounds",
@@ -1721,14 +1577,12 @@ fn settings(a: &AccountScreens) -> String {
             Some("Optional feedback for app controls."),
         );
     }
-    s.push_str(r#"</section><section class="cu-setting-card"><header><p>Import review</p><h2>University records</h2></header><p>Review what you import. Local changes do not modify university records.</p>"#);
+    s.push_str(r#"</section><section class="cu-setting-card"><header><p>CUIMS only</p><h2>University records</h2></header><p>Academic data comes from the official portal. Use CUIMS to refresh missing or older records.</p>"#);
     setting_link(&mut s, "sync", "Open CUIMS", None);
     s.push_str("</section>");
     if n.backup {
-        s.push_str(r#"<section class="cu-setting-card"><header><p>Portability</p><h2>Backups</h2></header><p>Export an encrypted copy, or review a backup before importing it.</p>"#);
+        s.push_str(r#"<section class="cu-setting-card"><header><p>Privacy utility</p><h2>Encrypted export</h2></header><p>Save an encrypted copy. University records are refreshed only through CUIMS.</p>"#);
         setting_link(&mut s, "export-backup", "Export encrypted backup", None);
-        setting_link(&mut s, "import-backup", "Review an encrypted backup for import", None);
-        setting_link(&mut s, "import-legacy-backup", "Review legacy academic JSON as local data", None);
         s.push_str("</section>");
     }
     if n.privacy || n.logout {
@@ -1744,39 +1598,6 @@ fn settings(a: &AccountScreens) -> String {
     }
     s.push_str(r#"<section class="cu-setting-card"><header><p>App information</p><h2>About</h2></header><p>CU Student Portal · Rust rewrite.</p></section></div>"#);
     s
-}
-fn manual_actions(s: &mut String, a: &AccountScreens, kind: &str, slug: Option<&str>) {
-    if !a.local.native.editors {
-        return;
-    }
-    let label = match kind {
-        "subject" => "subject",
-        "slot" => "class",
-        "assessment" => "assessment",
-        "result" => "semester result",
-        "module" => "entry",
-        _ => return,
-    };
-    let add = if let Some(m) = slug {
-        format!("new-module-{m}")
-    } else {
-        format!("new-{kind}")
-    };
-    link(s, &add, &format!("Add local {label}"), false);
-    for (record_kind, id, title) in &a.local.manual_ids {
-        let matches = match slug {
-            Some(m) => record_kind == m,
-            None => record_kind == kind,
-        };
-        if matches && *id > 0 {
-            link(
-                s,
-                &format!("edit-{kind}-{id}"),
-                &format!("Edit {title}"),
-                false,
-            );
-        }
-    }
 }
 #[cfg(test)]
 mod workbench_render_tests {
@@ -1806,13 +1627,76 @@ mod workbench_render_tests {
         assert!(s.contains("Course 1: 0.0%"));
     }
     #[test]
-    fn id_photo_renders_decoded_pixels_only_uid_only_on_explicit_reveal() {
+    fn private_screens_ignore_legacy_manual_capability_flags_and_rows() {
+        let mut a = AccountScreens::default();
+        a.local.native = cu_ui_model::NativeActions {
+            editors: true,
+            attendance_note: true,
+            horizon_picker: true,
+            profile: true,
+            photo: true,
+            uid: true,
+            preferences: true,
+            backup: true,
+            sync_tools: true,
+            privacy: true,
+            logout: true,
+        };
+        a.subjects = Some(vec![cu_ui_model::SubjectRow {
+            id: 7,
+            name: "Fixture verified subject".into(),
+            code: "QA-7".into(),
+            attendance: Some((8, 10)),
+            credits: None,
+        }]);
+        a.local.target = Some(75);
+        a.local.attendance_targets.insert(7, 95);
+        a.local.manual_ids.push(("slot".into(), 7, "LOCAL-ONLY-ROW".into()));
+        a.local.latest_local.insert(7, vec![("LOCAL-ONLY-ROW".into(), "Present".into())]);
+        a.local.recent_attendance = Some(vec![("LOCAL-ONLY-ROW".into(), "Present".into())]);
+        for screen in [
+            "home", "subjects", "subject-7", "timetable", "timetable-1", "marks", "results",
+            "prediction", "prediction-7", "messages", "datesheet", "leaves", "notices",
+            "fees", "hostel", "idcard", "more", "settings", "sync", "autosync",
+        ] {
+            let (_, html) = content(screen, &a).unwrap();
+            for forbidden in [
+                "/screen/new-", "/screen/edit-profile", "/screen/edit-subject",
+                "/screen/edit-slot", "/screen/edit-assessment", "/screen/edit-result",
+                "/screen/edit-module", "/screen/correct-attendance-note", "/action/manual-import",
+                "/screen/import-backup", "/screen/import-legacy-backup", "/screen/select-photo",
+                "/screen/choose-horizon", "/screen/forecast", "/screen/scenario", "LOCAL-ONLY-ROW",
+            ] {
+                assert!(!html.contains(forbidden), "{screen} exposed {forbidden}");
+            }
+        }
+        let (_, settings) = content("settings", &a).unwrap();
+        for retained in [
+            "/screen/edit-preferences", "/screen/interface-sounds", "/screen/manage-privacy",
+            "/screen/clear-academic-records", "/screen/logout-review", "/screen/export-backup",
+        ] {
+            assert!(settings.contains(retained), "missing allowed device control {retained}");
+        }
+        let (_, prediction) = content("prediction", &a).unwrap();
+        assert!(prediction.contains("75% app forecast target"));
+        assert!(!prediction.contains("95%"));
+        assert!(prediction.contains("no future class count was assumed"));
+    }
+
+    #[test]
+    fn local_photo_is_ignored_and_uid_requires_explicit_reveal() {
         let mut a = AccountScreens::default();
         a.local.revealed_uid = Some("SYNTHETIC_PRIVATE".into());
         a.local.photo = cu_ui_model::LocalPhoto::from_rgba(1, 1, &[7, 8, 9, 255]);
         let (_, h) = content("idcard", &a).unwrap();
-        assert!(h.contains("data:image/bmp;base64,"));
+        assert!(!h.contains("data:image/"));
         assert!(!h.contains("SYNTHETIC_PRIVATE"));
+        a.local.native.photo = true;
+        for route in ["home", "idcard", "settings"] {
+            let (_, html) = content(route, &a).unwrap();
+            assert!(!html.contains("data:image/"));
+            assert!(!html.contains("select-photo"));
+        }
         a.local.native.uid = true;
         assert!(content("idcard", &a)
             .unwrap()

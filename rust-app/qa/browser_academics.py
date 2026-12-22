@@ -44,8 +44,8 @@ def main():
             if arg.screenshots is not None:
                 arg.screenshots.mkdir(exist_ok=True, parents=True)
                 page.screenshot(path=arg.screenshots/(name + ".png"), full_page=True)
-        page.goto("https://cu-preview.invalid/screen/login")
-        page.get_by_role("link",name="Open saved academics").click()
+        # This is an already-unlocked synthetic fixture, not a bypass through signed-out login.
+        page.goto("https://cu-preview.invalid/screen/home")
         title("Home")
         expect(page.get_by_text("CGPA: 0.00",exact=True)).to_be_visible()
         expect(page.get_by_role("navigation",name="Quick access").get_by_role("link")).to_have_count(8)
@@ -80,7 +80,9 @@ def main():
         page.get_by_role("link",name="Open subject detail").click()
         title("Subject details"); expect(page.get_by_text("Mon: 10:00 AM",exact=False)).to_be_visible()
         page.get_by_text("EX101 · Fixture course plan").click(); expect(page.get_by_text("Fixture unit 2")).to_be_visible()
-        expect(page.get_by_text("2026-01-03 · Present")).to_be_visible();checkpoint("subject_detail_and_plan")
+        expect(page.get_by_text("2026-01-03 · Present")).to_have_count(0)
+        expect(page.get_by_role("heading",name="Local attendance notes")).to_have_count(0)
+        checkpoint("subject_detail_and_plan_excludes_local_notes")
         page.get_by_role("link",name="Home",exact=True).click()
         page.get_by_role("link",name="Prediction",exact=True).click(); title("Prediction")
         page.get_by_role("link",name="7 days",exact=True).click()

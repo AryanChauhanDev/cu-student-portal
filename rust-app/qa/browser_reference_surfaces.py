@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         r=pg.goto(base+"/screen/"+route);assert r.status==200
     def shot(name):pg.screenshot(path=a.out/(name+".png"));checks.append(name)
     open_page("login");expect(pg.get_by_text("CU Student Portal",exact=True)).to_be_visible();expect(pg.locator('input[type="password"]')).to_have_count(0);shot("login")
-    open_page("home");expect(pg.locator(".ring")).to_have_count(6);expect(pg.locator(".evidence-dots i")).to_have_count(12);expect(pg.get_by_text("Good morning",exact=True)).to_be_visible();shot("home")
+    open_page("home");expect(pg.locator(".ring")).to_have_count(6);expect(pg.locator(".evidence-dots")).to_have_count(0);expect(pg.get_by_text("Good morning",exact=True)).to_be_visible();expect(pg.locator(".subject-counts small").first).to_have_text("15/20");shot("home")
     open_page("timetable");expect(pg.get_by_role("heading",name="Sun · Today")).to_be_visible();expect(pg.get_by_role("link",name="Sun (6)")).to_be_visible();shot("timetable")
     open_page("marks");expect(pg.locator("input.radar-pick")).to_have_count(6);expect(pg.get_by_text("75.0% average",exact=False)).to_be_visible();shot("marks")
     offsets = pg.locator(".radar-control").evaluate("""chart => {

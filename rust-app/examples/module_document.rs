@@ -1,5 +1,5 @@
 //! Synthetic-only fixture for Secondary Pages UI tests. No device, DB, or network.
-use cu_portal::{academics, civil_day, course_targets, scenario};
+use cu_portal::{academics, civil_day, course_targets};
 use cu_ui_model::{AccountScreens, Module, ModuleEntry, StoreStatus};
 #[path = "../android/render.rs"]
 mod render;

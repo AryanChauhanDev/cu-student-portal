@@ -50,8 +50,9 @@ def main():
         url = f"{BASE}/screen/{page}"
         documents[url] = subprocess.check_output([module_driver, "filled", "dark", page], timeout=10)
         read_only = subprocess.check_output([module_driver, "read-only", "dark", page], timeout=10)
-        assert f'href="/screen/new-module-{page}"'.encode() not in read_only, page
-        checks.append({"route": page, "read_only_has_no_add_action": True})
+        forbidden = f'href="/screen/new-module-{page}"'.encode()
+        assert forbidden not in read_only and forbidden not in documents[url], page
+        checks.append({"route": page, "no_add_action_even_when_legacy_flag_is_set": True})
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=str(args.chromium.resolve(strict=True)), headless=True)
@@ -115,14 +116,14 @@ def main():
 
                 for module in MODULES:
                     open_screen(module)
-                    add = page.locator(".cu-tool-intro").get_by_role("link", name="Add local entry", exact=True)
-                    check(add, ".cu-tool-intro", module, f"/screen/new-module-{module}")
-                    # The Add flow is an Android-only command; no fake form is supplied here.
+                    refresh = page.locator(".cu-tool-intro").get_by_role("link", name="Refresh from CUIMS", exact=True)
+                    check(refresh, ".cu-tool-intro", module, "/screen/autosync")
+                    expect(page.get_by_role("link", name="Add local entry", exact=True)).to_have_count(0)
 
                 context.close()
         assert not blocked, blocked
         print(json.dumps({"passed": len(checks), "checks": checks, "chromium": browser.version,
-                          "outside_fixture": 0, "scope": "Offline Chromium synthetic renderer; no Android native edit, device or live sync claim"}))
+                          "outside_fixture": 0, "scope": "Offline Chromium synthetic renderer; no Android device or live sync claim"}))
         browser.close()
 
 

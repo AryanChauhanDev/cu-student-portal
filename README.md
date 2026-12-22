@@ -27,12 +27,14 @@ preserved historical Kotlin application. It is not an official university app.
   saving, and accurate receipts for available, missing or rejected records.
 - Offline profile, attendance, timetable, marks, semester results and grade
   information, with six modules and attendance forecasting.
-- Local record editors, encrypted backup, guarded data clearing and PIN/biometric
-  controls. Official records and hypothetical forecasts remain separate.
+- CUIMS-only academic records: manual add/edit/paste and academic restore are
+  retired. Verified CUIMS data is distinct from prior local rows; unavailable
+  fields stay unavailable. Guarded data clearing, encrypted preservation export
+  and PIN/biometric controls remain. See the [CUIMS-only policy](rust-app/docs/CUIMS_ONLY.md).
 
-## Redesigned Rust UI — latest premium preview
+## Previously verified premium UI preview
 
-The refined development UI retains the familiar CU layout with compact
+The earlier premium preview retains the familiar CU layout with compact
 academic overview, real attendance rings and target markers, a time-first
 timetable, a complete course-name chart key, direct semester selection, and
 purpose-specific campus tools. Navigation and original interface icons stay
@@ -40,7 +42,7 @@ consistent, with stationary tap targets and reduced-motion support. Optional, or
 sounds can be enabled in Settings; the system mute and accessibility settings
 remain in control. The published v1.8 APK is unchanged.
 
-The following gallery is generated from the actual development renderer using
+The following historical gallery was generated from the previous premium development renderer using
 **synthetic sample data** in desktop Chromium at handset widths (390 or 411 px).
 These are not physical Android screenshots or a live CUIMS session.
 
@@ -75,7 +77,7 @@ These are not physical Android screenshots or a live CUIMS session.
   <a href="rust-app/docs/ui-premium/settings.png"><img src="rust-app/docs/ui-premium/settings.png" alt="Settings — synthetic redesigned preview" width="195" /></a>
 </p>
 
-The [first redesigned preview screenshots](rust-app/docs/ui-preview) remain archived for comparison.
+The new CUIMS-only rendering will be separately verified. The [first redesigned preview screenshots](rust-app/docs/ui-preview) remain archived for comparison.
 
 ## Published v1.8 app screenshots
 

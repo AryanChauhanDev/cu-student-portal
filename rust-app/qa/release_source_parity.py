@@ -126,7 +126,7 @@ def audit(repo):
             if needle not in docs[path]:
                 raise ValueError(f"missing exact source anchor: {path}::{needle}")
     manifest = ET.fromstring(docs[A+"src/main/AndroidManifest.xml"])
-    if (manifest.get(ANDROID+"versionName") != "1.8-ui-premium-preview" or manifest.get(ANDROID+"versionCode") != "10"):
+    if (manifest.get(ANDROID+"versionName") != "1.8-cuims-only-preview" or manifest.get(ANDROID+"versionCode") != "11"):
         raise ValueError("Android preview version differs")
     if manifest.attrib.get("package") != "com.aryan.custudentportal.rustpreview":
         raise ValueError("legacy and preview package identity must be distinct")

@@ -104,7 +104,6 @@
     font-size:.82rem;
     font-variant-numeric:tabular-nums;
 }
-.timetable-panel .timetable-add,
 .timetable-panel .timetable-current,
 .timetable-panel .timetable-empty a {
     display:inline-flex;
@@ -123,7 +122,6 @@
     font-weight:620;
     text-align:center;
 }
-.timetable-panel .timetable-add span { font-size:1.22rem; line-height:1; }
 .timetable-panel .timetable-current { margin:.1rem 0 .62rem; }
 .timetable-panel nav.timetable-days {
     display:grid;
@@ -240,8 +238,7 @@
     background:var(--tt-line);
 }
 .timetable-panel .schedule-card,
-.timetable-panel .timetable-empty,
-.timetable-panel .timetable-edit {
+.timetable-panel .timetable-empty {
     margin:0;
     padding:.87rem .93rem;
     border:1px solid var(--tt-line);
@@ -336,16 +333,8 @@
 .timetable-panel .timetable-details dt::after { content:": "; }
 .timetable-panel .timetable-details dd { display:inline; margin:0; overflow-wrap:anywhere; }
 .timetable-panel .timetable-teacher-code { color:var(--tt-muted); }
-.timetable-panel .timetable-empty p,
-.timetable-panel .timetable-edit p { color:var(--tt-muted); font-size:.87rem; }
+.timetable-panel .timetable-empty p { color:var(--tt-muted); font-size:.87rem; }
 .timetable-panel .timetable-empty a { margin-top:.45rem; }
-.timetable-panel .timetable-edit { margin-top:.72rem; }
-.timetable-panel .timetable-edit summary {
-    min-block-size:2.75rem;
-    box-sizing:border-box;
-    padding-block:.58rem;
-    font-size:.91rem;
-}
 .timetable-panel a:focus-visible,
 .timetable-panel summary:focus-visible { outline:2px solid var(--tt-focus); outline-offset:1px; }
 @media(max-width:350px) {
@@ -354,7 +343,6 @@
 }
 @media(prefers-reduced-motion:no-preference) {
     .timetable-panel nav.timetable-days a,
-    .timetable-panel .timetable-add,
     .timetable-panel .timetable-current,
     .timetable-panel .timetable-empty a {
         transition:background-color 130ms ease-out,border-color 130ms ease-out;
@@ -369,7 +357,6 @@
 }
 @media(hover:hover) {
     .timetable-panel nav.timetable-days a:not([aria-current="page"]):hover,
-    .timetable-panel .timetable-add:hover,
     .timetable-panel .timetable-current:hover,
     .timetable-panel .timetable-empty a:hover { border-color:var(--tt-muted); }
 }

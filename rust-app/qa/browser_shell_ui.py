@@ -73,10 +73,10 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth"), segment
 
             jump("login")
-            expect(page.get_by_role("heading", name="Login with CUIMS", level=1)).to_be_visible()
-            expect(page.get_by_role("link", name="Open CUIMS Students")).to_have_attribute("href", "/portal/students")
-            expect(page.get_by_role("link", name="Open CUIMS UIMS")).to_have_attribute("href", "/portal/uims")
-            expect(page.locator("input")).to_have_count(0)
+            expect(page.get_by_role("heading", name="CU Student Portal", level=1)).to_be_visible()
+            expect(page.get_by_role("link")).to_have_count(1)
+            expect(page.get_by_role("link", name="Login with CUIMS", exact=True)).to_have_attribute("href", "/portal/students")
+            expect(page.locator("form,input,textarea,select")).to_have_count(0)
             assert not page.evaluate("document.getAnimations().length")
             checks.append(label + "_clear_credentials_free_entry")
             if width == 411:
@@ -129,31 +129,6 @@ def main():
 
             ctx.close()
 
-        ctx = browser.new_context(java_script_enabled=False, reduced_motion="no-preference")
-        ctx.route("**/*", serve)
-        page = ctx.new_page()
-        jump("forecast")
-        assert page.locator("h1").evaluate("e => getComputedStyle(e.parentNode).animationName") == "cu-enter"
-        for label, value in (("Classes attended", "27"), ("Classes held", "34")):
-            page.get_by_label(label, exact=True).fill(value)
-        page.get_by_role("button", name="Calculate").click()
-        expect(page.get_by_role("status")).to_contain_text("You can miss up to 2 classes")
-        expect(page.get_by_label("Classes attended")).to_have_value("27")
-        expect(page.get_by_label("Classes held")).to_have_value("34")
-        page.get_by_label("Attendance target (%)").fill("80")
-        page.get_by_role("button", name="Calculate").click()
-        expect(page.get_by_role("status")).to_contain_text("Must attend 1 consecutive class")
-        checks.append("edit_calculation_without_reentering_totals")
-        page.get_by_role("link", name="Try an attendance what-if").click()
-        for label, value in (("Current classes attended", "8"), ("Current classes held", "10"),
-                             ("Future classes to miss", "2"), ("Future classes to attend", "1")):
-            page.get_by_label(label, exact=True).fill(value)
-        page.get_by_role("button", name="Compare plan").click()
-        expect(page.get_by_role("status")).to_contain_text("Projected: 69.2% (9/13)")
-        expect(page.get_by_label("Future classes to miss")).to_have_value("2")
-        expect(page.get_by_label("Current classes held")).to_have_value("10")
-        checks.append("edit_what_if_without_reentering_counts")
-        ctx.close()
         assert not outside, outside
         browser.close()
     print(json.dumps({"passed": len(checks), "checks": checks, "contrast_ratios": values,

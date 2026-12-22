@@ -395,48 +395,16 @@
     font-weight: 660;
     font-variant-numeric: tabular-nums;
 }
-.subject-evidence .evidence-dots { align-self: start; margin-top: .3rem; gap: .18rem; }
-.subject-evidence .evidence-dots :is(i, .unrecorded) {
-    display: block;
-    width: .32rem;
-    height: .43rem;
-    border-radius: .13rem;
-    background: var(--status-tone, #74747d);
-}
-.subject-evidence .evidence-dots .unrecorded { background: var(--home-ring-track); }
-
-:is(.subject-stack, .subject-detail) .present { --status-tone: #53a976; }
-:is(.subject-stack, .subject-detail) .absent { --status-tone: #d65e68; }
-:is(.subject-stack, .subject-detail) .leave { --status-tone: #589bd4; }
-:is(.subject-stack, .subject-detail) :is(.cancelled, .pending) { --status-tone: #d8a84a; }
-.subject-stack .subject-evidence .evidence-dots :is(.present, .absent, .leave, .cancelled, .pending) {
-    background: var(--status-tone);
-}
 .subject-card-details {
     padding: .55rem .76rem .7rem;
     border-top: 1px solid var(--home-line);
     font-size: .83rem;
 }
 .subject-card-details a { margin-bottom: 0; }
-.home-attendance-history {
-    display: grid;
-    gap: .25rem;
-    list-style: none;
-    padding: 0;
-    margin-block: .5rem;
-    color: var(--home-muted);
-}
-.home-attendance-history li {
-    padding: .23rem .5rem;
-    border-inline-start: .2rem solid var(--status-tone, #74747d);
-    border-radius: .12rem;
-    overflow-wrap: anywhere;
-}
-
 .subject-detail, .prediction-page { display: grid; gap: .7rem; margin-block: .65rem; }
 .subject-detail-heading { min-width: 0; overflow-wrap: anywhere; }
 .subject-detail-heading h2 { font-size: 1.35rem; }
-.subject-detail-heading p, .subject-local-notes p { color: var(--home-muted); font-size: .82rem; }
+.subject-detail-heading p { color: var(--home-muted); font-size: .82rem; }
 .subject-detail-panel, .prediction-period, .prediction-page .prediction-card {
     min-width: 0;
     margin: 0;

@@ -50,14 +50,14 @@
 .cu-tool-intro-copy p,.cu-id-banner p {
   margin:.14rem 0 0; color:var(--cu-tool-muted); font-size:.86rem; line-height:1.42;
 }
-.cu-tool-page a.cu-tool-add {
+.cu-tool-page a.cu-tool-refresh {
   grid-column:2; justify-self:start; display:flex; min-width:0;
   align-items:center; gap:.38rem; min-height:44px; box-sizing:border-box;
   margin:0; padding:.47rem .65rem; color:#fff; background:var(--cu-tool-color);
   border:1px solid var(--cu-tool-edge); border-radius:.52rem;
   font-size:.84rem; font-weight:670; line-height:1.28; overflow-wrap:anywhere;
 }
-.cu-tool-add span { font-size:1.14rem; line-height:1 }
+.cu-tool-refresh span { font-size:1.14rem; line-height:1 }
 .cu-tool-empty,.cu-tool-caution {
   min-width:0; padding:1rem .88rem; border-radius:.92rem;
   background:var(--cu-tool-card); border:1px solid var(--cu-tool-line);
@@ -66,7 +66,7 @@
   inline-size:2rem; block-size:3px; max-inline-size:100%; margin-block-end:.68rem;
   border-radius:3px; background:var(--cu-tool-edge);
 }
-.cu-tool-empty h2,.cu-tool-caution h2,.cu-tool-list-header h2,.cu-tool-edits h2,
+.cu-tool-empty h2,.cu-tool-caution h2,.cu-tool-list-header h2,
 .cu-setting-card h2,.cu-fee-totals h2,.cu-id-identity h2 {
   margin:0; font-size:1.03rem; line-height:1.29; letter-spacing:-.015em;
 }
@@ -189,7 +189,7 @@
   margin:0 .82rem; padding:.6rem 0 .81rem; border-block-start:1px solid var(--cu-tool-line);
 }
 .cu-id-uid p { margin:0 }
-.cu-tool-page a:not(.cu-tool-add) {
+.cu-tool-page a:not(.cu-tool-refresh) {
   box-sizing:border-box; min-height:44px; padding:.63rem .73rem;
   margin:.42rem 0 0; color:var(--cu-tool-text); background:transparent;
   border-color:var(--cu-tool-line); font-size:.84rem; font-weight:630; overflow-wrap:anywhere;
@@ -228,7 +228,7 @@ nav.cu-tool-index a.cu-tool-row:last-child { border-radius:0 0 .86rem .86rem }
   .cu-tool-page :is(a:hover,a.cu-setting-row:hover),nav.cu-tool-index a.cu-tool-row:hover {
     background:var(--cu-tool-soft);
   }
-  .cu-tool-page a.cu-tool-add:hover { background:var(--cu-tool-color); border-color:currentColor }
+  .cu-tool-page a.cu-tool-refresh:hover { background:var(--cu-tool-color); border-color:currentColor }
   .cu-tool-back:hover { text-decoration:underline; text-underline-offset:.17em }
 }
 @media (prefers-reduced-motion:no-preference) {

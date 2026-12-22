@@ -15,12 +15,10 @@ def main():
     args = parser.parse_args()
     base = "https://cu-preview.invalid"
     font = (Path(__file__).resolve().parents[1] / "android/src/main/assets/inter.ttf").read_bytes()
-    documents = {
-        base + "/screen/" + page: subprocess.check_output(
-            [args.driver.resolve(), "--synthetic", page], timeout=10
-        )
-        for page in ("login", "home")
-    }
+    login_url = base + "/screen/login"
+    handoff = base + "/portal/students"
+    login = subprocess.check_output([args.driver.resolve(), "--signed-out", "login"], timeout=10)
+    intercepted_handoffs = []
     blocked = []
     checks = []
     with sync_playwright() as pw:
@@ -36,18 +34,24 @@ def main():
                     url = route.request.url
                     if url == base + "/assets/inter.ttf":
                         return route.fulfill(content_type="font/ttf", body=font)
-                    if url in documents:
-                        return route.fulfill(content_type="text/html", body=documents[url])
+                    if url == login_url:
+                        return route.fulfill(content_type="text/html", body=login)
+                    if url == handoff:
+                        # Intercept the exact app-local action. Never load or simulate CUIMS login.
+                        intercepted_handoffs.append(url)
+                        return route.fulfill(status=204)
                     blocked.append(url)
                     return route.abort()
 
                 context.route("**/*", respond)
                 page = context.new_page()
-                page.goto(base + "/screen/login")
+                page.goto(login_url)
                 page.evaluate("document.fonts.ready")
-                link = page.get_by_role("link", name="Open saved academics", exact=True)
+                expect(page.get_by_role("link")).to_have_count(1)
+                link = page.get_by_role("link", name="Login with CUIMS", exact=True)
+                expect(link).to_have_attribute("href", "/portal/students")
                 measurements = link.evaluate("""link => {
-                    const card = link.closest('.saved-choice');
+                    const card = link.closest('.entry-card');
                     const animations = card.getAnimations();
                     const sample = () => {
                         const b = link.getBoundingClientRect();
@@ -76,12 +80,13 @@ def main():
                     assert measurements["count"] == 0, (width, motion, measurements)
                 assert early["height"] >= 44, (width, motion, measurements)
                 # Activate the real link while the normal-motion card is paused mid-fade.
-                link.click()
-                expect(page.get_by_role("heading", level=1, name="Home", exact=True)).to_be_visible()
-                assert page.url == base + "/screen/home"
+                with page.expect_request(handoff) as request:
+                    link.click()
+                assert request.value.is_navigation_request(), (width, motion)
                 checks.append({"viewport": width, "motion": motion, "stable_geometry": True})
                 context.close()
         assert not blocked, blocked
+        assert intercepted_handoffs == [handoff] * len(checks), intercepted_handoffs
         print(json.dumps({"passed": len(checks), "checks": checks,
                           "chromium": browser.version, "outside_fixture": 0,
                           "scope": "Desktop Chromium synthetic renderer; no Android-device claim"}))

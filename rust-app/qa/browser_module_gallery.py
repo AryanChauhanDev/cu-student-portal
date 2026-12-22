@@ -125,9 +125,10 @@ def main():
                         expect(
                             page.get_by_role("heading", name=MODULES[slug][1], exact=True)
                         ).to_be_visible()
-                        expect(page.get_by_role("link", name="Add local entry")).to_have_attribute(
-                            "href", f"/screen/new-module-{slug}"
+                        expect(page.get_by_role("link", name="Refresh from CUIMS")).to_have_attribute(
+                            "href", "/screen/autosync"
                         )
+                        expect(page.get_by_role("link", name="Add local entry")).to_have_count(0)
                     if args.screenshots and viewport == 390 and theme == "dark":
                         page.screenshot(path=args.screenshots / f"{slug}.png")
                     checks.append(f"{slug}:{theme}:{viewport}:layout_touch_and_reduced_motion")
@@ -168,12 +169,13 @@ def main():
             checks.append(slug + ":keyboard_and_back")
 
         open_page("messages")
-        expect(page.get_by_role("link", name="Edit Project sign-up")).to_have_attribute(
-            "href", "/screen/edit-module-43"
-        )
-        open_page("notices")
+        expect(page.get_by_role("heading", name="Project sign-up", exact=True)).to_be_visible()
         expect(page.get_by_role("link", name="Edit Project sign-up")).to_have_count(0)
-        checks.append("local_edit_is_module_scoped")
+        expect(page.locator('a[href="/screen/edit-module-43"]')).to_have_count(0)
+        open_page("notices")
+        expect(page.get_by_role("heading", name="Project sign-up", exact=True)).to_have_count(0)
+        expect(page.get_by_role("link", name="Edit Project sign-up")).to_have_count(0)
+        checks.append("read_only_entry_stays_in_its_module_and_legacy_edit_is_absent")
 
         open_page("datesheet")
         expect(page.get_by_text("Tomorrow", exact=True)).to_be_visible()
@@ -217,21 +219,22 @@ def main():
         expect(sound).to_have_attribute("href", "/screen/interface-sounds")
         expect(sound).to_have_accessible_description("Optional feedback for app controls.")
         for label in [
-            "Edit local profile",
-            "Choose profile photo",
-            "Change display or attendance target",
+            "Change display preferences",
             "Open CUIMS",
             "Export encrypted backup",
-            "Review an encrypted backup for import",
-            "Review legacy academic JSON as local data",
             "Lock and privacy settings",
             "Review clearing local academic records",
             "Review sign-out",
-            "Paste an academic table for local review",
             "Copy redacted sync status",
         ]:
             expect(page.get_by_role("link", name=label, exact=True)).to_have_count(1)
-        checks.append("settings_actions_preserved_and_sound_preference_discoverable")
+        for forbidden in [
+            "Edit local profile", "Choose profile photo", "Change display or attendance target",
+            "Review an encrypted backup for import", "Review legacy academic JSON as local data",
+            "Paste an academic table for local review",
+        ]:
+            expect(page.get_by_role("link", name=forbidden, exact=True)).to_have_count(0)
+        checks.append("display_privacy_and_export_preserved_without_local_import_or_edit")
 
         open_page("idcard")
         expect(page.get_by_text("University UID: hidden.", exact=True)).to_be_visible()

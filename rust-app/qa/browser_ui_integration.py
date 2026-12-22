@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 p=argparse.ArgumentParser();p.add_argument('--driver',type=Path,required=True);p.add_argument('--repo',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--chromium',type=Path,required=True);a=p.parse_args()
 a.out.mkdir(parents=True,exist_ok=True)
-BASE='https://cu-preview.invalid'; PRIVATE=('home','timetable','timetable-1','marks','results','subjects','subject-1','prediction','prediction-7','messages','datesheet','leaves','notices','fees','hostel','idcard','more','settings','sync','autosync'); PUBLIC=('login','startup','returning','startup-unavailable','portal-blocked','portal-unavailable','forecast','scenario','offline-sections','preview-status'); routes=PUBLIC+PRIVATE
+BASE='https://cu-preview.invalid'; PRIVATE=('home','timetable','timetable-1','marks','results','subjects','subject-1','prediction','prediction-7','messages','datesheet','leaves','notices','fees','hostel','idcard','more','settings','sync','autosync'); PUBLIC=('login','startup','returning','startup-unavailable','portal-blocked','portal-unavailable'); routes=PUBLIC+PRIVATE
 blocked=[];checks=[];screenshots=[]; render_cache={}; font=(a.repo/'rust-app/android/src/main/assets/inter.ttf').read_bytes()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=str(a.chromium.resolve()),headless=True)

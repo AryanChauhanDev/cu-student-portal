@@ -11,7 +11,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/LoginDetect.kt",
       "app/src/main/java/com/aryan/custudentportal/ui/WebSync.kt"
     ],
-    "acceptance": "Cold start waits for privacy/session state. Official CUIMS opens inside the app; UID and CAPTCHA are entered on the official page; no app auto-submit."
+    "acceptance": "Cold start waits for privacy/session state. The signed-out screen exposes only Login with CUIMS, opening the approved Students entry inside the app; account credentials and CAPTCHA are entered by the owner on the official page; no app auto-submit."
   },
   {
     "id": "optional_saved_password",
@@ -129,7 +129,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalTables.kt",
       "app/src/test/java/com/aryan/custudentportal/PortalImportTest.kt"
     ],
-    "acceptance": "Review this page, paste-text/manual paths and import preview preserve source and never relabel unverified data as official."
+    "acceptance": "Review actual supported CUIMS page and verify account, section, capture and confirmation; retired manual/paste academic entry must be denied, never relabeled as official."
   },
   {
     "id": "profile_home",
@@ -144,7 +144,7 @@
       "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt",
       "docs/screenshots/home.png"
     ],
-    "acceptance": "Greeting, avatar, student identity, mentor, course/section, CGPA toggle and all eight shortcuts; offline state after process death."
+    "acceptance": "Show official verified profile fields and all eight shortcuts. Unavailable name/course/mentor/CGPA remains unavailable; no manually supplied profile or portrait; initials derived only from verified display name."
   },
   {
     "id": "attendance_subjects",
@@ -160,7 +160,7 @@
       "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
       "app/src/test/java/com/aryan/custudentportal/FixtureTest.kt"
     ],
-    "acceptance": "Attendance ring and target, last-five actually sourced statuses, sort/filter, status colors, subject list and details, link-safe edits."
+    "acceptance": "Display verified attendance counts, actual source-backed history only where supplied, target calculation, sort/filter, subject list and details; no manual attendance, subjects, history or local academic edits."
   },
   {
     "id": "forecast",
@@ -174,7 +174,7 @@
       "scripts/ForecastBench.kt",
       "app/src/test/java/com/aryan/custudentportal/LogicTest.kt"
     ],
-    "acceptance": "Whole and per-subject exact threshold math including edge cases; configurable 75% and 90% defaults, forecast slider, no mutation of official counts."
+    "acceptance": "Read-only calculated thresholds from actual verified CUIMS attendance and timetable with known defaults; deny public manually entered calculator, custom count or academic forecast edits. Missing timetable linkage is unavailable, never fake zero."
   },
   {
     "id": "syllabus_course_plan",
@@ -189,7 +189,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
     ],
-    "acceptance": "Subject details preserve timetable and course plan/syllabus; distinct subjects even when code/labels are missing or repeated; unavailable stays unavailable."
+    "acceptance": "Subject details show actual recorded timetable and course plan/syllabus; distinct subjects even when code/labels are missing or repeated; unavailable stays unavailable."
   },
   {
     "id": "timetable",
@@ -205,7 +205,7 @@
       "docs/screenshots/timetable.png",
       "app/src/test/java/com/aryan/custudentportal/ScreenshotTest.kt"
     ],
-    "acceptance": "Day selector, Today label, class counts, time/type/group/teacher/E-code/room details, add-edit-delete, updates and day boundary."
+    "acceptance": "Day selector, Today label, actual class counts and time/type/group/teacher/E-code/room details; no manual add-edit-delete; refresh only from verified CUIMS."
   },
   {
     "id": "marks",
@@ -250,7 +250,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
     ],
-    "acceptance": "Messages route, list and supported management with truthful empty/offline state."
+    "acceptance": "Messages route displays confirmed CUIMS data with truthful empty/offline/unavailable state, no local academic CRUD."
   },
   {
     "id": "module_date_sheet",
@@ -277,7 +277,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
     ],
-    "acceptance": "Leaves module CRUD/import rendering without treating leave applications as official attendance."
+    "acceptance": "Leaves module imports and renders actual CUIMS leave records without treating leave applications as official attendance; no CRUD."
   },
   {
     "id": "module_notices",
@@ -290,7 +290,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
     ],
-    "acceptance": "Notices local rendering and source-labeled import."
+    "acceptance": "Notices render only reviewed CUIMS records; no manual notices or pasted text."
   },
   {
     "id": "module_fees",
@@ -303,7 +303,7 @@
       "app/src/main/java/com/aryan/custudentportal/domain/PortalModuleTables.kt",
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt"
     ],
-    "acceptance": "Fees local records and import/read-only status, no payment automation."
+    "acceptance": "Fees are read-only reviewed CUIMS records, no local entries or inferred status, no payment automation."
   },
   {
     "id": "module_hostel_mess",
@@ -330,7 +330,7 @@
       "app/src/main/java/com/aryan/custudentportal/data/Entities.kt",
       "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt"
     ],
-    "acceptance": "ID reference card, shared local photo, actual profile fields only with no credential content."
+    "acceptance": "Personal reference card from actual verified CUIMS profile; no manual profile or photo. Never claim initials or a placeholder are a university-supplied portrait."
   },
   {
     "id": "settings_navigation",
@@ -360,7 +360,7 @@
       "app/src/main/java/com/aryan/custudentportal/data/Repo.kt",
       "app/src/test/java/com/aryan/custudentportal/RoomSyncTest.kt"
     ],
-    "acceptance": "Equivalent offline state; transactional commits, idempotent import and correction, separate route statuses, preserved IDs on process restart."
+    "acceptance": "Protected offline reads expose only isolated official reviewed CUIMS data (not legacy mixed/manual data), idempotent transactional imports and account isolation; absent verified records remain unavailable until refreshed."
   },
   {
     "id": "schema_and_migration",
@@ -374,7 +374,7 @@
       "app/schemas/com.aryan.custudentportal.data.PortalDb/2.json",
       "scripts/check-migration.py"
     ],
-    "acceptance": "Baseline schema 1/2 documented; equivalent constraints and synthetic upgrade/import tests. Different app package cannot silently read existing app data."
+    "acceptance": "Preserve historical databases without promoting old unattested rows; new official namespace admits only checked CUIMS capture; legacy Kotlin app remains untouched."
   },
   {
     "id": "backup_roundtrip",
@@ -388,7 +388,7 @@
       "app/src/main/java/com/aryan/custudentportal/ui/AppViewModel.kt",
       "app/src/test/java/com/aryan/custudentportal/SecurityTest.kt"
     ],
-    "acceptance": "System picker, explicit export/import of academic JSON, established authenticated encryption, wrong password or invalid archive rejected, no secrets/session included."
+    "acceptance": "Read-only encrypted export may be provided as a private preservation utility. Restore/import into official records is explicitly retired; wrong or stale import paths are denied without writes."
   },
   {
     "id": "pin_biometric_lock",

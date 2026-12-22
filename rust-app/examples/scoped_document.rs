@@ -1,5 +1,5 @@
 //! Synthetic-only host QA. Never linked to Android, never opens a DB or network.
-use cu_portal::{academics, civil_day, course_targets, scenario};
+use cu_portal::{academics, civil_day, course_targets};
 use cu_ui_model::*;
 #[path = "../android/render.rs"]
 mod render;
@@ -9,6 +9,7 @@ fn main() {
         || !matches!(
             args[0].as_str(),
             "--synthetic" | "--visual-fixture" | "--reference-bd6" | "--locked" | "--signed-out"
+                | "--cuims-missing" | "--cuims-empty"
         )
         || args[1].len() > 256
     {
@@ -35,6 +36,40 @@ fn main() {
             Some(page) => print!("{page}"),
             None => std::process::exit(3),
         };
+        return;
+    }
+    if matches!(args[0].as_str(), "--cuims-missing" | "--cuims-empty") {
+        let mut fixture = AccountScreens {
+            clock: Some(clock),
+            ..Default::default()
+        };
+        if args[0] == "--cuims-empty" {
+            fixture.subjects = Some(Vec::new());
+            fixture.timetable = Some(Vec::new());
+            fixture.marks = Some(Vec::new());
+            fixture.results = Some(Vec::new());
+            fixture.modules = Some(Vec::new());
+        }
+        // Pre-existing local rows and a stored portrait must not leak even when
+        // an older native caller leaves its former mutation flags set.
+        fixture.local.native = NativeActions {
+            editors: true,
+            attendance_note: true,
+            horizon_picker: true,
+            profile: true,
+            photo: true,
+            backup: true,
+            sync_tools: true,
+            preferences: true,
+            ..Default::default()
+        };
+        fixture.local.manual_ids = vec![("subject".into(), 1, "LOCAL-ONLY-SENTINEL".into())];
+        fixture.local.latest_local.insert(1, vec![("LOCAL-ONLY-SENTINEL".into(), "Present".into())]);
+        fixture.local.photo = LocalPhoto::from_rgba(1, 1, &[7, 8, 9, 255]);
+        match render::document_with_account(&args[1], Some(&fixture)) {
+            Some(page) => print!("{page}"),
+            None => std::process::exit(3),
+        }
         return;
     }
     let mut data = AccountScreens {
