@@ -6,14 +6,37 @@ use cu_ui_model::{AccountScreens, Route, StoreStatus};
 #[path = "academic_pages.rs"]
 mod academic_pages;
 
-const FORECAST_FORM: &str = r#"<p>Enter your own totals for a one-time estimate. Nothing is saved or changed in CUIMS.</p>
-    <form method="get" action="/screen/forecast">
-    <label for="attended">Classes attended</label><input id="attended" name="attended" type="number" min="0" max="999999" step="1" required>
-    <label for="total">Classes held</label><input id="total" name="total" type="number" min="1" max="999999" step="1" required>
-    <label for="target">Attendance target (%)</label><input id="target" name="target" type="number" min="1" max="100" step="1" required>
+const LOGIN_HERO: &str = r#"<div class="login-intro">
+    <span class="monogram" aria-hidden="true">CU</span>
+    <p class="login-brand">CU Student Portal</p>
+    <p class="quiet">Attendance, timetable, marks and results on this device.</p>
+    </div>"#;
+const OFFLINE_TOOLS: &str = r#"<nav class="entry-tools" aria-label="Offline tools">
+    <a href="/screen/forecast">Offline attendance forecast</a>
+    <a href="/screen/offline-sections">About offline sections</a>
+    <a href="/screen/preview-status">Build status</a>
+    </nav>"#;
+
+fn forecast_form(input: Option<[u32; 3]>) -> String {
+    let value = |i: usize| input.map(|n| n[i].to_string()).unwrap_or_default();
+    let attended = value(0);
+    let total = value(1);
+    let target = if input.is_some() {
+        value(2)
+    } else {
+        "75".to_owned()
+    };
+    format!(r#"<p class="quiet">Enter your totals for a one-time estimate. Nothing is saved or changed in CUIMS.</p>
+    <form class="estimate-form" method="get" action="/screen/forecast">
+    <fieldset><legend>Attendance totals</legend><div class="estimate-grid">
+    <div><label for="attended">Classes attended</label><input id="attended" name="attended" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attended}" required></div>
+    <div><label for="total">Classes held</label><input id="total" name="total" inputmode="numeric" type="number" min="1" max="999999" step="1" value="{total}" required></div>
+    </div></fieldset>
+    <div class="estimate-target"><label for="target">Attendance target (%)</label><input id="target" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div>
     <button type="submit">Calculate</button></form>
-    <a href="/screen/scenario">Try an attendance what-if</a>
-    <a href="/screen/login">Back to CUIMS login</a>"#;
+    <nav class="tool-links" aria-label="Attendance tools"><a href="/screen/scenario">Try an attendance what-if</a>
+    <a href="/screen/login">Back to CUIMS login</a></nav>"#)
+}
 
 pub(super) fn document(route: &str) -> Option<String> {
     document_with_store_status(route, None, StoreStatus::Unchecked)
@@ -43,25 +66,33 @@ pub(super) fn document_with_store_status(
     let mut body: String;
     match route {
         "startup" => {
-            heading="Opening CU Student Portal";
-            body=r#"<p role="status" aria-live="polite">Checking this device’s private workspace. No student records have been opened.</p>"#.into();
+            heading = "Opening CU Student Portal";
+            body = r#"<p class="state-note" role="status">Checking this device’s private workspace. No student records have been opened.</p>"#.into();
         }
         "returning" => {
-            heading="Welcome back";
-            body=r#"<p>Unlock this device’s saved workspace to see your academics. Your CUIMS session is separate; the university may ask you to sign in again.</p><a class="primary" href="/offline/unlock">Unlock saved academics</a><a href="/portal/students">Open official CUIMS Students</a><a href="/portal/uims">Open official CUIMS UIMS</a><a href="/screen/forecast">Use the offline attendance calculator</a>"#.into();
+            heading = "Welcome back";
+            body = r#"<section class="entry-card" aria-label="Saved academics">
+                <p>Open the academics saved on this device. You don’t need to sign in to CUIMS to unlock them.</p>
+                <a class="primary" href="/offline/unlock">Unlock saved academics</a>
+                </section><section class="entry-card" aria-label="Official CUIMS sign-in">
+                <h2>Need to sign in again?</h2><p>Your university session is separate from this device.</p>
+                <a href="/portal/students">Open official CUIMS Students</a><a href="/portal/uims">Open official CUIMS UIMS</a>
+                </section><nav class="entry-tools" aria-label="Offline tools"><a href="/screen/forecast">Use the offline attendance calculator</a></nav>"#.into();
         }
         "startup-unavailable" => {
-            heading="Workspace unavailable";
-            body=r#"<p>The app couldn’t verify this device or its saved registration. No account has been opened or reset.</p><a class="primary" href="/screen/retry-startup">Retry device check</a><a href="/screen/forecast">Use the offline attendance calculator</a>"#.into();
+            heading = "Workspace unavailable";
+            body = r#"<section class="entry-card" aria-label="Device check">
+                <p>The app couldn’t verify this device or its saved registration. No account has been opened or reset.</p>
+                <a class="primary" href="/screen/retry-startup">Retry device check</a>
+                </section><nav class="entry-tools" aria-label="Offline tools"><a href="/screen/forecast">Use the offline attendance calculator</a></nav>"#.into();
         }
         "login" => {
             heading = Route::Login.label();
-            body = r#"<section class="login-intro"><span class="monogram" aria-hidden="true">CU</span><h2>CU Student Portal</h2><p>Attendance, timetable, marks and results on this device.</p></section><p>Open the official site to sign in. Complete CAPTCHA and submit manually there.</p>
+            body = r#"<section class="entry-card portal-choices" aria-label="Official CUIMS sign-in">
+                <p>Sign in on the official university page. Complete the CAPTCHA and submit manually there.</p>
                 <a class="primary" href="/portal/students">Open CUIMS Students</a>
                 <a href="/portal/uims">Open CUIMS UIMS</a>
-                <a href="/screen/forecast">Offline attendance forecast</a>
-                <a href="/screen/offline-sections">About offline sections</a>
-                <a href="/screen/preview-status">Build status</a>"#.to_owned();
+                </section>"#.to_owned();
         }
         "offline-sections" => {
             heading = "Offline sections";
@@ -76,11 +107,11 @@ pub(super) fn document_with_store_status(
         }
         "portal-blocked" => {
             heading = "Portal page blocked";
-            body=r#"<p>This page was not an approved secure CUIMS page. Nothing was imported from it.</p><a href="/screen/login">Choose an official CUIMS portal</a>"#.to_owned();
+            body = r#"<p>This page was not an approved secure CUIMS page. Nothing was imported from it.</p><a href="/screen/login">Choose an official CUIMS portal</a>"#.to_owned();
         }
         "portal-unavailable" => {
             heading = "Portal unavailable";
-            body=r#"<p>The portal could not be displayed. No successful login or import was confirmed.</p><a href="/screen/login">Return to login and retry</a>"#.to_owned();
+            body = r#"<p>The portal could not be displayed. No successful login or import was confirmed.</p><a href="/screen/login">Return to login and retry</a>"#.to_owned();
         }
         request if request == "scenario" || request.starts_with("scenario?") => {
             heading = "Attendance what-if";
@@ -88,21 +119,27 @@ pub(super) fn document_with_store_status(
         }
         "forecast" => {
             heading = "Offline attendance forecast";
-            body = FORECAST_FORM.to_owned();
+            body = forecast_form(None);
         }
         request if request.starts_with("forecast?") => {
             heading = "Offline attendance forecast";
-            let outcome = forecast_result(&request["forecast?".len()..]).unwrap_or_else(|| {
-                "Enter whole-number totals and a target from 1 to 100%.".to_owned()
+            let input = forecast_fields(&request["forecast?".len()..]);
+            let outcome = input.and_then(forecast_result).unwrap_or_else(|| {
+                "Enter whole-number totals and a target from 1 to 100%. Classes attended can’t exceed classes held.".to_owned()
             });
-            body = format!(r#"<output role="status">{outcome}</output>{FORECAST_FORM}"#);
+            let form = forecast_form(input);
+            body = format!(r#"<output class="estimate-result" role="status">{outcome}</output>{form}"#);
         }
         _ => {
             (heading, body) = academic_pages::content(route, authorized?)?;
         }
     }
-    if route == "login" && authorized.is_some() {
-        body.push_str(r#"<a class="primary" href="/screen/home">Open saved academics</a>"#);
+    if route == "login" {
+        if authorized.is_some() {
+            body.insert_str(0, r#"<section class="entry-card saved-choice" aria-label="Saved academics">
+                <p>Your local workspace is unlocked.</p><a class="primary" href="/screen/home">Open saved academics</a></section>"#);
+        }
+        body.push_str(OFFLINE_TOOLS);
     }
     if route == "preview-status" {
         let message = match status {
@@ -144,110 +181,41 @@ pub(super) fn document_with_store_status(
         Some(s) if s.starts_with("timetable-") => "primary-screen",
         _ => "",
     };
+    let entry = matches!(route, "login" | "startup" | "returning" | "startup-unavailable");
+    let tools = matches!(route.split('?').next(), Some("forecast" | "scenario"));
+    let surface = if entry {
+        "entry-page"
+    } else if tools {
+        "tool-page"
+    } else {
+        ""
+    };
+    let header = if route == "login" {
+        format!(r#"<header class="page-heading">{LOGIN_HERO}<h1>{heading}</h1></header>"#)
+    } else {
+        format!(r#"<header class="page-heading"><p class="kicker">CU Student Portal</p><h1>{heading}</h1></header>"#)
+    };
+    let ui_css = include_str!("ui-shell.css");
+    // Integrated, feature-specific styles are layered after the trusted shared sheet.
+    let screen_css = match route {
+        "home" | "subjects" | "prediction" => include_str!("ui-home.css"),
+        p if p.starts_with("subject-") || p.starts_with("prediction-") => include_str!("ui-home.css"),
+        "timetable" => include_str!("ui-timetable.css"),
+        p if p.starts_with("timetable-") => include_str!("ui-timetable.css"),
+        "marks" | "results" => include_str!("ui-marks-results.css"),
+        "messages" | "datesheet" | "leaves" | "notices" | "fees" | "hostel" | "idcard" | "more" | "settings" => include_str!("ui-modules.css"),
+        _ => "",
+    };
     Some(format!(
         r#"<!doctype html><html lang="en" data-theme="{theme}"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src https://cu-preview.invalid/assets/inter.ttf; style-src 'unsafe-inline'; base-uri 'none'; form-action https://cu-preview.invalid; object-src 'none'">
-        <title>{heading}</title><style>
-        @font-face {{font-family:Inter;src:url('https://cu-preview.invalid/assets/inter.ttf') format('truetype');font-display:swap}}
-        :root {{ color-scheme:dark; font: 1rem/1.48 Inter,system-ui,sans-serif; background:#000; color:#f4f4f4 }}
-        main {{ box-sizing:border-box; max-width:40rem; margin:auto; padding:1.4rem }}
-        .avatar {{ display:inline-grid;place-items:center;width:3.5rem;height:3.5rem;border-radius:50%;background:#a1001b;color:white;font-size:1.4rem;object-fit:cover }}
-        nav[aria-label="Quick access"] {{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}}
-        nav[aria-label="Quick access"] a {{font-size:.77rem;text-align:center;padding:.6rem .15rem;overflow-wrap:anywhere}}
-        nav[aria-label="Academic pages"] {{ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem }}
-        nav[aria-label="Academic pages"] a {{text-align:center;padding:.55rem .1rem}}
-        .pair {{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}}
-        h1 {{ font-size:1.7rem; line-height:1.2 }}
-        .kicker {{ color:#d4d4d4; font-size:.83rem; letter-spacing:.08em }}
-        p {{ max-width:48ch; overflow-wrap:anywhere }}
-        article,details {{ border:1px solid #444; border-radius:.8rem; padding:.8rem 1rem; margin:.75rem 0; overflow-wrap:anywhere }}
-        summary {{ cursor:pointer; font-weight:650; min-height:2rem }}
-        .days {{ display:flex; flex-wrap:wrap; gap:.3rem }} .days a {{ margin:.15rem 0 }}
-        nav a[aria-current="page"] {{ border-width:2px; border-color:#b7ddd5 }}
-        /* Unsupported WebViews keep the native disclosure without any clipped content.
-           Animate only the contents, never the always-focusable summary. */
-        @supports selector(details::details-content) and (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete) {{
-            @media (prefers-reduced-motion:no-preference) {{
-                .assessment-entry {{ interpolate-size:allow-keywords }}
-                .assessment-entry::details-content {{ block-size:0;overflow:clip;transition:block-size 180ms ease-in-out,content-visibility 180ms allow-discrete }}
-                .assessment-entry[open]::details-content {{ block-size:auto }}
-            }}
-        }}
-        @media(prefers-reduced-motion:reduce) {{ * {{ scroll-behavior:auto }} }}
-        a {{ display:block; margin:.7rem 0; min-height:1.6rem; color:#fafafa; background:#222;
-             border:1px solid #444; border-radius:.65rem; padding:.7rem .9rem; text-decoration:none }}
-        a.primary {{ background:#235651; border-color:#55817d }}
-        label {{ display:block; margin-top:.75rem }}
-        input,button {{ display:block; width:100%; box-sizing:border-box; min-height:2.7rem; padding:.5rem .6rem;
-                        margin:.15rem 0 .7rem; color:#fafafa; background:#222; border:1px solid #666; border-radius:.4rem; font:inherit }}
-        button {{ background:#235651; cursor:pointer }}
-        output {{ display:block; padding:.8rem; border:1px solid #55817d; border-radius:.4rem }}
-        a:focus-visible,input:focus-visible,button:focus-visible {{ outline:3px solid #cce6f1; outline-offset:2px }}
-        :root[data-theme="light"] {{color-scheme:light;background:#f6f1e7;color:#1c2228}}
-        :root[data-theme="light"] .kicker {{color:#505b54}}
-        :root[data-theme="light"] nav:not([aria-label="Quick access"]) a {{background:#fffcf4;color:#1c2228}}
-        .marks-strip {{padding-left:1.25rem}} .marks-strip li::marker {{color:#aaa}}
-        .marks-strip .present::marker {{color:#43aa69}} .marks-strip .absent::marker {{color:#ed586b}} .marks-strip .cancelled::marker {{color:#e9b443}}
-        nav[aria-label="Quick access"] a:nth-child(1) {{background:#152e5c}}
-        nav[aria-label="Quick access"] a:nth-child(2) {{background:#594600}}
-        nav[aria-label="Quick access"] a:nth-child(3) {{background:#691e28}}
-        nav[aria-label="Quick access"] a:nth-child(4) {{background:#482353}}
-        nav[aria-label="Quick access"] a:nth-child(5) {{background:#345c76}}
-        nav[aria-label="Quick access"] a:nth-child(6) {{background:#154337}}
-        nav[aria-label="Quick access"] a:nth-child(7) {{background:#172b43}}
-        nav[aria-label="Quick access"] a:nth-child(8) {{background:#78411b}}
-        nav[aria-label="Home options"] {{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem}}
-        nav[aria-label="Home options"] a {{padding:.45rem .15rem;margin:.18rem 0;text-align:center;font-size:.85rem}}
-        nav[aria-label="Choose weekday"] {{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:.2rem}}
-        nav[aria-label="Choose weekday"] a {{min-width:2.8rem;flex:1 0 auto;padding:.5rem .14rem;font-size:.8rem;text-align:center}}
-        .schedule-card p {{display:inline-block;margin:.12rem .65rem .12rem 0;font-size:.83rem}}
-        .axis-label {{fill:#e9e9e9;font:6px Inter,system-ui,sans-serif;pointer-events:none}}
-        .radar {{width:min(100%,18.5rem);background:#151515;border-radius:.8rem}}
-        .radar-control {{display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,18.5rem);margin:auto}}
-        .radar-control svg.radar {{grid-area:1/1;width:100%;height:auto;display:block}}
-        input.radar-pick {{grid-area:1/1;align-self:start;justify-self:start;position:relative;z-index:1;
-            width:1.5rem;min-height:0;height:1.5rem;margin:calc(var(--y) - .75rem) 0 0 calc(var(--x) - .75rem);
-            padding:0;appearance:none;border:0;background:transparent;border-radius:50%;cursor:pointer}}
-        input.radar-pick:checked {{box-shadow:inset 0 0 0 2px #df6977}}
-        output.radar-selection {{grid-area:2/1;display:none;overflow-wrap:anywhere;max-width:100%;color:inherit}}
-        input.radar-pick:checked + .radar-selection {{display:block}}
-        @keyframes cu-enter {{from {{transform:translateY(4px);opacity:.85}} to {{transform:none;opacity:1}}}}
-        @keyframes cu-radar-enter {{from {{transform:scale(.96);opacity:.7}} to {{transform:scale(1);opacity:1}}}}
-        @media(prefers-reduced-motion:no-preference) {{
-            .primary-screen h1,.primary-screen .identity-header,.primary-screen .schedule-card,.primary-screen .term,.primary-screen .assessment-entry {{animation:cu-enter 160ms ease-out}}
-            .primary-screen .radar-control {{animation:cu-radar-enter 200ms ease-out}}
-        }}
-        .radar-index {{font-size:.87rem}} .grade-head {{display:flex;align-items:center;justify-content:space-between;gap:1rem}}
-        .grade-pill {{padding:.05rem .38rem;background:#722437;border-radius:.35rem;color:white}} .grade-card p {{display:inline-block;margin:.05rem .65rem .05rem 0;font-size:.85rem}}
-        .login-intro {{text-align:center;margin:1rem auto}} .login-intro p {{margin-inline:auto}}
-        .monogram {{display:inline-grid;place-items:center;width:3.3rem;height:3.3rem;background:#ac1032;color:#fff;border-radius:1rem;font-weight:800;font-size:1.35rem}}
-        main {{max-width:42rem}} h1,h2,h3,p {{margin-block:.38rem}} h2 {{font-size:1.13rem}}
-        .identity-header {{display:flex;align-items:center;gap:.7rem}} .identity-header p {{font-size:.82rem}}
-        .identity-strip,.cumulative {{padding:.65rem .85rem;margin:.4rem 0 .7rem;background:#151515;border-radius:.85rem}}
-        .identity-strip p {{display:inline-block;font-size:.85rem;margin-right:.95rem}}
-        .subject-card,.term,article {{background:#151515;border:1px solid #303030;border-radius:.88rem}}
-        .subject-card>summary {{display:flex;align-items:center;gap:.65rem;min-height:3.5rem}} .subject-text {{flex:1}}
-        .subject-text small {{display:block;font-size:.75rem;color:#cfcece}}
-        .subject-text .forecast-badge {{display:table;background:#18362d;color:#a4d8bf;padding:.05rem .35rem;border-radius:.4rem}}
-        .ring {{--tone:#3a9c75;flex:0 0 2.85rem;height:2.85rem;background:conic-gradient(var(--tone) var(--fill),#303030 0);display:grid;place-items:center;border-radius:50%;}}
-        .ring.low {{--tone:#c48032}} .ring.unknown {{--tone:#888}} .ring b {{background:#151515;color:#fcfcfc;border-radius:50%;width:2.35rem;height:2.35rem;display:grid;place-items:center;font-size:.82rem}}
-        .evidence-dots {{display:grid;gap:3px}} .evidence-dots i {{width:5px;height:5px;border-radius:50%;background:#777}}
-        .evidence-dots .present {{background:#42a36e}} .evidence-dots .absent {{background:#d64f62}} .evidence-dots .cancelled {{background:#dfb539}}
-        .term>summary h2 {{display:inline-block}} .radar {{max-width:100%;height:auto;display:block;margin:auto}}
-        nav[aria-label="Academic pages"] {{position:sticky;bottom:0;background:#101010;padding:.15rem .15rem env(safe-area-inset-bottom,0);z-index:1}}
-        main.academic-frame {{height:100vh;height:100dvh;display:flex;flex-direction:column;padding-top:0;padding-bottom:0}}
-        .academic-scroll {{min-height:0;overflow-y:auto;flex:1 1 auto;padding:.8rem .08rem;overscroll-behavior:contain}}
-        .academic-frame>nav[aria-label="Academic pages"] {{position:static;flex:0 0 auto}}
-        @media(max-height:350px) {{nav[aria-label="Academic pages"] {{position:static}}}}
-        :root[data-theme="light"] .identity-strip,:root[data-theme="light"] .cumulative,:root[data-theme="light"] .term,:root[data-theme="light"] .subject-card,:root[data-theme="light"] article {{background:#fffcf4;color:#1c2228}}
-        :root[data-theme="light"] .subject-text small {{color:#48544e}} :root[data-theme="light"] .subject-text .forecast-badge {{background:#d8eee0;color:#133f26}}
-        </style></head><body><main class="{motion} {frame}">{start}<p class="kicker">CU PORTAL · RUST PREVIEW</p>
-        <h1>{heading}</h1>{body}{end}{nav}</main></body></html>"#
+        <title>{heading}</title><style>{ui_css}{screen_css}</style></head><body>
+        <main class="{motion} {frame} {surface}">{start}{header}{body}{end}{nav}</main></body></html>"#
     ))
 }
 
-fn forecast_result(query: &str) -> Option<String> {
+fn forecast_fields(query: &str) -> Option<[u32; 3]> {
     if query.len() > 64 {
         return None;
     }
@@ -268,24 +236,26 @@ fn forecast_result(query: &str) -> Option<String> {
             return None;
         }
     }
-    let total = total?;
+    Some([attended?, total?, target?])
+}
+
+fn forecast_result([attended, total, target]: [u32; 3]) -> Option<String> {
     if total == 0 {
         return None;
     }
-    let result = Attendance::new(attended?, total)
+    let result = Attendance::new(attended, total)
         .ok()?
-        .forecast(target?.try_into().ok()?)
+        .forecast(target.try_into().ok()?)
         .ok()?;
     let needed = match result.must_attend {
         Required::Classes(n) => {
-            format!("Must attend {n} consecutive classes to reach this target.")
+            let noun = if n == 1 { "class" } else { "classes" };
+            format!("Must attend {n} consecutive {noun} to reach this target.")
         }
         Required::Unreachable => "This target cannot be reached from these totals.".to_owned(),
     };
-    Some(format!(
-        "You can miss up to {} classes. {needed}",
-        result.can_miss
-    ))
+    let noun = if result.can_miss == 1 { "class" } else { "classes" };
+    Some(format!("You can miss up to {} {noun}. {needed}", result.can_miss))
 }
 
 #[cfg(test)]

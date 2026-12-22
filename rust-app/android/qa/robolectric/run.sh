@@ -20,7 +20,7 @@ export CU_ROBOLECTRIC_JNI_DIR
 export CU_WEBKIT_JNI_ROOT="$scratch/no-android-libs" CU_WEBKIT_GRADLE_OUT="$scratch/gradle-out"
 mkdir "$CU_WEBKIT_JNI_ROOT"
 "$CU_ANDROID_GRADLE" --offline --no-daemon --max-workers=2 --project-cache-dir "$scratch/project-cache" \
- -p "$app/android/webkit-preview" -PcuHostLifecycleQA testDebugUnitTest --tests '*ActivityLifecycleTest*' --tests '*PrivacyBiometricMenuTest*' --tests '*SyncActionLinksTest*' --tests '*ForecastExitTest*' --tests '*AcademicClearControllerTest*'
+ -p "$app/android/webkit-preview" -PcuHostLifecycleQA testDebugUnitTest --tests '*ActivityLifecycleTest*' --tests '*PrivacyBiometricMenuTest*' --tests '*SyncActionLinksTest*' --tests '*ForecastExitTest*' --tests '*AcademicClearControllerTest*' --tests '*UiSoundSettingsTest*'
 python3 - "$CU_WEBKIT_GRADLE_OUT" <<'PY'
 import sys, pathlib, xml.etree.ElementTree as ET
 expected={
@@ -28,6 +28,7 @@ expected={
  "PrivacyBiometricMenuTest": {"hidesEnableWithoutStrongCapabilityButKeepsDisableAndAccountCommands","typedStrongAlternativeChangesOnlyAfterActualCurrentPinConfirmation"},
  "SyncActionLinksTest": {"protectedSettingsAndSyncOfferReachablePasteAndRedactedCopy"},
  "ForecastExitTest": {"gestureLocksRealPrivateNotebookAndOpensEmptyPublicCalculator"},
+ "UiSoundSettingsTest": {"interfaceSoundsAreOptInAndOnlyCommitFromAnOwnedSettingsGesture"},
  "AcademicClearControllerTest": {"showingReviewAndTappingAfterLeaseRevocationNeverWrites","malformedScopedPreviewIsCancelledWithoutShowingAConfirmation"}}
 for cls,names in expected.items():
  files=list(pathlib.Path(sys.argv[1]).glob(f"test-results/testDebugUnitTest/TEST-*.{cls}.xml"))
@@ -36,5 +37,5 @@ for cls,names in expected.items():
  if (suite.get("tests")!=str(len(names)) or {case.get("name") for case in suite.findall("testcase")}!=names
       or any(int(suite.get(k,0)) for k in ("errors","failures","skipped"))):
   raise SystemExit(f"Incomplete or failing simulated Android acceptance: {cls}")
-print("Simulated Android API 34: eight named Activity and secure-sheet scenarios passed. No physical phone or live CUIMS.")
+print("Simulated Android API 34: nine named Activity and secure-sheet scenarios passed. No physical phone or live CUIMS.")
 PY

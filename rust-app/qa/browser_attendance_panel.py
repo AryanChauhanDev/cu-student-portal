@@ -47,8 +47,22 @@ def main():
             if args.screenshots is not None:
                 args.screenshots.mkdir(exist_ok=True,parents=True)
                 page.screenshot(path=args.screenshots/(fixture+".png"),full_page=True)
+        reduced_motion_checks=0
+        sample=subprocess.run([str(driver),"review"],capture_output=True,text=True,check=True).stdout
+        for scheme in ("dark","light"):
+            page.set_viewport_size({"width":280,"height":620})
+            page.emulate_media(color_scheme=scheme,reduced_motion="reduce")
+            page.set_content(sample)
+            assert page.locator(".summary").evaluate("(node) => getComputedStyle(node).animationName")=="none"
+            assert page.locator("html").evaluate("(node) => node.scrollWidth <= node.clientWidth")
+            background=page.locator("html").evaluate("(node) => getComputedStyle(node).backgroundColor")
+            assert (background=="rgb(0, 0, 0)")==(scheme=="dark")
+            if args.screenshots is not None:
+                page.screenshot(path=args.screenshots/("review-compact-"+scheme+".png"),full_page=True)
+            reduced_motion_checks+=1
         assert not unexpected,unexpected
         print(json.dumps({"surface":"desktop Chromium with synthetic input only","version":browser.version,
+             "reduced_motion_compact_variants":reduced_motion_checks,
              "passed":len(cases),"fixtures":[s[0] for s in cases],"network_requests":len(unexpected)}))
         browser.close()
 if __name__=="__main__":

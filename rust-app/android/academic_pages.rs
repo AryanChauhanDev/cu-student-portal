@@ -45,90 +45,117 @@ const MAIN: [(&str, &str); 4] = [
     ("timetable", "Timetable"),
     ("results", "Result"),
 ];
+// These are presentation tokens for explicit saved statuses, never inferred
+// from attendance totals or from a leave request in a different section.
+fn local_attendance_tone(status: &str) -> &'static str {
+    match status {
+        "Present" => "present",
+        "Absent" => "absent",
+        "Leave" | "On leave" => "leave",
+        "Cancelled" | "Canceled" => "cancelled",
+        "Pending" => "pending",
+        _ => "unknown",
+    }
+}
+
+fn home_section_icon(out: &mut String, path: &str) {
+    // Called only with static, original icon geometry. Markup, not an image asset.
+    let _ = write!(
+        out,
+        r#"<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>"#
+    );
+}
+
 fn subjects_list(data: &AccountScreens) -> String {
-    let mut out = String::new();
     let Some(rows) = &data.subjects else {
-        return note("Subjects unavailable on this device.");
+        return format!(r#"<div class="home-empty">{}</div>"#, note("Subjects unavailable on this device."));
     };
     if rows.is_empty() {
-        return note("No saved subjects.");
+        return format!(r#"<div class="home-empty">{}</div>"#, note("No saved subjects."));
     }
+    let mut out = String::from(r#"<div class="subject-stack">"#);
     for row in cu_ui_model::sorted_subjects(rows, cu_ui_model::SubjectSort::Name) {
+        let observed = row.attendance.filter(|(a, t)| a <= t && *t > 0);
+        let target = crate::course_targets::target_for(
+            &row.name,
+            &row.code,
+            data.local.target.unwrap_or(0),
+            data.local.attendance_targets.get(&row.id).copied(),
+        );
         let _ = write!(
             out,
             r#"<details class="subject-card"><summary><span class="subject-text"><strong>{}</strong>"#,
             esc(&row.name)
         );
-        if !row.code.trim().is_empty() {
-            let _ = write!(out, "<small>{}</small>", esc(&row.code));
+        if !row.code.trim().is_empty() || row.credits.is_some() {
+            out.push_str("<small>");
+            out.push_str(&esc(&row.code));
+            if let Some(credits) = row.credits {
+                if !row.code.trim().is_empty() {
+                    out.push_str(" · ");
+                }
+                let _ = write!(out, "{credits} credits");
+            }
+            out.push_str("</small>");
         }
-        if let (Some((a, t)), Some(target)) = (
-            row.attendance,
-            crate::course_targets::target_for(
-                &row.name,
-                &row.code,
-                data.local.target.unwrap_or(0),
-                data.local.attendance_targets.get(&row.id).copied(),
-            ),
-        ) {
-            if let Some(f) = crate::academics::Attendance::new(a, t)
-                .ok()
-                .filter(|x| x.total() > 0)
-                .and_then(|x| x.forecast(target).ok())
-            {
-                let phrase = match f.must_attend {
+        if let Some((a, t)) = observed {
+            if let Some((target, f)) = target.and_then(|target| {
+                crate::academics::Attendance::new(a, t)
+                    .ok()?
+                    .forecast(target)
+                    .ok()
+                    .map(|f| (target, f))
+            }) {
+                let (tone, phrase) = match f.must_attend {
                     crate::academics::Required::Classes(0) => {
-                        format!("Safe to miss {} at {target}%", f.can_miss)
+                        let text = match f.can_miss {
+                            0 => format!("No classes to spare at {target}%"),
+                            1 => format!("Safe to miss 1 class at {target}%"),
+                            n => format!("Safe to miss {n} classes at {target}%"),
+                        };
+                        ("on-track", text)
                     }
                     crate::academics::Required::Classes(n) => {
-                        format!("Attend next {n} for {target}%")
+                        ("low", format!("Attend next {n} for {target}%"))
                     }
                     crate::academics::Required::Unreachable => {
-                        format!("Target {target}% cannot be reached")
+                        ("low", format!("Target {target}% cannot be reached"))
                     }
                 };
-                let _ = write!(out, "<small class=\"forecast-badge\">{phrase}</small>");
+                let _ = write!(out, r#"<small class="forecast-badge {tone}">{phrase}</small>"#);
             }
+        } else {
+            out.push_str(r#"<small class="forecast-badge unknown">Attendance unavailable</small>"#);
         }
         out.push_str("</span>");
-        if let Some((a, t)) = row.attendance.filter(|(a, t)| a <= t && *t > 0) {
-            let pct = (u64::from(a) * 100 / u64::from(t)) as u8;
-            let target = crate::course_targets::target_for(
-                &row.name,
-                &row.code,
-                data.local.target.unwrap_or(0),
-                data.local.attendance_targets.get(&row.id).copied(),
-            );
-            let tone = match target {
-                Some(n) if u64::from(a) * 100 >= u64::from(t) * u64::from(n) => "on-track",
-                Some(_) => "low",
-                None => "unknown",
-            };
-            let _ = write!(
-                out,
-                r#"<span class="ring {tone}" style="--fill:{pct}%" aria-label="{pct}% attendance"><b>{pct}</b></span>"#
-            );
-        }
-        if let Some(v) = data
-            .local
-            .latest_local
-            .get(&row.id)
-            .filter(|v| !v.is_empty())
-        {
-            out.push_str(r#"<span class="evidence-dots" aria-hidden="true">"#);
-            for (_, status) in v.iter().take(5) {
-                let color = match status.as_str() {
-                    "Present" => "present",
-                    "Absent" => "absent",
-                    "Cancelled" => "cancelled",
-                    _ => "unknown",
+        let history = data.local.latest_local.get(&row.id).filter(|v| !v.is_empty());
+        if observed.is_some() || history.is_some() {
+            out.push_str(r#"<span class="subject-evidence">"#);
+            if let Some((a, t)) = observed {
+                let pct = (u64::from(a) * 100 / u64::from(t)) as u8;
+                let tone = match target {
+                    Some(n) if u64::from(a) * 100 >= u64::from(t) * u64::from(n) => "on-track",
+                    Some(_) => "low",
+                    None => "unknown",
                 };
-                let _ = write!(out, r#"<i class="{color}"></i>"#);
+                let _ = write!(
+                    out,
+                    r#"<span class="subject-counts"><span class="ring {tone}" style="--fill:{pct}%" aria-label="{pct}% attendance"><b>{pct}%</b></span><small>{a}/{t}</small></span>"#
+                );
+            }
+            if let Some(history) = history {
+                out.push_str(r#"<span class="evidence-dots" aria-hidden="true">"#);
+                for (_, status) in history.iter().take(5) {
+                    let _ = write!(out, r#"<i class="{}"></i>"#, local_attendance_tone(status));
+                }
+                for _ in history.len().min(5)..5 {
+                    out.push_str(r#"<span class="unrecorded"></span>"#);
+                }
+                out.push_str("</span>");
             }
             out.push_str("</span>");
         }
-        out.push_str("</summary>");
-        optional(&mut out, "Course code", Some(&row.code));
+        out.push_str(r#"<span class="subject-disclosure" aria-hidden="true"></span></summary><div class="subject-card-details">"#);
         match row.attendance {
             Some((a, t)) if a <= t && t > 0 => {
                 let _ = write!(
@@ -142,31 +169,17 @@ fn subjects_list(data: &AccountScreens) -> String {
             }
             _ => out.push_str("<p>Attendance unavailable.</p>"),
         }
-        if let Some(dates) = data
-            .local
-            .latest_local
-            .get(&row.id)
-            .filter(|rows| !rows.is_empty())
-        {
-            out.push_str("<p>Latest local attendance notes:</p><ul class=\"marks-strip\">");
+        if let Some(dates) = history {
+            out.push_str(r#"<p>Latest local attendance notes:</p><ul class="home-attendance-history">"#);
             for (date, status) in dates.iter().take(5) {
-                let class = match status.as_str() {
-                    "Present" => "present",
-                    "Absent" => "absent",
-                    "Cancelled" => "cancelled",
-                    _ => "unknown",
-                };
                 let _ = write!(
                     out,
-                    "<li class=\"{class}\">{} · {}</li>",
-                    esc(date),
-                    esc(status)
+                    r#"<li class="{}">{}</li>"#,
+                    local_attendance_tone(status),
+                    esc(&format!("{date} · {status}"))
                 );
             }
             out.push_str("</ul>");
-        }
-        if let Some(cr) = row.credits {
-            let _ = write!(out, "<p>Credits: {cr}</p>");
         }
         if row.id > 0 {
             link(
@@ -176,10 +189,12 @@ fn subjects_list(data: &AccountScreens) -> String {
                 false,
             );
         }
-        out.push_str("</details>");
+        out.push_str("</div></details>");
     }
+    out.push_str("</div>");
     out
 }
+
 fn home(a: &AccountScreens) -> String {
     let greeting = match a.clock.and_then(|c| c.minute) {
         Some(0..=719) => "Good morning",
@@ -187,17 +202,41 @@ fn home(a: &AccountScreens) -> String {
         Some(1080..=1439) => "Good evening",
         _ => "Welcome",
     };
-    let mut s = format!(
-        r#"<header class="identity-header">{}<div><p>{greeting}</p>"#,
-        photo(a)
-    );
-    if let Some(name) = a.display_name.as_deref().filter(|n| !n.trim().is_empty()) {
-        let _ = write!(s, "<h2>{}</h2>", esc(name));
+    let mut s = String::from(r#"<div class="home-dashboard"><header class="identity-header">"#);
+    if a.local.native.photo {
+        let _ = write!(
+            s,
+            r#"<a class="home-photo-action" href="/screen/select-photo" aria-label="Choose profile photo">{}</a>"#,
+            photo(a)
+        );
+    } else {
+        let _ = write!(
+            s,
+            r#"<a class="home-photo-action" href="/screen/idcard" aria-label="Open profile and ID card">{}</a>"#,
+            photo(a)
+        );
     }
-    s.push_str("</div></header><section class=\"identity-strip\">");
-    optional(&mut s, "Course", a.course.as_deref());
-    optional(&mut s, "Mentor", a.mentor.as_deref());
+    let name = a.display_name.as_deref().filter(|n| !n.trim().is_empty());
+    let _ = write!(
+        s,
+        r#"<div class="home-greeting"><p>{greeting}</p><h2>{}</h2>"#,
+        esc(name.unwrap_or("Student"))
+    );
     optional(&mut s, "Section", a.local.section.as_deref());
+    s.push_str(r#"</div><nav aria-label="Home options">"#);
+    for (route, label, icon) in [
+        ("subjects", "All subjects", "M12 5v14M5 12h14"),
+        ("settings", "Settings", "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM9.8 3h4.4l.5 2.6 1.8 1.1 2.5-.8 2.2 3.8-1.9 1.8v2.1l1.9 1.8-2.2 3.8-2.5-.8-1.8 1.1-.5 2.6H9.8l-.5-2.6-1.8-1.1-2.5.8-2.2-3.8 1.9-1.8v-2.1L2.8 9.7 5 5.9l2.5.8 1.8-1.1z"),
+        ("more", "More", "M4 7h16M4 12h16M4 17h16"),
+    ] {
+        let _ = write!(
+            s,
+            r#"<a href="/screen/{route}" aria-label="{label}" title="{label}">"#
+        );
+        home_section_icon(&mut s, icon);
+        s.push_str("</a>");
+    }
+    s.push_str("</nav></header>");
     let cgpa = if a.cgpa_hidden {
         "Hidden".into()
     } else {
@@ -206,33 +245,45 @@ fn home(a: &AccountScreens) -> String {
             .map(|v| format!("{v:.2}"))
             .unwrap_or_else(|| "Unavailable".into())
     };
-    let _ = write!(
-        s,
-        "<p>CGPA: {cgpa}</p></section><h2>Quick access</h2><nav aria-label=\"Quick access\">"
-    );
-    for (route, label) in [
-        ("messages", "Messages"),
-        ("prediction", "Prediction"),
-        ("datesheet", "Date Sheet"),
-        ("leaves", "Leaves"),
-        ("notices", "Notices"),
-        ("fees", "Fees"),
-        ("hostel", "Hostel & Mess"),
-        ("idcard", "ID Card"),
-    ] {
-        link(&mut s, route, label, false);
+    s.push_str(r#"<div class="home-overview"><section class="identity-strip" aria-label="Academic profile"><div class="home-profile-context">"#);
+    if a.course.as_deref().is_some_and(|v| !v.trim().is_empty()) {
+        optional(&mut s, "Course", a.course.as_deref());
+    } else {
+        s.push_str("<p>Course not available</p>");
     }
-    s.push_str("</nav><nav aria-label=\"Home options\">");
-    for (r, l) in [
-        ("subjects", "All subjects"),
-        ("settings", "Settings"),
-        ("more", "More"),
-    ] {
-        link(&mut s, r, l, false);
+    optional(&mut s, "Mentor", a.mentor.as_deref());
+    s.push_str("</div>");
+    if a.cgpa_hidden {
+        s.push_str(r#"<p class="home-gpa">CGPA: Hidden</p>"#);
+    } else {
+        let _ = write!(s, r#"<p class="home-gpa">CGPA: <strong>{cgpa}</strong></p>"#);
     }
-    s.push_str("</nav><h2>Subjects</h2>");
+    s.push_str(r#"</section><h2 class="home-section-title">Quick access</h2><nav aria-label="Quick access">"#);
+    for (route, label, icon) in [
+        ("messages", "Messages", "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm-1 2 9 6 9-6"),
+        ("prediction", "Prediction", "M4 18v-4m5 4v-6m5 6V9m5 9V6M4 9l5-3 4 1 5-4m-3 0h3v3"),
+        ("datesheet", "Date Sheet", "M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1zm3-2v4m8-4v4M4 9h16m-12 4h3m-3 3h7"),
+        ("leaves", "Leaves", "M9 13a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7zM3 20v-1a4 4 0 0 1 4-4h4m3 3h7m-2-2 2 2-2 2"),
+        ("notices", "Notices", "M9 9H4v6h5l8 4V5L9 9zm0 6 2 5h3m6-10 2-1m-2 4h2m-2 3 2 1"),
+        ("fees", "Fees", "M4 5h16v14H4zM4 9h16m-13 6h4m3 0h3"),
+        ("hostel", "Hostel & Mess", "M4 20h16M6 20V5h8v15m0-11h4v11M9 8h2m-2 4h2m-2 4h2"),
+        ("idcard", "ID Card", "M3 6h18v13H3zm4 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zm-1 6a2.5 2.5 0 0 1 5 0m3-5h4m-4 4h4"),
+    ] {
+        let _ = write!(s, r#"<a href="/screen/{route}" class="home-module home-module-{route}">"#);
+        home_section_icon(&mut s, icon);
+        let _ = write!(s, "<span>{}</span></a>", esc(label));
+    }
+    s.push_str(r#"</nav></div><div class="home-subject-heading"><div><h2>Your subjects</h2>"#);
+    if let Some(rows) = &a.subjects {
+        let count = rows.len();
+        let label = if count == 1 { "subject" } else { "subjects" };
+        let _ = write!(s, r#"<p>{count} saved {label}</p>"#);
+    }
+    s.push_str(r#"</div><a class="home-sync" href="/screen/autosync">"#);
+    home_section_icon(&mut s, "M20 11a8 8 0 0 0-13.5-5.5L4 8m0-4v4h4m-4 5a8 8 0 0 0 13.5 5.5L20 16m0 4v-4h-4");
+    s.push_str(r#"<span>Auto Sync</span></a></div>"#);
     if let Some(rows) = a.subjects.as_ref().filter(|rows| rows.len() > 1) {
-        s.push_str("<details><summary>Sort subjects</summary>");
+        s.push_str(r#"<details class="home-sort"><summary>Sort subjects</summary><p>Jump to a subject by attendance, credits or name.</p>"#);
         for (order, title) in [
             (
                 cu_ui_model::SubjectSort::LowestAttendance,
@@ -254,6 +305,10 @@ fn home(a: &AccountScreens) -> String {
         s.push_str("</details>");
     }
     s.push_str(&subjects_list(a));
+    if a.subjects.as_ref().is_none_or(Vec::is_empty) {
+        s.push_str(r#"<p class="home-empty-hint">Use Auto Sync to check CUIMS, or open All subjects to review your saved workspace.</p>"#);
+    }
+    s.push_str("</div>");
     s
 }
 fn time(m: u16) -> String {
@@ -269,94 +324,220 @@ fn time(m: u16) -> String {
     )
 }
 fn schedule(a: &AccountScreens, selected: Option<Weekday>) -> String {
-    let day = selected.or_else(|| a.clock.map(|c| c.day));
+    let today = a.clock.map(|c| c.day);
+    let day = selected.or(today);
     let entries = a.timetable.as_deref();
-    let mut s = String::from(r#"<nav aria-label="Choose weekday" class="days">"#);
-    for d in Weekday::DAYS {
-        let label = entries.map_or_else(
-            || d.label().to_owned(),
-            |e| {
-                format!(
-                    "{} ({})",
-                    d.label(),
-                    e.iter().filter(|r| r.day == d).count()
-                )
-            },
-        );
-        link(
-            &mut s,
-            &format!("timetable-{}", d.iso()),
-            &label,
-            day == Some(d),
-        );
+    let mut counts = [0usize; 7];
+    if let Some(entries) = entries {
+        for row in entries {
+            counts[usize::from(row.day.iso()) - 1] += 1;
+        }
     }
-    s.push_str("</nav>");
-    let Some(d) = day else {
-        s.push_str(&note("Choose a weekday. Current local day unavailable."));
-        return s;
-    };
-    let today = a.clock.map(|c| c.day) == Some(d);
-    let _ = write!(
-        s,
-        "<h2>{}{}</h2>",
-        d.label(),
-        if today { " · Today" } else { "" }
-    );
-    let Some(entries) = entries else {
-        s.push_str(&note("Timetable unavailable on this device."));
-        return s;
-    };
-    let mut rows: Vec<_> = entries.iter().filter(|r| r.day == d).collect();
-    rows.sort_by_key(|r| r.start);
-    if rows.is_empty() {
-        s.push_str(&note("No classes scheduled for this day."));
-        return s;
-    }
-    let minute = a
-        .clock
-        .filter(|_| today)
-        .and_then(|c| c.minute)
-        .filter(|m| *m < 1440);
-    let next = minute.and_then(|m| {
-        rows.iter()
-            .position(|r| r.start > m && r.start < r.end && r.end <= 1440)
-    });
-    for (i, r) in rows.iter().enumerate() {
+
+    let mut s = String::from(r#"<section class="timetable-panel" aria-label="Weekly schedule"><div class="timetable-toolbar">"#);
+    if let Some(d) = day {
+        let label = d.label();
+        let today_tag = if today == day { " · Today" } else { "" };
         let _ = write!(
             s,
-            r#"<article class="schedule-card"><h3>{}</h3>"#,
-            esc(&r.subject)
+            r#"<div class="timetable-day-head"><h2 aria-label="{label}{today_tag}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M3.5 10h17M8 14h2m4 0h2m-8 3h2"/></svg><span>{label}</span>"#
         );
-        if r.start < r.end && r.end <= 1440 {
-            let marker = if minute.is_some_and(|m| (r.start..r.end).contains(&m)) {
-                "Now · "
-            } else if next == Some(i) {
-                "Up next · "
-            } else {
-                ""
-            };
-            let _ = write!(s, "<p>{marker}{} – {}</p>", time(r.start), time(r.end));
+        if today == day {
+            s.push_str(r#"<span class="timetable-today"><span class="timetable-sr"> · </span>Today</span>"#);
+        }
+        s.push_str("</h2>");
+        if entries.is_some() {
+            let n = counts[usize::from(d.iso()) - 1];
+            let classes = if n == 1 { "class" } else { "classes" };
+            let _ = write!(s, r#"<p class="timetable-count">{n} saved {classes}</p>"#);
         } else {
-            s.push_str(&note("Time unavailable."));
+            s.push_str(r#"<p class="timetable-count">Saved timetable unavailable</p>"#);
         }
-        for (label, raw) in [
-            ("Course code", &r.code),
-            ("Teacher", &r.teacher),
-            ("Teacher code", &r.teacher_code),
-            ("Room", &r.room),
-            ("Group", &r.group),
-            ("Class type", &r.kind),
-        ] {
-            optional(&mut s, label, Some(raw));
-        }
-        s.push_str("</article>");
+        s.push_str("</div>");
+    } else {
+        s.push_str("<div class=\"timetable-day-head\"><h2>Choose a weekday</h2><p class=\"timetable-count\">Current local day unavailable.</p></div>");
     }
+    if a.local.native.editors {
+        s.push_str(r#"<a class="timetable-add" href="/screen/new-slot"><span aria-hidden="true">+</span> Add local class</a>"#);
+    }
+    s.push_str(r#"</div><nav aria-label="Choose weekday" class="days timetable-days">"#);
+    for d in Weekday::DAYS {
+        let title = d.label();
+        let current = if day == Some(d) {
+            r#" aria-current="page""#
+        } else {
+            ""
+        };
+        let _ = write!(s, r#"<a href="/screen/timetable-{}"{current}"#, d.iso());
+        if entries.is_some() {
+            let n = counts[usize::from(d.iso()) - 1];
+            let _ = write!(
+                s,
+                r#" aria-label="{title} ({n})"><span>{title}</span><span class="timetable-day-count" aria-hidden="true">{n}</span>"#
+            );
+        } else {
+            let _ = write!(s, ">{title}");
+        }
+        s.push_str("</a>");
+    }
+    s.push_str("</nav>");
+    if day.is_some() && today.is_some() && today != day {
+        s.push_str(r#"<a class="timetable-current" href="/screen/timetable">Back to current day</a>"#);
+    }
+    let empty = match (day, entries) {
+        (None, _) => Some((
+            "Choose a weekday.",
+            "Select a day above to see its saved classes.",
+            false,
+        )),
+        (Some(_), None) => Some((
+            "Timetable unavailable on this device.",
+            "Open CUIMS to review and import your timetable.",
+            true,
+        )),
+        _ => None,
+    };
+    if let Some((title, body, sync)) = empty {
+        timetable_empty(&mut s, title, body, sync);
+    } else if let (Some(d), Some(entries)) = (day, entries) {
+        let mut rows: Vec<_> = entries.iter().filter(|r| r.day == d).collect();
+        rows.sort_by_key(|r| r.start);
+        if rows.is_empty() {
+            timetable_empty(
+                &mut s,
+                "No classes scheduled for this day.",
+                "Check another weekday or refresh your timetable from CUIMS.",
+                true,
+            );
+        } else {
+            let minute = a
+                .clock
+                .filter(|_| today == day)
+                .and_then(|c| c.minute)
+                .filter(|m| *m < 1440);
+            let next = minute.and_then(|m| {
+                rows.iter()
+                    .position(|r| r.start > m && r.start < r.end && r.end <= 1440)
+            });
+            s.push_str(r#"<div class="timetable-cards">"#);
+            for (i, r) in rows.into_iter().enumerate() {
+                let valid = r.start < r.end && r.end <= 1440;
+                let (marker, state) =
+                    if valid && minute.is_some_and(|m| (r.start..r.end).contains(&m)) {
+                        ("Now · ", "is-now")
+                    } else if valid && next == Some(i) {
+                        ("Up next · ", "is-next")
+                    } else {
+                        ("", "")
+                    };
+                let _ = write!(
+                    s,
+                    r#"<article class="schedule-card {state}"><h3>{}</h3>"#,
+                    if r.subject.trim().is_empty() {
+                        "Subject unavailable".into()
+                    } else {
+                        esc(&r.subject)
+                    }
+                );
+                if valid {
+                    let _ = write!(s, "<p>{marker}{} – {}</p>", time(r.start), time(r.end));
+                } else {
+                    s.push_str("<p>Time unavailable.</p>");
+                }
+                if !r.kind.trim().is_empty() {
+                    let kind = match r.kind.trim().to_ascii_lowercase().as_str() {
+                        "practical" | "lab" => "practical",
+                        "tutorial" => "tutorial",
+                        "lecture" => "lecture",
+                        _ => "other",
+                    };
+                    let _ = write!(
+                        s,
+                        r#"<span class="timetable-kind {kind}"><span class="timetable-sr">Class type: </span>{}</span>"#,
+                        esc(r.kind.trim())
+                    );
+                }
+                if [&r.room, &r.teacher, &r.teacher_code, &r.group, &r.code]
+                    .into_iter()
+                    .any(|v| !v.trim().is_empty())
+                {
+                    s.push_str(r#"<dl class="timetable-details">"#);
+                    for (label, raw) in [("Room", &r.room), ("Group", &r.group)] {
+                        timetable_detail(&mut s, label, raw);
+                    }
+                    let teacher = r.teacher.trim();
+                    let code = r.teacher_code.trim();
+                    match (teacher.is_empty(), code.is_empty()) {
+                        (false, false) => {
+                            let _ = write!(
+                                s,
+                                r#"<div><dt>Teacher</dt><dd>{} <span class="timetable-teacher-code">({})</span></dd></div>"#,
+                                esc(teacher),
+                                esc(code)
+                            );
+                        }
+                        (false, true) => timetable_detail(&mut s, "Teacher", teacher),
+                        (true, false) => timetable_detail(&mut s, "Teacher code", code),
+                        _ => {}
+                    }
+                    timetable_detail(&mut s, "Course code", &r.code);
+                    s.push_str("</dl>");
+                }
+                s.push_str("</article>");
+            }
+            s.push_str("</div>");
+        }
+    }
+    if a.local.native.editors {
+        let local = a
+            .local
+            .manual_ids
+            .iter()
+            .filter(|(kind, id, _)| kind == "slot" && *id > 0)
+            .collect::<Vec<_>>();
+        if !local.is_empty() {
+            s.push_str(r#"<details class="timetable-edit"><summary>Edit local classes</summary><p>Only classes added on this device can be edited here.</p>"#);
+            for (_, id, title) in local {
+                link(
+                    &mut s,
+                    &format!("edit-slot-{id}"),
+                    &format!("Edit {title}"),
+                    false,
+                );
+            }
+            s.push_str("</details>");
+        }
+    }
+    s.push_str("</section>");
     s
+}
+fn timetable_detail(out: &mut String, label: &str, value: &str) {
+    if !value.trim().is_empty() {
+        let _ = write!(
+            out,
+            "<div><dt>{}</dt><dd>{}</dd></div>",
+            esc(label),
+            esc(value.trim())
+        );
+    }
+}
+fn timetable_empty(out: &mut String, title: &str, body: &str, sync: bool) {
+    let _ = write!(
+        out,
+        r#"<section class="timetable-empty"><h3>{}</h3><p>{}</p>"#,
+        esc(title),
+        esc(body)
+    );
+    if sync {
+        out.push_str(r#"<a href="/screen/sync">CUIMS Sync</a>"#);
+    }
+    out.push_str("</section>");
 }
 fn score(row: &AssessmentEntry) -> Option<(f64, f64)> {
     let (v, m) = (row.earned?, row.maximum?);
     (m.is_finite() && m > 0.0 && v.is_finite() && (0.0..=m).contains(&v)).then_some((v, m))
 }
+
 fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
     let mut valid = Vec::new();
     for rows in groups.values() {
@@ -370,10 +551,18 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
             valid.push((&rows[0].subject, rows[0].subject_id, e / m, rows.len()));
         }
     }
-    let mut s = String::from("<h2>Performance radar</h2>");
+    let mut s = String::from(
+        r#"<section class="performance-sheet" aria-labelledby="performance-radar"><div class="performance-heading"><h2 id="performance-radar">Performance radar</h2>"#,
+    );
     if valid.len() < 3 {
-        return s + &note("At least three subjects with complete scores are needed for the chart.");
+        s.push_str("</div>");
+        s.push_str(&note(
+            "At least three subjects with complete scores are needed for the chart.",
+        ));
+        s.push_str("</section>");
+        return s;
     }
+    const RADIUS: f64 = 66.0;
     let mut polygon = String::new();
     let mut axes = String::new();
     let mut table = String::new();
@@ -389,34 +578,34 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
             let _ = write!(
                 frame,
                 "{:.2},{:.2} ",
-                100. + 78. * level * theta.cos(),
-                100. + 78. * level * theta.sin()
+                100. + RADIUS * level * theta.cos(),
+                100. + RADIUS * level * theta.sin()
             );
         }
         let _ = write!(
             rings,
-            r##"<polygon points="{frame}" fill="none" stroke="#393939" />"##
+            r#"<polygon points="{frame}" class="radar-grid" fill="none"/>"#
         );
     }
     for (i, (name, id, f, exams)) in valid.iter().enumerate() {
         let angle =
-            std::f64::consts::TAU * (i as f64) / (valid.len() as f64) - std::f64::consts::FRAC_PI_2;
+            std::f64::consts::TAU * i as f64 / valid.len() as f64 - std::f64::consts::FRAC_PI_2;
         let (x, y) = (angle.cos(), angle.sin());
         let _ = write!(
             axes,
-            r##"<line x1="100" y1="100" x2="{:.2}" y2="{:.2}" stroke="#777"/>"##,
-            100. + x * 78.,
-            100. + y * 78.
+            r#"<line x1="100" y1="100" x2="{:.2}" y2="{:.2}" class="radar-grid"/>"#,
+            100. + x * RADIUS,
+            100. + y * RADIUS
         );
-        let _ = write!(
-            polygon,
-            "{:.2},{:.2} ",
-            100. + x * 78. * f,
-            100. + y * 78. * f
-        );
-        let short: String = name.chars().take(12).collect();
-        let lx = 100. + 90. * x;
-        let ly = (100. + 90. * y).clamp(9., 182.);
+        let (cx, cy) = (100. + RADIUS * x * f, 100. + RADIUS * y * f);
+        let _ = write!(polygon, "{cx:.2},{cy:.2} ");
+        let mut chars = name.chars();
+        let mut short: String = chars.by_ref().take(10).collect();
+        if chars.next().is_some() {
+            short.push('…');
+        }
+        let lx = 100. + 92. * x;
+        let ly = (100. + 84. * y).clamp(12., 184.);
         let align = if x < -0.25 {
             "start"
         } else if x > 0.25 {
@@ -424,29 +613,31 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
         } else {
             "middle"
         };
-        let _ = write!(
-            chart_labels,
-            r#"<text x="{lx:.1}" y="{ly:.1}" text-anchor="{align}" class="axis-label"><tspan x="{lx:.1}">{}</tspan><tspan x="{lx:.1}" dy="8">{:.0}%</tspan></text>"#,
-            esc(&short),
-            100. * f
-        );
+        // A crowded chart still has every visible point and the full-text picker.
+        if valid.len() <= 8 {
+            let _ = write!(
+                chart_labels,
+                r#"<text x="{lx:.1}" y="{ly:.1}" text-anchor="{align}" class="axis-label"><tspan x="{lx:.1}">{}</tspan><tspan x="{lx:.1}" dy="9" class="axis-score">{:.0}%</tspan></text>"#,
+                esc(&short),
+                100. * f
+            );
+        }
         if *id > 0 {
             let unit = if *exams == 1 { "exam" } else { "exams" };
             let label = esc(&format!("{name}: {:.1}% ({exams} {unit})", 100. * f));
-            let (cx, cy) = (100. + 78. * x * f, 100. + 78. * y * f);
             let _ = write!(
                 points,
-                r##"<circle cx="{cx:.2}" cy="{cy:.2}" r="3.2" fill="#e64561"/>"##
+                r#"<circle cx="{cx:.2}" cy="{cy:.2}" r="3.2" class="radar-dot"/>"#
             );
             let _ = write!(
                 choices,
-                r#"<input type="radio" id="radar-point-{id}" class="radar-pick" name="radar-subject" aria-label="{label}" aria-controls="picked-{id}" style="--x:{:.2}%;--y:{:.2}%"><output id="picked-{id}" class="radar-selection">{label}</output>"#,
+                r#"<input type="radio" id="radar-point-{id}" class="radar-pick" name="radar-subject" aria-label="{label}" aria-controls="picked-{id}" style="--x:{:.2}%;--y:{:.2}%"><output id="picked-{id}" class="radar-selection" aria-live="polite">{label}</output>"#,
                 cx / 2.,
                 cy / 2.
             );
             let _ = write!(
                 table,
-                r#"<li><label for="radar-point-{id}">Show {label} on the chart</label>"#
+                r#"<li><label for="radar-point-{id}">{label}</label>"#
             );
             link(
                 &mut table,
@@ -460,22 +651,28 @@ fn radar(groups: &BTreeMap<(String, i64), Vec<&AssessmentEntry>>) -> String {
     let avg = valid.iter().map(|r| r.2).sum::<f64>() * 100. / valid.len() as f64;
     let _ = write!(
         s,
-        r##"<p>{avg:.1}% average across {} subjects with complete assessments.</p><div class="radar-control" role="radiogroup" aria-label="Select a subject on the marks radar"><svg role="img" aria-label="Subject marks radar" class="radar" viewBox="0 0 200 200" width="200" height="200">{rings}{axes}<polygon points="{polygon}" fill="#b22e42" fill-opacity=".28" stroke="#e64561" stroke-width="2"/>{chart_labels}{points}</svg>{choices}</div><details class="radar-index"><summary>Subject percentages</summary><ul>{table}</ul></details>"##,
+        r#"<p class="radar-average">{avg:.1}% average</p></div><p class="radar-coverage analytics-hint">Across {} subjects with complete assessments.</p>
+        <div class="radar-control" role="radiogroup" aria-label="Select a subject on the marks radar"><svg role="img" aria-label="Subject marks radar" class="radar" viewBox="0 0 200 200" width="200" height="200">{rings}{axes}<polygon points="{polygon}" class="radar-fill" stroke-width="1.8"/>{chart_labels}{points}</svg>{choices}</div>
+        <p class="analytics-hint">Tap a point, or choose a subject below.</p><details class="radar-index"><summary>Subject percentages</summary><ul>{table}</ul></details></section>"#,
         valid.len()
     );
     s
 }
+
 fn marks(a: &AccountScreens) -> String {
     let rows = a.marks.as_deref().unwrap_or_default();
-    let mut s = String::new();
+    let mut s = String::from(
+        r#"<div class="marks-screen analytics-screen"><div class="analytics-toolbar">"#,
+    );
     if let (Some(roster), Some(exams)) = (&a.local.marks_roster, a.local.saved_assessments) {
         let _ = write!(
             s,
-            "<p>{} saved subjects · {exams} saved exams</p>",
+            r#"<p class="analytics-count">{} saved subjects · {exams} saved exams</p>"#,
             roster.len()
         );
     }
     link(&mut s, "autosync", "Refresh marks from CUIMS", false);
+    s.push_str("</div>");
     let mut grouped = BTreeMap::new();
     for r in rows {
         grouped
@@ -485,13 +682,19 @@ fn marks(a: &AccountScreens) -> String {
     }
     if !rows.is_empty() {
         s.push_str(&radar(&grouped));
-    } else if a.marks.is_some() {
-        s.push_str(&note("No saved assessments."));
     } else {
-        s.push_str(&note("Marks unavailable on this device."));
+        s.push_str(r#"<section class="analytics-empty" aria-labelledby="marks-empty"><h2 id="marks-empty">No marks to display</h2>"#);
+        if a.marks.is_some() {
+            s.push_str(&note("No saved assessments."));
+            s.push_str("<p>Refresh from CUIMS to review assessments when they’re available.</p>");
+        } else {
+            s.push_str(&note("Marks unavailable on this device."));
+            s.push_str("<p>Subject information may still be available below.</p>");
+        }
+        s.push_str("</section>");
     }
     if let Some(cards) = a.local.marks_syllabus.as_ref().filter(|v| !v.is_empty()) {
-        s.push_str("<section><h2>Syllabus</h2><p>Saved syllabus entries on this device.</p>");
+        s.push_str(r#"<section class="marks-syllabus"><h2>Syllabus</h2><p class="analytics-hint">Saved syllabus entries on this device.</p>"#);
         for (title, body) in cards {
             let _ = write!(s, "<article><h3>{}</h3>", esc(title));
             if !body.trim().is_empty() {
@@ -514,53 +717,77 @@ fn marks(a: &AccountScreens) -> String {
         roster.insert((name.to_lowercase(), *id), (name, code));
     }
     if !roster.is_empty() {
-        s.push_str("<h2>Assessment details</h2>");
-    }
-    for (key, (name, code)) in &roster {
-        let group = grouped.get(key).map(Vec::as_slice).unwrap_or_default();
-        if group.is_empty() {
-            let _=write!(s,"<details class=\"assessment-entry\" name=\"selected-mark\"><summary>{} · 0 saved exams</summary><p>Marks unavailable.</p>",esc(name));
-            optional(&mut s, "Course code", Some(code));
-            s.push_str("</details>");
-            continue;
-        }
-        let _ = write!(
-            s,
-            "<details class=\"assessment-entry\" name=\"selected-mark\"><summary>{} · {} {}</summary>",
-            esc(name),
-            group.len(),
-            if group.len() == 1 {
-                "assessment"
-            } else {
-                "assessments"
+        s.push_str(r#"<section class="assessment-list" aria-labelledby="assessment-details"><h2 id="assessment-details">Assessment details</h2>"#);
+        for (key, (name, code)) in &roster {
+            let group = grouped.get(key).map(Vec::as_slice).unwrap_or_default();
+            if group.is_empty() {
+                let _ = write!(s, r#"<details class="assessment-entry assessment-empty" name="selected-mark"><summary>{} · 0 saved exams</summary><p>Marks unavailable.</p>"#, esc(name));
+                optional(&mut s, "Course code", Some(code));
+                s.push_str("</details>");
+                continue;
             }
-        );
-        optional(&mut s, "Course code", Some(&group[0].code));
-        let sums = group.iter().try_fold((0.0, 0.0), |(e, m), r| {
-            score(r).map(|(v, max)| (e + v, m + max))
-        });
-        if let Some((e, m)) = sums.filter(|(e, m)| e.is_finite() && m.is_finite() && *m > 0.0) {
-            let _ = write!(s, "<p>{:.1}% overall</p>", (e / m) * 100.0);
-        }
-        for r in group {
-            let _ = write!(s, "<h3>{}</h3>", esc(&r.exam));
-            optional(&mut s, "Date", Some(&r.date));
-            if let Some((v, m)) = score(r) {
-                let _ = write!(s, "<p>{v} / {m}</p>");
+            let headline = if group.len() == 1 {
+                "1 assessment".into()
             } else {
-                s.push_str(&note("Score unavailable."));
+                format!("{} assessments", group.len())
+            };
+            let _ = write!(
+                s,
+                r#"<details class="assessment-entry" name="selected-mark"><summary><span class="assessment-label"><span>{} · {headline}</span>"#,
+                esc(name)
+            );
+            if !code.trim().is_empty() {
+                let _ = write!(s, "<small>{}</small>", esc(code));
             }
+            s.push_str("</span>");
+            let valid_total = group
+                .iter()
+                .try_fold((0.0, 0.0), |(e, m), r| {
+                    score(r).map(|(v, max)| (e + v, m + max))
+                })
+                .filter(|(e, m)| e.is_finite() && m.is_finite() && *m > 0.0);
+            if let Some((e, m)) = valid_total {
+                let _ = write!(s, r#"<strong class="assessment-percent">{:.1}%</strong>"#, (e / m) * 100.0);
+            }
+            s.push_str(r#"</summary><div class="assessment-breakdown">"#);
+            {
+                optional(&mut s, "Course code", Some(&group[0].code));
+                if let Some((e, m)) = valid_total {
+                    let _ = write!(s, "<p>{:.1}% overall</p>", (e / m) * 100.0);
+                }
+                for r in group {
+                    let _ = write!(s, r#"<div class="assessment-record"><div><h3>{}</h3>"#, esc(&r.exam));
+                    optional(&mut s, "Date", Some(&r.date));
+                    s.push_str("</div>");
+                    if let Some((v, m)) = score(r) {
+                        let _ = write!(s, r#"<p class="assessment-score">{v} / {m}</p>"#);
+                    } else {
+                        s.push_str(&note("Score unavailable."));
+                    }
+                    s.push_str("</div>");
+                }
+            }
+            s.push_str("</div></details>");
         }
-        s.push_str("</details>");
+        s.push_str("</section>");
     }
+    s.push_str("</div>");
     s
 }
+
 fn results(a: &AccountScreens) -> String {
+    let mut s = String::from(
+        r#"<div class="results-screen analytics-screen"><div class="analytics-toolbar">"#,
+    );
+    link(&mut s, "sync", "Refresh results from CUIMS", false);
+    s.push_str("</div>");
     let Some(rows) = &a.results else {
-        return note("Results unavailable on this device.");
+        s.push_str(r#"<section class="analytics-empty"><h2>Results unavailable</h2><p>Results unavailable on this device.</p></section></div>"#);
+        return s;
     };
     if rows.is_empty() {
-        return note("No saved result rows.");
+        s.push_str(r#"<section class="analytics-empty"><h2>No semester results yet</h2><p>No saved result rows.</p><p>Results appear here after CUIMS publishes them and you review the import.</p></section></div>"#);
+        return s;
     }
     let cgpa = if a.cgpa_hidden {
         "Hidden".into()
@@ -569,7 +796,20 @@ fn results(a: &AccountScreens) -> String {
             .filter(|v| v.is_finite() && (0.0..=10.0).contains(v))
             .map_or_else(|| "Unavailable".into(), |v| format!("{v:.2}"))
     };
-    let mut s = format!("<p class=\"cumulative\">Reported CGPA: {cgpa}</p>");
+    let (state, is_missing) = if a.cgpa_hidden {
+        ("Hidden by your privacy settings.", " result-overview-muted")
+    } else if cgpa == "Unavailable" {
+        (
+            "No cumulative GPA was reported in the saved records.",
+            " result-overview-muted",
+        )
+    } else {
+        ("University-reported value from saved records.", "")
+    };
+    let _ = write!(
+        s,
+        r#"<section class="result-overview{is_missing}" aria-label="Cumulative result"><p class="cumulative">Reported CGPA: <strong>{cgpa}</strong></p><p class="analytics-hint">{state}</p></section>"#
+    );
     let mut semesters = BTreeMap::new();
     for r in rows {
         semesters
@@ -577,8 +817,10 @@ fn results(a: &AccountScreens) -> String {
             .or_insert_with(Vec::new)
             .push(r);
     }
+    s.push_str(r#"<section class="semester-list" aria-labelledby="saved-semesters"><h2 id="saved-semesters">Semester results</h2>"#);
+    let mut progress = String::new();
     if !a.cgpa_hidden && semesters.keys().filter(|n| n.is_some()).count() > 1 {
-        s.push_str("<details><summary>Progress across saved semesters</summary><p>Credit-weighted cumulative trend from saved grades, not the university’s reported CGPA.</p>");
+        progress.push_str(r#"<details class="result-progress"><summary>Progress across saved semesters</summary><p>Credit-weighted cumulative trend from saved grades, not the university’s reported CGPA.</p><ul>"#);
         let mut all = Vec::new();
         let unplaced = semesters.contains_key(&None);
         for (term, rows) in &semesters {
@@ -592,9 +834,13 @@ fn results(a: &AccountScreens) -> String {
                 crate::academics::weighted_grade(all.iter().copied())
             };
             let n = weighted.map_or_else(|| "Unavailable".into(), |v| format!("{v:.2}"));
-            let _ = write!(s, "<p>Through semester {sem}: {n}</p>");
+            let _ = write!(progress, "<li><p>Through semester {sem}: <strong>{n}</strong></p>");
+            if let Some(value) = weighted {
+                let _ = write!(progress, r#"<meter min="0" max="10" value="{value}" aria-label="Weighted grades through semester {sem}"></meter>"#);
+            }
+            progress.push_str("</li>");
         }
-        s.push_str("</details>");
+        progress.push_str("</ul></details>");
     }
     for (idx, (term, mut rows)) in semesters.into_iter().rev().enumerate() {
         rows.sort_by_cached_key(|r| (r.subject.to_lowercase(), r.code.to_lowercase()));
@@ -603,16 +849,18 @@ fn results(a: &AccountScreens) -> String {
             |n| format!("Semester {n}"),
         );
         let opened = if idx == 0 { " open" } else { "" };
+        let count = rows.len();
+        let unit = if count == 1 { "course" } else { "courses" };
         let _ = write!(
             s,
-            r#"<details class="term" name="semester-selector"{opened}><summary><h2>{heading}</h2></summary>"#
+            r#"<details class="term" name="semester-selector"{opened}><summary><h3>{heading}</h3><span class="semester-count">{count} {unit}</span></summary><div class="term-content">"#
         );
         if term.is_some() {
             let weighted = crate::academics::weighted_grade(
                 rows.iter().map(|r| (r.points, r.credits.map(u32::from))),
             );
             let n = weighted.map_or_else(|| "Unavailable".into(), |v| format!("{v:.2}"));
-            let _ = write!(s, "<p>SGPA from saved grade points and credits: {n}</p>");
+            let _ = write!(s, r#"<p class="semester-gpa">SGPA from saved grade points and credits: <strong>{n}</strong></p>"#);
         }
         for r in rows {
             let badge = if r.grade.trim().is_empty() {
@@ -620,43 +868,129 @@ fn results(a: &AccountScreens) -> String {
             } else {
                 r.grade.trim()
             };
+            let grade_style = if r.grade.trim().is_empty() {
+                " grade-unknown"
+            } else {
+                ""
+            };
             let _ = write!(
                 s,
-                r#"<article class="grade-card"><div class="grade-head"><h3>{}</h3><span class="grade-pill" aria-label="Grade: {}">{}</span></div>"#,
-                esc(&r.subject),
+                r#"<article class="grade-card"><div><h4>{}</h4>"#,
+                esc(&r.subject)
+            );
+            optional(&mut s, "Course code", Some(&r.code));
+            let _ = write!(
+                s,
+                r#"<p>Credits: {}</p></div><div class="grade-value"><span class="grade-pill{grade_style}" aria-label="Grade: {}">{}</span>"#,
+                r.credits
+                    .map_or_else(|| "Unavailable".into(), |n| n.to_string()),
                 esc(badge),
                 esc(badge)
             );
-            optional(&mut s, "Course code", Some(&r.code));
             let text = r
                 .points
                 .filter(|v| (0.0..=10.0).contains(v))
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "Unavailable".into());
-            let _ = write!(
-                s,
-                "<p>Grade points: {text}</p><p>Credits: {}</p></article>",
-                r.credits
-                    .map_or_else(|| "Unavailable".into(), |n| n.to_string())
-            );
+            let _ = write!(s, "<p>Grade points: {text}</p></div></article>");
         }
-        s.push_str("</details>");
+        s.push_str("</div></details>");
     }
+    s.push_str("</section>");
+    s.push_str(&progress);
+    s.push_str("</div>");
     s
 }
 fn money(paise: u64) -> String {
     format!("₹{}.{:02}", paise / 100, paise % 100)
 }
-fn module_page(a: &AccountScreens, m: Module) -> String {
-    let Some(rows) = &a.modules else {
-        return note("This section is unavailable on this device.");
-    };
-    let rows: Vec<&ModuleEntry> = rows.iter().filter(|r| r.module == m).collect();
-    if rows.is_empty() {
-        return note("No saved entries in this section.");
+
+// Locally drawn, monochrome line icons. Only closed route keys reach this helper.
+fn tool_icon(id: &str) -> &'static str {
+    match id {
+        "sync" => r#"<path d="M19 8a8 8 0 0 0-13-2L3 9m0 0V4m0 5h5m-3 7a8 8 0 0 0 13 2l3-3m0 0v5m0-5h-5"/>"#,
+        "prediction" => r#"<path d="m3 17 6-6 4 4 7-8m-5 0h5v5"/>"#,
+        "subjects" => r#"<path d="M4 5h6l2 2 2-2h6v13h-6l-2 2-2-2H4zm8 2v13"/>"#,
+        "messages" => r#"<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>"#,
+        "datesheet" => r#"<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4m8-4v4M4 10h16m-12 4h2m4 0h2m-8 3h2"/>"#,
+        "leaves" => r#"<path d="M20 4C10 4 5 8 5 14a5 5 0 0 0 5 5c6 0 10-5 10-15Zm-16 16 9-9"/>"#,
+        "notices" => r#"<path d="M4 10v5h5l9 4V6l-9 4Zm5 5 2 5m9-9 2-1m-2 4 2 1"/>"#,
+        "fees" => r#"<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h5"/>"#,
+        "hostel" => r#"<path d="M4 20V8l8-5 8 5v12zm5 0v-5h6v5M8 10h1m6 0h1"/>"#,
+        "idcard" => r#"<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="M6 16c0-3 5-3 5 0m3-6h4m-4 4h4"/>"#,
+        _ => r#"<path d="M4 7h16M4 12h16M4 17h16M9 5v4m6 1v4m-7 1v4"/>"#,
     }
+}
+fn tool_mark(id: &str) -> String {
+    format!(
+        r#"<span class="cu-tool-mark" data-tool="{id}" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false">{}</svg></span>"#,
+        tool_icon(id)
+    )
+}
+
+fn module_intro(m: Module) -> (&'static str, &'static str, &'static str) {
+    match m {
+        Module::Messages => ("Inbox", "Keep university messages in one place.", "No saved messages"),
+        Module::DateSheet => (
+            "Exams",
+            "Check saved exam dates, rooms, and seats.",
+            "No saved exams",
+        ),
+        Module::Leaves => (
+            "Applications",
+            "See the status of your saved leave applications.",
+            "No saved leave applications",
+        ),
+        Module::Notices => (
+            "Bulletin",
+            "Find important notices you’ve saved.",
+            "No saved notices",
+        ),
+        Module::Fees => (
+            "Finances",
+            "Review saved fee entries and receipts.",
+            "No saved fee entries",
+        ),
+        Module::Hostel => (
+            "Campus life",
+            "Find saved hostel details, mess notices, and requests.",
+            "No saved hostel or mess entries",
+        ),
+    }
+}
+
+fn module_back(out: &mut String) {
+    out.push_str(r#"<a class="cu-tool-back" href="/screen/more"><span aria-hidden="true">‹</span> All tools</a>"#);
+}
+
+fn module_page(a: &AccountScreens, m: Module) -> String {
+    let id = m.id();
+    let (eyebrow, description, empty) = module_intro(m);
     let mut s = String::new();
-    if m == Module::Fees {
+    module_back(&mut s);
+    let _ = write!(
+        s,
+        r#"<div class="cu-tool-page" data-tool="{id}"><header class="cu-tool-intro">{}<div><span class="cu-tool-eyebrow">{eyebrow}</span><p>{description}</p></div></header>"#,
+        tool_mark(id)
+    );
+    if a.local.native.editors {
+        let _ = write!(s, r#"<a class="cu-tool-add" href="/screen/new-module-{id}"><span aria-hidden="true">+</span> Add local entry</a>"#);
+    }
+    let rows: Vec<&ModuleEntry> = a
+        .modules
+        .iter()
+        .flatten()
+        .filter(|r| r.module == m)
+        .collect();
+    if a.modules.is_none() {
+        s.push_str(r#"<section class="cu-tool-empty"><h2>Section unavailable</h2><p>This section is unavailable on this device.</p></section>"#);
+    } else if rows.is_empty() {
+        let _ = write!(
+            s,
+            r#"<section class="cu-tool-empty"><h2>{empty}</h2><p>No saved entries in this section.</p></section>"#
+        );
+    }
+    if m == Module::Fees && !rows.is_empty() {
         let latest = rows.first().and_then(|r| r.current_fee_snapshot);
         let totals = rows.iter().try_fold((0u64, 0u64), |(ta, tp), row| {
             if matches!(
@@ -678,12 +1012,11 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
             Some((ta.checked_add(a)?, tp.checked_add(p)?))
         });
         if let Some((a, p)) = totals {
+            let (total, paid, due) = (money(a), money(p), money(a - p));
             let _ = write!(
                 s,
-                "<p>Listed items from one saved fee snapshot. Total: {} · Paid: {} · Due: {}</p>",
-                money(a),
-                money(p),
-                money(a - p)
+                r#"<section class="cu-fee-totals"><h2>Saved fee snapshot</h2><p>Listed items from one saved fee snapshot.</p><div class="cu-fee-grid" role="img" aria-label="Total: {total} · Paid: {paid} · Due: {due}"><span>Total<strong>{total}</strong></span><span class="cu-fee-paid">Paid<strong>{paid}</strong></span><span class="{}">Due<strong>{due}</strong></span></div></section>"#,
+                if a == p { "cu-fee-paid" } else { "cu-fee-due" }
             );
         } else {
             s.push_str(&note(
@@ -691,19 +1024,54 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
             ));
         }
     }
-    for r in rows {
-        let _ = write!(s, "<article><h2>{}</h2>", esc(&r.title));
-        if !r.body.is_empty() {
-            let _ = write!(s, "<p>{}</p>", esc(&r.body));
+    if !rows.is_empty() {
+        s.push_str(r#"<section class="cu-tool-entries" aria-label="Saved entries">"#);
+    }
+    for r in &rows {
+        let _ = write!(s, r#"<article class="cu-tool-entry"><h2>{}</h2>"#, esc(&r.title));
+        if !r.body.trim().is_empty() {
+            let _ = write!(s, r#"<p class="cu-tool-copy">{}</p>"#, esc(&r.body));
         }
-        optional(&mut s, "Date", Some(&r.date));
-        if m==Module::DateSheet {
-            if let Some(label)=a.local.today_epoch_day.and_then(|today|crate::civil_day::countdown(today,&r.date)){
-                let _=write!(s,"<p><strong>{}</strong></p>",esc(&label));
+        if !r.date.trim().is_empty() || !r.status.trim().is_empty() {
+            s.push_str(r#"<div class="cu-tool-meta">"#);
+            if !r.date.trim().is_empty() {
+                let date = esc(&r.date);
+                if crate::civil_day::epoch_day(&r.date).is_some() {
+                    let _ = write!(s, r#"<p class="cu-tool-chip">Date: <time datetime="{date}">{date}</time></p>"#);
+                } else {
+                    let _ = write!(s, r#"<p class="cu-tool-chip">Date: {date}</p>"#);
+                }
             }
+            if m == Module::DateSheet {
+                if let Some(label) = a
+                    .local
+                    .today_epoch_day
+                    .and_then(|today| crate::civil_day::countdown(today, &r.date))
+                {
+                    let _ = write!(
+                        s,
+                        r#"<p class="cu-tool-chip cu-tool-countdown"><strong>{}</strong></p>"#,
+                        esc(&label)
+                    );
+                }
+            }
+            if !r.status.trim().is_empty() {
+                let tone = match (m, r.status.trim()) {
+                    (Module::Leaves, "Approved") | (Module::Fees, "Paid" | "Paid receipt") => "positive",
+                    (Module::Leaves, "Rejected") | (Module::Fees, "Due") => "attention",
+                    (Module::Leaves, "Pending") | (Module::Fees, "Partial") => "pending",
+                    _ => "neutral",
+                };
+                let _ = write!(
+                    s,
+                    r#"<p class="cu-tool-chip cu-tool-{tone}">Status: {}</p>"#,
+                    esc(&r.status)
+                );
+            }
+            s.push_str("</div>");
         }
-        optional(&mut s, "Status", Some(&r.status));
         if m == Module::Fees {
+            s.push_str(r#"<div class="cu-fee-record">"#);
             if let Some(v) = r.recorded_due_paise {
                 let _ = write!(s, "<p>Recorded balance due: {}</p>", money(v));
             }
@@ -713,10 +1081,61 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
             if let Some(v) = r.paid_paise {
                 let _ = write!(s, "<p>Paid: {}</p>", money(v));
             }
+            s.push_str("</div>");
         }
         s.push_str("</article>");
     }
+    if !rows.is_empty() {
+        s.push_str("</section>");
+    }
+    if a.local.native.editors {
+        let mut actions = String::new();
+        for (kind, n, title) in &a.local.manual_ids {
+            if kind == id && *n > 0 {
+                link(&mut actions, &format!("edit-module-{n}"), &format!("Edit {title}"), false);
+            }
+        }
+        if !actions.is_empty() {
+            let _ = write!(s, r#"<section class="cu-tool-edits"><h2>Edit local entries</h2>{actions}</section>"#);
+        }
+    }
+    s.push_str("</div>");
     s
+}
+
+fn id_card(a: &AccountScreens) -> String {
+    let mut body = String::new();
+    module_back(&mut body);
+    body.push_str(r#"<div class="cu-tool-page" data-tool="idcard"><section class="cu-id-surface" aria-label="Saved student profile"><header class="cu-tool-intro">"#);
+    body.push_str(&tool_mark("idcard"));
+    body.push_str(r#"<div><span class="cu-tool-eyebrow">Personal reference</span><p>Not an official university ID.</p></div></header><div class="cu-id-identity">"#);
+    body.push_str(&photo(a));
+    body.push_str("<div>");
+    if let Some(name) = a.display_name.as_deref().filter(|n| !n.trim().is_empty()) {
+        let _ = write!(body, "<h2>{}</h2>", esc(name));
+    } else {
+        body.push_str("<h2>Student name unavailable</h2>");
+    }
+    optional(&mut body, "Course", a.course.as_deref());
+    optional(&mut body, "Section", a.local.section.as_deref());
+    body.push_str(r#"</div></div><div class="cu-id-uid">"#);
+    if a.local.native.uid {
+        if let Some(uid) = &a.local.revealed_uid {
+            optional(&mut body, "University UID", Some(uid));
+            link(&mut body, "hide-uid", "Hide UID", false);
+        } else {
+            body.push_str("<p>University UID: hidden.</p>");
+            link(&mut body, "reveal-uid", "Show UID for this view", false);
+        }
+    } else {
+        body.push_str("<p>University UID: hidden.</p>");
+    }
+    body.push_str("</div></section>");
+    if a.local.native.photo {
+        link(&mut body, "select-photo", "Choose profile photo", false);
+    }
+    body.push_str("</div>");
+    body
 }
 pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, String)> {
     let (title, mut s) = match route {
@@ -748,30 +1167,7 @@ pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, 
             };
             ("Prediction", predictions(a, days))
         }
-        "idcard" => {
-            let mut body = photo(a);
-            optional(&mut body, "Student", a.display_name.as_deref());
-            optional(&mut body, "Course", a.course.as_deref());
-            optional(&mut body, "Section", a.local.section.as_deref());
-            if a.local.native.uid {
-                if let Some(uid) = &a.local.revealed_uid {
-                    optional(&mut body, "University UID", Some(uid));
-                    link(&mut body, "hide-uid", "Hide UID", false);
-                } else {
-                    body.push_str("<p>University UID: hidden.</p>");
-                    link(&mut body, "reveal-uid", "Show UID for this view", false);
-                }
-            } else {
-                body.push_str("<p>University UID: hidden.</p>");
-            }
-            if a.local.native.photo {
-                link(&mut body, "select-photo", "Choose profile photo", false);
-            }
-            body.push_str(
-                "<p>For personal reference only; this is not an official university ID.</p>",
-            );
-            ("ID Card", body)
-        }
+        "idcard" => ("ID Card", id_card(a)),
         _ if route.starts_with("timetable-") => {
             let day = Weekday::DAYS
                 .into_iter()
@@ -789,9 +1185,7 @@ pub(super) fn content(route: &str, a: &AccountScreens) -> Option<(&'static str, 
     match cu_ui_model::destination(route).map(|d| d.route()) {
         Some(cu_ui_model::Route::Subjects) => manual_actions(&mut s, a, "subject", None),
         Some(cu_ui_model::Route::Marks) => manual_actions(&mut s, a, "assessment", None),
-        Some(cu_ui_model::Route::Timetable) => manual_actions(&mut s, a, "slot", None),
         Some(cu_ui_model::Route::Result) => manual_actions(&mut s, a, "result", None),
-        Some(cu_ui_model::Route::Module(m)) => manual_actions(&mut s, a, "module", Some(m.id())),
         _ => {}
     }
     s.push_str("<nav aria-label=\"Academic pages\">");
@@ -840,23 +1234,25 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
         a.local.attendance_targets.get(&r.id).copied(),
     );
     let mut out = format!(
-        "<p>{}/{} attended · {:.1}%</p>",
+        r#"<div class="forecast-observed"><strong>{:.1}%</strong><span>{}/{} attended</span></div>"#,
+        observed.percentage().unwrap_or(0.0),
         observed.attended(),
-        observed.total(),
-        observed.percentage().unwrap_or(0.0)
+        observed.total()
     );
     if let Some(t) = target {
         if let Ok(f) = observed.forecast(t) {
-            let msg = match f.must_attend {
+            let (tone, msg) = match f.must_attend {
                 Required::Classes(0) => {
-                    format!("Safe to miss up to {} classes at {t}%.", f.can_miss)
+                    ("on-track", format!("Safe to miss up to {} classes at {t}%.", f.can_miss))
                 }
-                Required::Classes(n) => format!("Attend the next {n} classes to reach {t}%."),
+                Required::Classes(n) => {
+                    ("low", format!("Attend the next {n} classes to reach {t}%."))
+                }
                 Required::Unreachable => {
-                    format!("The target of {t}% cannot be reached from these counts.")
+                    ("low", format!("The target of {t}% cannot be reached from these counts."))
                 }
             };
-            out.push_str(&note(&msg));
+            let _ = write!(out, r#"<p class="forecast-guidance {tone}">{msg}</p>"#);
         }
     } else {
         out.push_str(&note("Attendance target unavailable."));
@@ -885,7 +1281,10 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
                 .zip(observed.after(0, n).ok().and_then(|p| p.percentage()));
             if let Some((miss, attend)) = projected {
                 let unit = if n == 1 { "class" } else { "classes" };
-                let _=write!(out,"<p>{n} scheduled {unit} in {days} days. Miss all: {miss:.1}%. Attend all: {attend:.1}%.</p>");
+                let _ = write!(
+                    out,
+                    r#"<p class="forecast-scheduled">{n} scheduled {unit} in {days} days.</p><dl class="forecast-outcomes"><div><dt>Miss all</dt><dd>{miss:.1}%</dd></div><div><dt>Attend all</dt><dd>{attend:.1}%</dd></div></dl>"#
+                );
             } else {
                 out.push_str(&note("Projection unavailable."));
             }
@@ -897,19 +1296,13 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
     out
 }
 fn predictions(a: &AccountScreens, days: u8) -> String {
-    let mut out=format!("<p>Forecast window: {days} days. Based on saved classes, not a change to CUIMS.</p><nav class=\"days\" aria-label=\"Forecast period\">");
-    let mut changes = vec![
-        7,
-        30,
-        60,
-        90,
-        days,
-        days.saturating_sub(1).max(7),
-        (days + 1).min(90),
-    ];
-    changes.sort_unstable();
-    changes.dedup();
-    for d in changes {
+    let mut out = format!(
+        r#"<div class="prediction-page"><section class="prediction-period" aria-label="Forecast controls"><p class="prediction-caption">Attendance forecast</p><h2>Next {days} days</h2><p>Based on your saved classes. This does not change your CUIMS attendance.</p><nav class="days prediction-presets" aria-label="Forecast period">"#
+    );
+    let mut presets = vec![7, 30, 60, 90, days];
+    presets.sort_unstable();
+    presets.dedup();
+    for d in presets {
         link(
             &mut out,
             &format!("prediction-{d}"),
@@ -917,25 +1310,41 @@ fn predictions(a: &AccountScreens, days: u8) -> String {
             d == days,
         );
     }
+    out.push_str(r#"</nav><nav class="prediction-adjust" aria-label="Adjust forecast period">"#);
+    if days > 7 {
+        link(&mut out, &format!("prediction-{}", days - 1), "One day shorter", false);
+    }
+    if days < 90 {
+        link(&mut out, &format!("prediction-{}", days + 1), "One day longer", false);
+    }
     out.push_str("</nav>");
-    if a.local.native.horizon_picker {link(&mut out,&format!("choose-horizon-{days}"),"Choose any forecast window (slider)",false);}
+    if a.local.native.horizon_picker {
+        link(
+            &mut out,
+            &format!("choose-horizon-{days}"),
+            "Choose any forecast window (slider)",
+            false,
+        );
+    }
+    out.push_str("</section>");
+    match &a.subjects {
+        None => out.push_str(&note("Subjects unavailable.")),
+        Some(v) if v.is_empty() => out.push_str(&note("No saved subjects.")),
+        Some(rows) => {
+            for r in rows {
+                let _ = write!(out, r#"<article class="prediction-card"><h2>{}</h2>"#, esc(&r.name));
+                out.push_str(&forecast_subject(a, r, days));
+                out.push_str("</article>");
+            }
+        }
+    }
     link(
         &mut out,
         "forecast",
         "Lock saved academics and open the separate what-if calculator",
         false,
     );
-    match &a.subjects {
-        None => out.push_str(&note("Subjects unavailable.")),
-        Some(v) if v.is_empty() => out.push_str(&note("No saved subjects.")),
-        Some(rows) => {
-            for r in rows {
-                let _ = write!(out, "<article><h2>{}</h2>", esc(&r.name));
-                out.push_str(&forecast_subject(a, r, days));
-                out.push_str("</article>");
-            }
-        }
-    }
+    out.push_str("</div>");
     out
 }
 fn scoped_subject(a: &AccountScreens, id: i64) -> String {
@@ -946,32 +1355,42 @@ fn scoped_subject(a: &AccountScreens, id: i64) -> String {
     else {
         return note("Subject unavailable in the current account.");
     };
-    let mut s = format!("<h2>{}</h2>", esc(&r.name));
+    let mut s = format!(
+        r#"<div class="subject-detail"><header class="subject-detail-heading"><h2>{}</h2>"#,
+        esc(&r.name)
+    );
     optional(&mut s, "Course code", Some(&r.code));
-    s.push_str("<h3>Timetable</h3>");
+    s.push_str(r#"</header><section class="subject-detail-panel subject-detail-schedule"><h3>Timetable</h3>"#);
     match &a.timetable {
         None => s.push_str(&note("Subject timetable unavailable.")),
         Some(v) if v.is_empty() => s.push_str(&note("No saved classes.")),
-        Some(v) => {
+        Some(_) => {
             // Use only class rows that the scoped loader explicitly attached to this subject.
-            for (d, start, end, room) in a.local.subject_slots.get(&id).into_iter().flatten() {
-                let _ = write!(
-                    s,
-                    "<p>{}: {} – {} · {}</p>",
-                    d.label(),
-                    time(*start),
-                    time(*end),
-                    esc(room)
-                );
-            }
-            if !v.is_empty() && !a.local.subject_slots.contains_key(&id) {
-                s.push_str(&note("No linked class times available."));
+            match a.local.subject_slots.get(&id).filter(|rows| !rows.is_empty()) {
+                Some(rows) => {
+                    s.push_str(r#"<ul class="subject-times">"#);
+                    for (d, start, end, room) in rows {
+                        let _ = write!(
+                            s,
+                            r#"<li><span>{}: {} – {}</span>"#,
+                            d.label(),
+                            time(*start),
+                            time(*end)
+                        );
+                        if !room.trim().is_empty() {
+                            let _ = write!(s, r#"<span class="subject-room">{}</span>"#, esc(room));
+                        }
+                        s.push_str("</li>");
+                    }
+                    s.push_str("</ul>");
+                }
+                None => s.push_str(&note("No linked class times available.")),
             }
         }
     }
-    s.push_str("<div class=\"pair\"><section><h3>Prediction</h3>");
+    s.push_str(r#"</section><div class="pair subject-detail-pair"><section class="subject-detail-panel"><h3>Prediction</h3>"#);
     s.push_str(&forecast_subject(a, r, 30));
-    s.push_str("</section><section><h3>Course plan</h3>");
+    s.push_str(r#"</section><section class="subject-detail-panel subject-course-plan"><h3>Course plan</h3>"#);
     match &a.local.course_plan {
         Some(rows) if !rows.is_empty() => {
             for (title, body) in rows {
@@ -985,12 +1404,19 @@ fn scoped_subject(a: &AccountScreens, id: i64) -> String {
         }
         _ => s.push_str(&note("No linked course plan available.")),
     };
-    s.push_str("</section></div><h3>Local attendance notes</h3><p>Manually recorded on this device, not official CUIMS history.</p>");
+    s.push_str(r#"</section></div><section class="subject-detail-panel subject-local-notes"><h3>Local attendance notes</h3><p>Manually recorded on this device, not official CUIMS history.</p>"#);
     match &a.local.recent_attendance {
         Some(v) if !v.is_empty() => {
+            s.push_str(r#"<ul class="home-attendance-history">"#);
             for (date, status) in v.iter().take(10) {
-                let _ = write!(s, "<p>{} · {}</p>", esc(date), esc(status));
+                let _ = write!(
+                    s,
+                    r#"<li class="{}">{}</li>"#,
+                    local_attendance_tone(status),
+                    esc(&format!("{date} · {status}"))
+                );
             }
+            s.push_str("</ul>");
         }
         _ => s.push_str(&note("No dated attendance entries available.")),
     };
@@ -1001,22 +1427,55 @@ fn scoped_subject(a: &AccountScreens, id: i64) -> String {
             link(&mut s,&format!("correct-attendance-note-{id}"),"Correct a saved local note",false);
         }
     }
+    s.push_str("</section>");
     link(&mut s, "subjects", "All subjects", false);
+    s.push_str("</div>");
     s
 }
 fn more() -> String {
-    let mut s = String::from("<nav aria-label=\"More options\">");
+    use cu_ui_model::Route;
+    let mut s = String::from(r#"<nav class="cu-tool-index" aria-label="More options">"#);
     for r in cu_ui_model::MORE_ACTIONS {
-        if let Some(id) = cu_ui_model::path_for_route(r) {
-            link(&mut s, &id, r.label(), false);
+        let Some(id) = cu_ui_model::path_for_route(r) else {
+            continue;
+        };
+        match r {
+            Route::Sync => s.push_str(r#"<h2 class="cu-tool-group">Academics</h2>"#),
+            Route::Module(Module::Messages) => {
+                s.push_str(r#"<h2 class="cu-tool-group">Campus tools</h2>"#)
+            }
+            Route::IdCard => s.push_str(r#"<h2 class="cu-tool-group">Your workspace</h2>"#),
+            _ => {}
         }
+        let description = match r {
+            Route::Sync => "Review imports from the official portal",
+            Route::Prediction => "See what your attendance could look like",
+            Route::Subjects => "Attendance, class times, and course plans",
+            Route::Module(Module::Messages) => "Saved university messages",
+            Route::Module(Module::DateSheet) => "Exam schedule and countdowns",
+            Route::Module(Module::Leaves) => "Saved leave applications",
+            Route::Module(Module::Notices) => "Saved university announcements",
+            Route::Module(Module::Fees) => "Balances and receipts",
+            Route::Module(Module::Hostel) => "Hostel details and mess notices",
+            Route::IdCard => "Your private student profile",
+            Route::Settings => "Display, backups, and privacy",
+            _ => "",
+        };
+        let label = esc(r.label());
+        let _ = write!(
+            s,
+            r#"<a class="cu-tool-row" href="/screen/{id}" aria-label="{label}">{}<span class="cu-tool-row-copy"><strong>{label}</strong><small>{description}</small></span><span class="cu-tool-chevron" aria-hidden="true">›</span></a>"#,
+            tool_mark(&id)
+        );
     }
     s.push_str("</nav>");
     s
 }
 fn settings(a: &AccountScreens) -> String {
     let n = &a.local.native;
-    let mut s = String::from("<h2>Local profile</h2>");
+    let mut s = String::new();
+    module_back(&mut s);
+    s.push_str(r#"<div class="cu-tool-page cu-tool-settings" data-tool="settings"><section class="cu-setting-card"><h2>Local profile</h2><div class="cu-profile-facts">"#);
     for (label, v) in [
         ("Student", &a.display_name),
         ("Course", &a.course),
@@ -1025,13 +1484,14 @@ fn settings(a: &AccountScreens) -> String {
     ] {
         optional(&mut s, label, v.as_deref());
     }
+    s.push_str("</div>");
     if n.profile {
         link(&mut s, "edit-profile", "Edit local profile", false);
     }
     if n.photo {
         link(&mut s, "select-photo", "Choose profile photo", false);
     }
-    s.push_str("<h2>Display and attendance</h2>");
+    s.push_str(r#"</section><section class="cu-setting-card"><h2>Display and attendance</h2>"#);
     if let Some(d) = a.local.dark_theme {
         s.push_str(&note(if d { "Dark theme" } else { "Light theme" }));
     }
@@ -1048,22 +1508,31 @@ fn settings(a: &AccountScreens) -> String {
             "Change display or attendance target",
             false,
         );
+        link(&mut s, "interface-sounds", "Interface sounds", false);
+        s.push_str("<p>Optional feedback for app controls.</p>");
     }
-    s.push_str("<h2>Data and privacy</h2>");
+    s.push_str(r#"</section><section class="cu-setting-card"><h2>University records</h2><p>Review what you import. Local changes do not modify university records.</p>"#);
     link(&mut s, "sync", "Open CUIMS", false);
-    if n.privacy {
-        link(&mut s, "manage-privacy", "Lock and privacy settings", false);
-        link(&mut s, "clear-academic-records", "Review clearing local academic records", false);
-    }
+    s.push_str("</section>");
     if n.backup {
+        s.push_str(r#"<section class="cu-setting-card"><h2>Backups</h2><p>Export an encrypted copy, or review a backup before importing it.</p>"#);
         link(&mut s, "export-backup", "Export encrypted backup", false);
         link(&mut s, "import-backup", "Review an encrypted backup for import", false);
         link(&mut s, "import-legacy-backup", "Review legacy academic JSON as local data", false);
+        s.push_str("</section>");
     }
-    if n.logout {
-        link(&mut s, "logout-review", "Review sign-out", false);
+    if n.privacy || n.logout {
+        s.push_str(r#"<section class="cu-setting-card cu-setting-privacy"><h2>Privacy and access</h2>"#);
+        if n.privacy {
+            link(&mut s, "manage-privacy", "Lock and privacy settings", false);
+            link(&mut s, "clear-academic-records", "Review clearing local academic records", false);
+        }
+        if n.logout {
+            link(&mut s, "logout-review", "Review sign-out", false);
+        }
+        s.push_str("</section>");
     }
-    s.push_str("<h2>About</h2><p>CU Student Portal · Rust rewrite. Local changes do not modify university records.</p>");
+    s.push_str(r#"<section class="cu-setting-card"><h2>About</h2><p>CU Student Portal · Rust rewrite.</p></section></div>"#);
     s
 }
 fn manual_actions(s: &mut String, a: &AccountScreens, kind: &str, slug: Option<&str>) {

@@ -24,7 +24,9 @@ if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR"); else compiler=
   "$android/src/test/java/$pkg/PrimaryTabsTest.java" \
   "$android/src/main/java/$pkg/AndroidRequestCodes.java" \
   "$android/src/main/java/$pkg/PrivateDocumentGuard.java" \
-  "$android/qa/PrivateDocumentGuardTest.java"
+  "$android/qa/PrivateDocumentGuardTest.java" \
+  "$android/src/main/java/$pkg/UiFeedbackPolicy.java" \
+  "$android/src/test/java/$pkg/UiFeedbackPolicyTest.java"
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.OriginPolicyTest
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.AttendanceReviewGateTest
 
@@ -41,3 +43,5 @@ java -cp "$tmp" com.aryan.custudentportal.rustpreview.PortalPaneLeaseTest
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.PrimaryTabsTest
 
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.PrivateDocumentGuardTest
+
+java -cp "$tmp" com.aryan.custudentportal.rustpreview.UiFeedbackPolicyTest

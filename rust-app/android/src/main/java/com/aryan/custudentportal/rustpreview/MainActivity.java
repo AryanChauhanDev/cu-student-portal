@@ -47,6 +47,7 @@ import java.util.concurrent.RejectedExecutionException;
 public final class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView local;
+    private UiFeedback feedback;
     private WebView portal;
     private volatile PortalPaneLease portalPermit;
     private volatile long attendanceSession;
@@ -260,11 +261,13 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         admission = new AndroidDeviceAdmission(getApplicationContext());
+        feedback = new UiFeedback(this);
         try {
             System.loadLibrary("cu_portal");
             local = new WebView(this);
-            present(local);
             setupWebView(local, false);
+            local.setBackgroundColor(Color.BLACK);
+            present(local);
             local.setWebViewClient(new LocalClient());
             show(route, false);
             resolveColdStart();
@@ -330,9 +333,9 @@ public final class MainActivity extends Activity {
         if (remote) settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
     }
 
-    private void show(String next, boolean remember) {
+    private boolean show(String next, boolean remember) {
         String html = nativeHtml(next);
-        if (html == null) return; // An unknown Rust route is not a navigation.
+        if (html == null) return false; // An unknown Rust route is not a navigation.
         if (offlineAttempt != null) lockOffline(false);
         accessEpoch++;
         launchingPortal = false;
@@ -344,6 +347,15 @@ public final class MainActivity extends Activity {
         // Calculations are in-memory only; never store totals in navigation state.
         route = query < 0 ? next : next.substring(0, query);
         local.loadDataWithBaseURL(OriginPolicy.APP_BASE, html, "text/html", "UTF-8", null);
+        return true;
+    }
+
+    private void localCue(WebView source, WebResourceRequest request, boolean action) {
+        if (feedback != null && portal == null && resumed && hasWindowFocus()
+                && UiFeedbackPolicy.localActivation(source != null && (source == local || source == offlineView),
+                    request.isForMainFrame(), "GET".equals(request.getMethod()), request.hasGesture(), request.isRedirect())) {
+            feedback.play(action);
+        }
     }
 
     private WebResourceResponse localPackagedFont(WebResourceRequest request) {
@@ -377,7 +389,10 @@ public final class MainActivity extends Activity {
             if (!request.isForMainFrame() || !"GET".equals(request.getMethod())) return true;
             String destination = request.getUrl().toString();
             if (OriginPolicy.offlineUnlockAction(destination)) {
-                if (request.hasGesture()) requestOfflineUnlock();
+                if (request.hasGesture()) {
+                    localCue(view, request, true);
+                    requestOfflineUnlock();
+                }
                 return true;
             }
             String action = OriginPolicy.localAction(destination);
@@ -387,10 +402,11 @@ public final class MainActivity extends Activity {
                 if (request.hasGesture()) openPortal(OriginPolicy.UIMS_ENTRY);
             } else if ("retry-startup".equals(action)) {
                 if (request.hasGesture() && "startup-unavailable".equals(route)) {
+                    localCue(view, request, true);
                     show("startup",false); resolveColdStart();
                 }
-            } else if (action != null) {
-                show(action, true);
+            } else if (action != null && show(action, true)) {
+                localCue(view, request, false);
             }
             return true;
         }
@@ -455,6 +471,7 @@ public final class MainActivity extends Activity {
         offlineHistory.clear();
         portalUnlock=null;
         portalPermit=permit;
+        if (feedback != null) feedback.quiet();
         try { showOfficialPortal(entry); }
         catch (RuntimeException unavailable) {
             if (portal!=null) closePortal(portal,null);
@@ -870,6 +887,46 @@ public final class MainActivity extends Activity {
                                         : "PIN preference was not confirmed saved.");
                             });
                 }).setNegativeButton("Cancel",null).create();
+        showOwnedSettingsDialog(dialog);
+    }
+
+    private void showInterfaceSounds() {
+        final long handle = offlineHandle;
+        if (feedback == null || !"settings".equals(offlineRoute) || !hasWindowFocus()
+                || privacyDialog != null || !privateUiAllowed(handle) || accountActionActive()) return;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int inset = UiChrome.dp(this, 24);
+        panel.setPadding(inset, UiChrome.dp(this, 8), inset, UiChrome.dp(this, 8));
+        android.widget.Switch toggle = new android.widget.Switch(this);
+        toggle.setText("Play interface sounds");
+        toggle.setMinHeight(UiChrome.dp(this, 48));
+        toggle.setChecked(feedback.enabled());
+        toggle.setSaveEnabled(false);
+        toggle.setSoundEffectsEnabled(false);
+        panel.addView(toggle);
+        TextView description = new TextView(this);
+        description.setText("Optional feedback for app controls. Quiet mode, Do Not Disturb, system touch sounds and screen reader settings still take priority. No sounds are added to CUIMS.");
+        UiChrome.text(description, UiChrome.dialogDark(this), false);
+        panel.addView(description);
+        android.widget.ScrollView body = new android.widget.ScrollView(this);
+        body.addView(panel);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Interface sounds")
+                .setView(body).setNegativeButton("Cancel", null).setPositiveButton("Apply", (d, which) -> {
+                    if (!privateUiAllowed(handle) || !"settings".equals(offlineRoute)) return;
+                    boolean wanted = toggle.isChecked();
+                    if (feedback.setEnabled(wanted)) {
+                        notifyPrivate(wanted ? "Interface sounds enabled when your device allows." : "Interface sounds off.");
+                    } else {
+                        notifyPrivate("Interface sound setting could not be changed.");
+                    }
+                }).create();
+        showOwnedSettingsDialog(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setSoundEffectsEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setSoundEffectsEnabled(false);
+    }
+
+    private void showOwnedSettingsDialog(AlertDialog dialog) {
         privacyDialog=dialog;
         dialog.setOnDismissListener(window -> {
             if (privacyDialog==dialog) privacyDialog=null;
@@ -946,6 +1003,10 @@ public final class MainActivity extends Activity {
             @Override public boolean visible(long handle) { return privateUiAllowed(handle); }
             @Override public boolean workerAllowed(long handle) { return privateWorkerAllowed(handle); }
             @Override public void reevaluateOwnedWindow() { reevaluateSecureFocus(); }
+            @Override public void actionCue() {
+                if (feedback != null && editor != null && editor.ownsFocusedDialog()
+                        && privateUiAllowed(offlineHandle)) feedback.play(true);
+            }
             @Override public void refreshPrivatePage() {
                 editorRefreshPending=true;
                 reevaluateSecureFocus();
@@ -1120,8 +1181,11 @@ public final class MainActivity extends Activity {
 
     private void presentOfflineHtml(String html) {
         destroyView(offlineView);
+        // The native chrome follows only the renderer's top-level theme, not a student field.
+        boolean dark = !html.startsWith("<!doctype html><html lang=\"en\" data-theme=\"light\">");
         offlineView = new WebView(this);
         setupWebView(offlineView, false);
+        offlineView.setBackgroundColor(dark ? Color.BLACK : 0xfff6f1e7);
         offlineView.setSaveEnabled(false);
         offlineView.setSaveFromParentEnabled(false);
         if (uidRevealed) {
@@ -1137,8 +1201,13 @@ public final class MainActivity extends Activity {
                         || !"GET".equals(request.getMethod())) return true;
                 if (!privateUiAllowed(offlineHandle)) return true;
                 final String destination=request.getUrl().toString();
+                if ((OriginPolicy.APP_BASE+"screen/interface-sounds").equals(destination)) {
+                    if ("settings".equals(offlineRoute) && !request.isRedirect()) showInterfaceSounds();
+                    return true;
+                }
                 if ((OriginPolicy.APP_BASE+"screen/clear-academic-records").equals(destination)) {
                     if ("settings".equals(offlineRoute) && !accountActionActive()) {
+                        localCue(view, request, true);
                         protectedFocusHandle=offlineHandle;
                         academicClear().open(offlineHandle);
                     }
@@ -1148,6 +1217,7 @@ public final class MainActivity extends Activity {
                 if ((OriginPolicy.APP_BASE+"screen/forecast").equals(destination)
                         && ("prediction".equals(offlineRoute) || offlineRoute!=null && offlineRoute.startsWith("prediction-")
                             && OriginPolicy.isPrivateAccountRoute(offlineRoute))) {
+                    localCue(view, request, false);
                     lockOffline(true);
                     show("forecast",true);
                     return true;
@@ -1156,12 +1226,15 @@ public final class MainActivity extends Activity {
                     if (!("settings".equals(offlineRoute) || "sync".equals(offlineRoute) || "autosync".equals(offlineRoute))) return true;
                     if (uidRevealed) { renderOffline("idcard",false); return true; }
                     if (!accountActionActive()) {
+                        localCue(view, request, true);
                         protectedFocusHandle=offlineHandle;
                         paste().open();
                     }
                     return true;
                 }
                 if ((OriginPolicy.APP_BASE+"screen/copy-sync-status").equals(destination)) {
+                    if ("settings".equals(offlineRoute) || "sync".equals(offlineRoute) || "autosync".equals(offlineRoute))
+                        localCue(view, request, true);
                     copyLocalSyncStatus();
                     return true;
                 }
@@ -1170,6 +1243,7 @@ public final class MainActivity extends Activity {
                         || "select-photo".equals(command) && ("settings".equals(offlineRoute)||"idcard".equals(offlineRoute))) {
                     if (uidRevealed) { renderOffline("idcard",false); return true; }
                     if (!accountActionActive()) {
+                        localCue(view, request, true);
                         documentReturnRoute=offlineRoute;
                         int operation="export-backup".equals(command) ? PrivateDocumentGuard.EXPORT
                                 : "import-backup".equals(command) ? PrivateDocumentGuard.IMPORT
@@ -1183,13 +1257,14 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 if ("manage-privacy".equals(command) && "settings".equals(offlineRoute)) {
+                    localCue(view, request, true);
                     showPrivacySettings();
                     return true;
                 }
                 if (EditorRoutes.isRecordCommand(command)) {
                     if (uidRevealed) { renderOffline("idcard",false); return true; }
                     protectedFocusHandle=offlineHandle;
-                    editor().start(command);
+                    if (editor().start(command)) localCue(view, request, true);
                     return true;
                 }
                 if ("reveal-uid".equals(command) && "idcard".equals(offlineRoute) && !uidRevealed) {
@@ -1206,20 +1281,35 @@ public final class MainActivity extends Activity {
                     if ("portal:uims".equals(official)) { openPortal(OriginPolicy.UIMS_ENTRY); return true; }
                 }
                 String route = OriginPolicy.privateAccountRoute(destination);
-                if (route!=null) renderOffline(route,true,0,false,PrimaryTabs.changed(offlineRoute,route));
+                if (route!=null) {
+                    if (!route.equals(offlineRoute)) localCue(view, request, false);
+                    renderOffline(route,true,0,false,PrimaryTabs.changed(offlineRoute,route));
+                }
                 return true;
             }
         });
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.setPadding(UiChrome.dp(this, 14), UiChrome.dp(this, 4), UiChrome.dp(this, 10), UiChrome.dp(this, 4));
+        bar.setBackgroundColor(dark ? Color.BLACK : 0xfff6f1e7);
+        TextView context = new TextView(this);
+        context.setText("Offline workspace");
+        UiChrome.text(context, dark, false);
+        bar.addView(context, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button lock = new Button(this);
-        lock.setText("Lock offline account");
-        lock.setAllCaps(false);
-        lock.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) { lockOffline(true); }
+        lock.setText("Lock");
+        lock.setContentDescription("Lock offline account");
+        UiChrome.button(lock, dark, false);
+        lock.setMinWidth(UiChrome.dp(this, 60));
+        lock.setSoundEffectsEnabled(false);
+        lock.setOnClickListener(view -> {
+            if (feedback != null && resumed && hasWindowFocus() && portal == null) feedback.play(true);
+            lockOffline(true);
         });
-        shell.addView(lock, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.addView(lock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        shell.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         shell.addView(offlineView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         present(shell);
         offlineView.loadDataWithBaseURL(OriginPolicy.APP_BASE, html, "text/html", "UTF-8", null);
@@ -1349,9 +1439,21 @@ public final class MainActivity extends Activity {
     private View portalLayout() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        boolean dark = UiChrome.dialogDark(this);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(UiChrome.dp(this, 8), UiChrome.dp(this, 8), UiChrome.dp(this, 8), UiChrome.dp(this, 6));
+        controls.setBackgroundColor(UiChrome.surface(dark));
+        TextView caption = new TextView(this);
+        caption.setText("CUIMS · Local import");
+        UiChrome.text(caption, dark, true);
+        caption.setPadding(UiChrome.dp(this, 4), 0, UiChrome.dp(this, 4), 0);
+        controls.addView(caption);
         reviewStatus = new TextView(this);
+        UiChrome.text(reviewStatus, dark, false);
+        reviewStatus.setPadding(UiChrome.dp(this, 4), 0, UiChrome.dp(this, 4), UiChrome.dp(this, 6));
         reviewStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        page.addView(reviewStatus, new LinearLayout.LayoutParams(
+        controls.addView(reviewStatus, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -1364,9 +1466,22 @@ public final class MainActivity extends Activity {
         cancelButton = toolbarButton(actions, "Cancel / return", new View.OnClickListener() {
             @Override public void onClick(View view) { cancelAttendance(); }
         });
-        page.addView(actions, new LinearLayout.LayoutParams(
+        controls.addView(actions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        page.addView(portalSections.controls(), new LinearLayout.LayoutParams(
+        controls.addView(portalSections.controls(), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.ScrollView chrome = new android.widget.ScrollView(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int available = View.MeasureSpec.getSize(height);
+                if (View.MeasureSpec.getMode(height) != View.MeasureSpec.UNSPECIFIED && available > 0) {
+                    // Leave space for the official document and review, even at large text sizes or with the IME.
+                    height = View.MeasureSpec.makeMeasureSpec(available / 2, View.MeasureSpec.AT_MOST);
+                }
+                super.onMeasure(width, height);
+            }
+        };
+        chrome.addView(controls);
+        page.addView(chrome, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         portalBody = new FrameLayout(this);
         portalBody.addView(portal, new FrameLayout.LayoutParams(
@@ -1377,10 +1492,11 @@ public final class MainActivity extends Activity {
 
     private Button toolbarButton(LinearLayout group, String title, View.OnClickListener listener) {
         Button button = new Button(this);
-        button.setAllCaps(false);
         button.setText(title);
+        UiChrome.button(button, UiChrome.dialogDark(this), "Save reviewed rows".equals(title));
+        button.setSoundEffectsEnabled(false); // Never add cues around the official sign-in pane.
         button.setOnClickListener(listener);
-        group.addView(button, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        group.addView(button, UiChrome.actionSlot(group));
         return button;
     }
 
@@ -1557,6 +1673,7 @@ public final class MainActivity extends Activity {
         reviewView = new WebView(this);
         setupWebView(reviewView, false);
         reviewView.setSaveEnabled(false);
+        reviewView.setBackgroundColor(UiChrome.dialogDark(this) ? Color.BLACK : 0xfff6f1e7);
         reviewView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
@@ -1757,6 +1874,7 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) resolveColdStart(); else suspendColdStart();
         if (!hasFocus) {
+            if (feedback != null) feedback.quiet();
             protectedFocusHandle=0;
             if (accountActions!=null) accountActions.rawFocusLost();
             accessEpoch++;
@@ -1811,6 +1929,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        if (feedback != null) feedback.pause();
         suspendColdStart();
         if (documents!=null) documents.onPause();
         if (accountActions!=null) accountActions.onPause();
@@ -1832,6 +1951,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (feedback != null) feedback.resume();
         resolveColdStart();
         if (documents!=null) documents.onForeground();
         if (accountActions!=null) accountActions.onForeground();
@@ -1847,6 +1967,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         resumed = false;
+        if (feedback != null) feedback.pause();
         if (documents!=null) documents.onDestroy();
         if (accountActions!=null) accountActions.cancelPending();
         accessEpoch++;

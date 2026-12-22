@@ -2,16 +2,30 @@
 //! target enter this view; it never touches a personal database or CUIMS.
 use crate::academics::{Attendance, Required};
 
-const FORM: &str = r#"<p>Compare your current attendance with a hypothetical plan. This does not change attendance or save these totals.</p>
-<form method="get" action="/screen/scenario">
-<label for="a">Current classes attended</label><input id="a" name="attended" type="number" min="0" max="999999" step="1" required>
-<label for="n">Current classes held</label><input id="n" name="total" type="number" min="0" max="999999" step="1" required>
-<label for="miss">Future classes to miss</label><input id="miss" name="miss" type="number" min="0" max="999999" step="1" value="0" required>
-<label for="attend">Future classes to attend</label><input id="attend" name="attend" type="number" min="0" max="999999" step="1" value="0" required>
-<label for="t">Target attendance (%)</label><input id="t" name="target" type="number" min="1" max="100" step="1" value="75" required>
-<button type="submit">Compare plan</button></form><a href="/screen/forecast">Back to attendance forecast</a>"#;
+fn form(input: Option<[u32; 5]>) -> String {
+    let value = |i: usize, default: &str| input.map(|row| row[i].to_string())
+        .unwrap_or_else(|| default.to_owned());
+    let attended = value(0, "");
+    let total = value(1, "");
+    let miss = value(2, "0");
+    let attend = value(3, "0");
+    let target = value(4, "75");
+    format!(r#"<p class="quiet">Compare your current attendance with a hypothetical plan. This does not change attendance or save these totals.</p>
+    <form class="estimate-form" method="get" action="/screen/scenario">
+    <fieldset><legend>Current attendance</legend><div class="estimate-grid">
+    <div><label for="a">Current classes attended</label><input id="a" name="attended" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attended}" required></div>
+    <div><label for="n">Current classes held</label><input id="n" name="total" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{total}" required></div>
+    </div></fieldset>
+    <fieldset><legend>Your plan</legend><div class="estimate-grid">
+    <div><label for="miss">Future classes to miss</label><input id="miss" name="miss" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{miss}" required></div>
+    <div><label for="attend">Future classes to attend</label><input id="attend" name="attend" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attend}" required></div>
+    </div></fieldset>
+    <div class="estimate-target"><label for="t">Target attendance (%)</label><input id="t" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div>
+    <button type="submit">Compare plan</button></form>
+    <nav class="tool-links" aria-label="Attendance tools"><a href="/screen/forecast">Back to attendance forecast</a></nav>"#)
+}
 
-fn projection(s: &str) -> Option<String> {
+fn fields(s: &str) -> Option<[u32; 5]> {
     if s.len() > 90 {
         return None;
     }
@@ -28,9 +42,13 @@ fn projection(s: &str) -> Option<String> {
             return None;
         }
     }
-    let current = Attendance::new(f[0]?, f[1]?).ok()?;
-    let next = current.after(f[2]?, f[3]?).ok()?;
-    let target: u8 = f[4]?.try_into().ok()?;
+    Some([f[0]?, f[1]?, f[2]?, f[3]?, f[4]?])
+}
+
+fn projection([attended, total, miss, attend, target]: [u32; 5]) -> Option<String> {
+    let current = Attendance::new(attended, total).ok()?;
+    let next = current.after(miss, attend).ok()?;
+    let target: u8 = target.try_into().ok()?;
     let forecast = next.forecast(target).ok()?;
     let label = |a: Attendance| {
         a.percentage()
@@ -56,11 +74,16 @@ fn projection(s: &str) -> Option<String> {
 /// are not echoed. The canonical Java policy independently restricts this route.
 pub fn fragment(route: &str) -> Option<String> {
     if route == "scenario" {
-        return Some(FORM.into());
+        return Some(form(None));
     }
     let query = route.strip_prefix("scenario?")?;
-    let result=projection(query).unwrap_or_else(||"Invalid plan. Enter five whole numbers, a target from 1 to 100, and no more attended than held.".into());
-    Some(format!(r#"<output role="status">{result}</output>{FORM}"#))
+    // Repopulate only the bounded integer fields, never raw URL content.
+    let input = fields(query);
+    let result = input.and_then(projection).unwrap_or_else(|| {
+        "Invalid plan. Enter five whole numbers, a target from 1 to 100, and no more attended than held.".into()
+    });
+    let form = form(input);
+    Some(format!(r#"<output class="estimate-result" role="status">{result}</output>{form}"#))
 }
 
 #[cfg(test)]
@@ -75,13 +98,13 @@ mod tests {
     }
     #[test]
     fn exact_threshold_and_missing_are_distinct() {
-        assert!(projection("attended=1&total=2&miss=0&attend=2&target=75")
+        assert!(projection([1, 2, 0, 2, 75])
             .unwrap()
             .contains("meet 75%"));
-        assert!(projection("attended=0&total=0&miss=0&attend=0&target=75")
+        assert!(projection([0, 0, 0, 0, 75])
             .unwrap()
             .contains("not assessed"));
-        assert!(projection("attended=0&total=1&miss=0&attend=0&target=100")
+        assert!(projection([0, 1, 0, 0, 100])
             .unwrap()
             .contains("not reachable"));
     }

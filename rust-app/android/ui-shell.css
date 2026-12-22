@@ -1,0 +1,341 @@
+@font-face {font-family:Inter;src:url('https://cu-preview.invalid/assets/inter.ttf') format('truetype');font-display:swap}
+.avatar { display:inline-grid;place-items:center;width:3.5rem;height:3.5rem;border-radius:50%;background:#a1001b;color:white;font-size:1.4rem;object-fit:cover }
+nav[aria-label="Quick access"] {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}
+nav[aria-label="Quick access"] a {font-size:.77rem;text-align:center;padding:.6rem .15rem;overflow-wrap:anywhere}
+.pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}
+.days { display:flex; flex-wrap:wrap; gap:.3rem } .days a { margin:.15rem 0 }
+/* Unsupported WebViews keep the native disclosure without any clipped content.
+   Animate only the contents, never the always-focusable summary. */
+@supports selector(details::details-content) and (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete) {
+    @media (prefers-reduced-motion:no-preference) {
+        .assessment-entry { interpolate-size:allow-keywords }
+        .assessment-entry::details-content { block-size:0;overflow:clip;transition:block-size 180ms ease-in-out,content-visibility 180ms allow-discrete }
+        .assessment-entry[open]::details-content { block-size:auto }
+    }
+}
+.marks-strip {padding-left:1.25rem} .marks-strip li::marker {color:#aaa}
+.marks-strip .present::marker {color:#43aa69} .marks-strip .absent::marker {color:#ed586b} .marks-strip .cancelled::marker {color:#e9b443}
+nav[aria-label="Quick access"] a:nth-child(1) {background:#152e5c}
+nav[aria-label="Quick access"] a:nth-child(2) {background:#594600}
+nav[aria-label="Quick access"] a:nth-child(3) {background:#691e28}
+nav[aria-label="Quick access"] a:nth-child(4) {background:#482353}
+nav[aria-label="Quick access"] a:nth-child(5) {background:#345c76}
+nav[aria-label="Quick access"] a:nth-child(6) {background:#154337}
+nav[aria-label="Quick access"] a:nth-child(7) {background:#172b43}
+nav[aria-label="Quick access"] a:nth-child(8) {background:#78411b}
+nav[aria-label="Home options"] {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem}
+nav[aria-label="Home options"] a {padding:.45rem .15rem;margin:.18rem 0;text-align:center;font-size:.85rem}
+nav[aria-label="Choose weekday"] {display:flex;flex-wrap:nowrap;overflow-x:auto;gap:.2rem}
+nav[aria-label="Choose weekday"] a {min-width:2.8rem;flex:1 0 auto;padding:.5rem .14rem;font-size:.8rem;text-align:center}
+.schedule-card p {display:inline-block;margin:.12rem .65rem .12rem 0;font-size:.83rem}
+.axis-label {fill:#e9e9e9;font:6px Inter,system-ui,sans-serif;pointer-events:none}
+.radar {width:min(100%,18.5rem);background:#151515;border-radius:.8rem}
+.radar-control {display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,18.5rem);margin:auto}
+.radar-control svg.radar {grid-area:1/1;width:100%;height:auto;display:block}
+input.radar-pick {grid-area:1/1;align-self:start;justify-self:start;position:relative;z-index:1;
+    width:1.5rem;min-height:0;height:1.5rem;margin:calc(var(--y) - .75rem) 0 0 calc(var(--x) - .75rem);
+    padding:0;appearance:none;border:0;background:transparent;border-radius:50%;cursor:pointer}
+input.radar-pick:checked {box-shadow:inset 0 0 0 2px #df6977}
+output.radar-selection {grid-area:2/1;display:none;overflow-wrap:anywhere;max-width:100%;color:inherit}
+input.radar-pick:checked + .radar-selection {display:block}
+@keyframes cu-enter {from {transform:translateY(4px);opacity:.85} to {transform:none;opacity:1}}
+@keyframes cu-radar-enter {from {transform:scale(.96);opacity:.7} to {transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:no-preference) {
+    .primary-screen h1,.primary-screen .identity-header,.primary-screen .schedule-card,.primary-screen .term,.primary-screen .assessment-entry {animation:cu-enter 160ms ease-out}
+    .primary-screen .radar-control {animation:cu-radar-enter 200ms ease-out}
+}
+.radar-index {font-size:.87rem} .grade-head {display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.grade-pill {padding:.05rem .38rem;background:#722437;border-radius:.35rem;color:white} .grade-card p {display:inline-block;margin:.05rem .65rem .05rem 0;font-size:.85rem}
+.identity-header {display:flex;align-items:center;gap:.7rem} .identity-header p {font-size:.82rem}
+.identity-strip,.cumulative {padding:.65rem .85rem;margin:.4rem 0 .7rem;background:#151515;border-radius:.85rem}
+.identity-strip p {display:inline-block;font-size:.85rem;margin-right:.95rem}
+.subject-card,.term,article {background:#151515;border:1px solid #303030;border-radius:.88rem}
+.subject-card>summary {display:flex;align-items:center;gap:.65rem;min-height:3.5rem} .subject-text {flex:1}
+.subject-text small {display:block;font-size:.75rem;color:#cfcece}
+.subject-text .forecast-badge {display:table;background:#18362d;color:#a4d8bf;padding:.05rem .35rem;border-radius:.4rem}
+.ring {--tone:#3a9c75;flex:0 0 2.85rem;height:2.85rem;background:conic-gradient(var(--tone) var(--fill),#303030 0);display:grid;place-items:center;border-radius:50%;}
+.ring.low {--tone:#c48032} .ring.unknown {--tone:#888} .ring b {background:#151515;color:#fcfcfc;border-radius:50%;width:2.35rem;height:2.35rem;display:grid;place-items:center;font-size:.82rem}
+.evidence-dots {display:grid;gap:3px} .evidence-dots i {width:5px;height:5px;border-radius:50%;background:#777}
+.evidence-dots .present {background:#42a36e} .evidence-dots .absent {background:#d64f62} .evidence-dots .cancelled {background:#dfb539}
+.term>summary h2 {display:inline-block} .radar {max-width:100%;height:auto;display:block;margin:auto}
+:root[data-theme="light"] .identity-strip,:root[data-theme="light"] .cumulative,:root[data-theme="light"] .term,:root[data-theme="light"] .subject-card,:root[data-theme="light"] article {background:#fffcf4;color:#1c2228}
+:root[data-theme="light"] .subject-text small {color:#48544e} :root[data-theme="light"] .subject-text .forecast-badge {background:#d8eee0;color:#133f26}
+
+/* Shared shell: deliberately opaque planes, stable spacing and a single red action color. */
+:root {
+    color-scheme: dark;
+    --canvas: #000;
+    --surface: #141414;
+    --surface-raised: #1d1d1d;
+    --line: #373737;
+    --control-line: #777;
+    --text: #f5f5f5;
+    --muted: #b9b9b9;
+    --accent: #ff8894;
+    --accent-ink: #a90f29;
+    --on-brand: #fff;
+    --focus: #9ad3ff;
+    --selected: #3a1922;
+    --radius-card: 1.1rem;
+    --gutter: clamp(1rem, 4vw, 1.6rem);
+    font: 1rem/1.46 Inter, system-ui, sans-serif;
+    background: var(--canvas);
+    color: var(--text);
+}
+:root[data-theme="light"] {
+    color-scheme: light;
+    --canvas: #f6f1e7;
+    --surface: #fffcf4;
+    --surface-raised: #eee5d2;
+    --line: #d5cbb7;
+    --control-line: #756a59;
+    --text: #1c2228;
+    --muted: #4c514d;
+    --accent: #99142b;
+    --focus: #124d8e;
+    --selected: #f2d9d9;
+}
+body { margin: 0; }
+main {
+    box-sizing: border-box;
+    max-width: 43rem;
+    margin-inline: auto;
+    padding: clamp(1.15rem, 4vh, 2rem) var(--gutter) max(1rem, env(safe-area-inset-bottom, 0px));
+    min-width: 0;
+}
+main:not(.academic-frame) { min-height: 100vh; min-height: 100dvh; }
+.page-heading { padding-block: .2rem .5rem; }
+.kicker {
+    display: flex;
+    align-items: center;
+    gap: .48rem;
+    color: var(--muted);
+    font-size: .69rem;
+    font-weight: 700;
+    letter-spacing: .106em;
+    text-transform: uppercase;
+}
+.kicker::before { content: ""; flex: none; width: .46rem; height: .46rem; border-radius: .13rem; background: var(--accent); }
+h1, h2, h3 { overflow-wrap: anywhere; }
+h1 { margin: .25rem 0 .38rem; font-size: clamp(1.85rem, 7vw, 2.45rem); letter-spacing: -.045em; line-height: 1.13; }
+h2 { margin: .38rem 0; font-size: 1.13rem; letter-spacing: -.015em; line-height: 1.3; }
+h3 { margin: .38rem 0; line-height: 1.36; }
+p { max-width: 54ch; margin-block: .38rem; overflow-wrap: anywhere; }
+.quiet, .note { color: var(--muted); }
+article, details {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: .85rem 1rem;
+    margin-block: .7rem;
+    overflow-wrap: anywhere;
+}
+article, .subject-card, .term, .cumulative, .identity-strip {
+    background: var(--surface);
+    color: var(--text);
+    border-radius: var(--radius-card);
+}
+article, .subject-card, .term { border-color: var(--line); }
+summary { cursor: pointer; font-weight: 650; min-height: 2.75rem; align-content: center; overflow-wrap: anywhere; }
+a, button {
+    display: block;
+    box-sizing: border-box;
+    min-height: 2.75rem;
+    margin-block: .55rem;
+    border: 1px solid var(--line);
+    border-radius: .72rem;
+    padding: .61rem .86rem;
+    background: var(--surface-raised);
+    color: var(--text);
+    font: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+a.primary, button { color: var(--on-brand); background: var(--accent-ink); border-color: transparent; font-weight: 700; }
+button { cursor: pointer; width: 100%; }
+a[href]:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+a:active, button:active { border-color: var(--accent); }
+label { display: block; margin-block: .2rem .36rem; }
+input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 2.88rem;
+    margin: .12rem 0 .55rem;
+    padding: .53rem .72rem;
+    border: 1px solid var(--control-line);
+    border-radius: .62rem;
+    background: var(--canvas);
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+output { display: block; padding: .75rem .9rem; border: 1px solid var(--line); border-radius: .65rem; }
+nav a[aria-current="page"] { background: var(--selected); border-color: var(--accent); color: var(--text); font-weight: 700; }
+nav[aria-label="Quick access"] a { color: #fff; }
+nav[aria-label="Quick access"] a:active { border-color: #fff; }
+
+/* Same four destinations and order as the native reference, now with labels
+   always present and a separate dock so it never covers data or actions. */
+main.academic-frame {
+    container: academic-dock / inline-size;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    padding-block: 0;
+}
+.academic-scroll {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: clamp(.75rem, 3vw, 1.2rem) .28rem .8rem;
+    scroll-padding-block: .6rem;
+}
+.academic-frame > nav[aria-label="Academic pages"] {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .15rem;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: .43rem max(.4rem, env(safe-area-inset-right, 0px)) max(.48rem, env(safe-area-inset-bottom, 0px)) max(.4rem, env(safe-area-inset-left, 0px));
+    border-block-start: 1px solid var(--line);
+    background: var(--surface);
+}
+nav[aria-label="Academic pages"] a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.35rem;
+    min-width: 0;
+    margin: 0;
+    gap: .2rem;
+    padding: .32rem .15rem;
+    border: 1px solid transparent;
+    border-radius: .82rem;
+    background: transparent;
+    color: var(--muted);
+    text-align: center;
+    font-size: .7rem;
+    font-weight: 650;
+    line-height: 1.15;
+}
+nav[aria-label="Academic pages"] a[aria-current="page"] { background: var(--selected); border-color: var(--line); color: var(--text); }
+nav[aria-label="Academic pages"] a::before {
+    content: "";
+    display: block;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    -webkit-mask: var(--tab-icon) center / contain no-repeat;
+    mask: var(--tab-icon) center / contain no-repeat;
+}
+nav[aria-label="Academic pages"] a[aria-current="page"]::before { background: var(--accent); }
+/* Measure in rem so four tabs reflow before their labels stop fitting at
+   enlarged text sizes, independently of the physical viewport width. */
+@container academic-dock (max-width: 15rem) {
+    .academic-frame > nav[aria-label="Academic pages"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding-block-start: .25rem;
+    }
+    nav[aria-label="Academic pages"] a {
+        flex-direction: row;
+        min-height: max(44px, 1.65rem);
+        gap: .23rem;
+        padding: .25rem .15rem;
+        overflow-wrap: normal;
+    }
+    nav[aria-label="Academic pages"] a::before {
+        width: .83rem;
+        height: .83rem;
+    }
+}
+
+/* Keep icons in the order of academic_pages::MAIN (locked in browser QA). */
+nav[aria-label="Academic pages"] a:nth-child(1) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.4'/%3E%3Cpath d='M12 3.6v4m8.4 4.4h-4'/%3E%3Ccircle cx='12' cy='12' r='3.6'/%3E%3C/svg%3E");
+}
+nav[aria-label="Academic pages"] a:nth-child(2) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.8 10.5 12 4l8.2 6.5v8.1a1.5 1.5 0 0 1-1.5 1.5h-4.1v-6.6H9.4v6.6H5.3a1.5 1.5 0 0 1-1.5-1.5z'/%3E%3C/svg%3E");
+}
+nav[aria-label="Academic pages"] a:nth-child(3) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5.5' width='16' height='14.5' rx='2.2'/%3E%3Cpath d='M8 3.5v4m8-4v4M4.5 10h15M8 14h2m4 0h2m-8 3h2'/%3E%3C/svg%3E");
+}
+nav[aria-label="Academic pages"] a:nth-child(4) {
+    --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16M7 16v-4m5 4V8m5 8V4'/%3E%3C/svg%3E");
+}
+
+/* Entry and utility layouts mirror the reference monogram/portal hierarchy
+   without collecting university credentials in the app. */
+.entry-page, .tool-page { max-width: 31rem; }
+.login-intro { margin: .45rem 0 1.6rem; text-align: center; }
+.login-intro p { margin-inline: auto; }
+.monogram {
+    display: inline-grid;
+    place-items: center;
+    width: 4.8rem;
+    height: 4.8rem;
+    margin-block: .35rem .62rem;
+    border-radius: 1.32rem;
+    background: var(--accent-ink);
+    color: var(--on-brand);
+    font-size: 1.8rem;
+    font-weight: 800;
+    letter-spacing: -.07em;
+}
+.login-brand { font-size: clamp(1.45rem, 6vw, 1.95rem); line-height: 1.15; font-weight: 800; letter-spacing: -.035em; }
+.login-intro .quiet { max-width: 28ch; margin-top: .55rem; }
+.entry-page h1 { font-size: 1.55rem; }
+.entry-card, .state-note, .estimate-form {
+    padding: .95rem;
+    margin-block: .55rem .86rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+}
+.entry-card p { color: var(--muted); font-size: .92rem; }
+.entry-card a { text-align: center; }
+.entry-card > :last-child { margin-bottom: 0; }
+.saved-choice { border-color: var(--control-line); }
+.entry-tools, .tool-links { display: grid; gap: .15rem; }
+.entry-tools a, .tool-links a {
+    background: transparent;
+    border-color: transparent;
+    padding-inline: .65rem;
+    margin-block: 0;
+    color: var(--accent);
+    font-size: .91rem;
+}
+.entry-tools a:active, .tool-links a:active { border-color: var(--accent); }
+.state-note { color: var(--muted); }
+.estimate-form fieldset {
+    min-inline-size: 0;
+    padding: .2rem 0 .6rem;
+    margin: 0 0 .65rem;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+}
+.estimate-form legend { font-weight: 750; padding: 0; margin-block-end: .32rem; }
+.estimate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .35rem .65rem; }
+.estimate-form label { color: var(--muted); font-size: .88rem; }
+.estimate-target { max-width: 14rem; }
+.estimate-form button { margin-block-end: 0; }
+.estimate-result { margin-block: .55rem .8rem; background: var(--surface); border-inline-start: .22rem solid var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+    .entry-page .page-heading, .tool-page .page-heading { animation: cu-enter 160ms ease-out; }
+    /* Entry actions fade in without shifting the position of a tap target. */
+    @keyframes cu-entry-fade { from { opacity: .85; } to { opacity: 1; } }
+    .entry-card { animation: cu-entry-fade 160ms 25ms ease-out both; }
+    .estimate-result { animation: cu-enter 160ms 25ms ease-out both; }
+    nav[aria-label="Academic pages"] a, .entry-card a, .estimate-form button { transition: background-color 120ms ease-out, border-color 120ms ease-out; }
+}
+@media (max-height: 22rem) {
+    .academic-frame > nav[aria-label="Academic pages"] { padding-block-start: .22rem; }
+    nav[aria-label="Academic pages"] a { min-height: 2.75rem; padding-block: .2rem; gap: .15rem; }
+    .login-intro { margin-block: .15rem .8rem; }
+}

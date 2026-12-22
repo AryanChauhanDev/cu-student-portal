@@ -16,9 +16,9 @@ from parity import PIN, git, git_tree, json_file, verify_inventory
 
 REFERENCE_RELEASE_SOURCE = "0da40c19c8aa24eaaabbb090311a7577eab24198"
 # Includes the reviewed offline-session Marks assertions; no fixture exemption.
-RELEASE_INPUT_SHA256 = "c0ea97d01ddc091d16128e5e4997c6e212353ef571aad73a540317a75cc0dc86"
+RELEASE_INPUT_SHA256 = "b330422856dd98cc69f289294bff9be90ba4d2559c5f5e179eedb7a412ba1684"
 # Root README is the sole approved legacy-documentation refresh; exact blob pinned.
-PROJECT_README_BLOB = "a6b2ecd7195b8679d0799e7e2533b7839f234d3b"
+PROJECT_README_BLOB = "307f2e2c1d5f92f6d512ef18825a430efb33b257"
 SELF_FILES = frozenset({
     "rust-app/qa/release_source_parity.py",
     "rust-app/qa/test_release_source_parity.py",
@@ -126,7 +126,7 @@ def audit(repo):
             if needle not in docs[path]:
                 raise ValueError(f"missing exact source anchor: {path}::{needle}")
     manifest = ET.fromstring(docs[A+"src/main/AndroidManifest.xml"])
-    if (manifest.get(ANDROID+"versionName") != "1.8" or manifest.get(ANDROID+"versionCode") != "8"):
+    if (manifest.get(ANDROID+"versionName") != "1.8-ui-preview" or manifest.get(ANDROID+"versionCode") != "9"):
         raise ValueError("Android preview version differs")
     if manifest.attrib.get("package") != "com.aryan.custudentportal.rustpreview":
         raise ValueError("legacy and preview package identity must be distinct")

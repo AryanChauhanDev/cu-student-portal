@@ -79,6 +79,9 @@ with zipfile.ZipFile(final) as signed, zipfile.ZipFile(base) as bare, tempfile.T
     for asset in pathlib.Path(assets).iterdir():
         if asset.is_file() and signed.read("assets/"+asset.name) != asset.read_bytes():
             raise SystemExit("Wrong packaged asset: "+asset.name)
+    for cue in ("assets/ui_click_nav.wav", "assets/ui_click_action.wav"):
+        if signed.getinfo(cue).compress_type != zipfile.ZIP_STORED:
+            raise SystemExit("Packaged audio descriptor cannot be opened: "+cue)
     libs={f"lib/{abi}/libcu_portal.so" for abi in ("arm64-v8a","armeabi-v7a","x86_64","x86")}
     if libs!={name for name in signed.namelist() if name.startswith("lib/") and name.endswith(".so")}:
         raise SystemExit("Unexpected ABI/library content")

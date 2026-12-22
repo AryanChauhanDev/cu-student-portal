@@ -114,3 +114,22 @@ An offline Java origin-policy test is not proof that all Android WebView callbac
 paths were observed. Test renderer launch, links, back navigation, safe-failure
 behavior, and the official website on a dedicated Android test device before
 claiming those results. Do not enter student credentials in CI or test logs.
+
+### Interface sounds and motion
+
+**Settings → Interface sounds** is off until explicitly enabled. It is a
+presentation preference for this Android installation, not part of a CUIMS
+account, academic backup, or account reset. Local route taps and local editor
+actions can play short, distinct cues. The official portal, its review toolbar,
+PIN entry, automatic navigation, page refresh, and background work do not play
+these cues.
+
+Sound uses the system sonification channel and stays silent in mute/vibrate,
+Do Not Disturb, when system touch sounds are off, during calls and when touch
+exploration is in use. The tiny PCM files in `src/main/assets` were designed
+as damped oscillators. Verify reproducible PCM with
+`python3 rust-app/android/qa/ui_sounds.py`. No external sound files, service,
+new permission, credential, or web scripting are involved. Native buttons use
+Android's animation setting; the local attendance document uses
+`prefers-reduced-motion`. Physical speaker/earbud output, response latency,
+and physical-device accessibility still require on-device QA.

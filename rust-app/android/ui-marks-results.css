@@ -1,0 +1,482 @@
+/* Academic analytics: campus red accents, restrained surfaces, and native controls. */
+.analytics-screen {
+    --analytics-surface: #131214;
+    --analytics-inset: #1d1b1e;
+    --analytics-line: #383238;
+    --analytics-text: #faf5f6;
+    --analytics-muted: #c7bdc2;
+    --analytics-red: #ff8091;
+    --analytics-red-wash: #3e1f28;
+    --analytics-skeleton: #554550;
+    color: var(--analytics-text);
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    padding-block: .15rem .85rem;
+}
+:root[data-theme="light"] .analytics-screen {
+    --analytics-surface: #fffaf9;
+    --analytics-inset: #f3e8eb;
+    --analytics-line: #d8c9cf;
+    --analytics-text: #221b1e;
+    --analytics-muted: #574b52;
+    --analytics-red: #a51839;
+    --analytics-red-wash: #f9e0e6;
+    --analytics-skeleton: #b7a3ac;
+}
+.analytics-screen h2 {
+    font-size: 1.12rem;
+    line-height: 1.3;
+    margin: 0;
+    letter-spacing: -.018em;
+}
+.analytics-screen .analytics-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem .7rem;
+    align-items: center;
+}
+.analytics-screen .analytics-toolbar a {
+    border: 1px solid var(--analytics-line);
+    background: var(--analytics-surface);
+    color: var(--analytics-text);
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 2.75rem;
+    padding: .48rem .72rem;
+    border-radius: .75rem;
+    margin: 0;
+    box-sizing: border-box;
+    font-size: .8rem;
+    font-weight: 650;
+}
+.analytics-screen .analytics-toolbar a::before {
+    content: "";
+    display: inline-block;
+    inline-size: .63rem;
+    block-size: .63rem;
+    border: .12rem solid var(--analytics-red);
+    border-inline-end-color: transparent;
+    border-radius: 100%;
+    transform: rotate(-24deg);
+    flex: none;
+}
+.analytics-screen .analytics-count,
+.analytics-screen .analytics-hint {
+    color: var(--analytics-muted);
+    font-size: .78rem;
+    line-height: 1.45;
+    margin: 0;
+}
+.analytics-screen .analytics-count {
+    flex: 1 1 9.5rem;
+    font-variant-numeric: tabular-nums;
+}
+.analytics-screen .performance-sheet,
+.analytics-screen .analytics-empty,
+.analytics-screen .result-overview {
+    background: var(--analytics-surface);
+    border: 1px solid var(--analytics-line);
+    padding: 1rem;
+    border-radius: .95rem;
+    min-width: 0;
+}
+.analytics-screen .analytics-empty > p {
+    color: var(--analytics-muted);
+    margin: .5rem 0 0;
+}
+.marks-screen .performance-heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .35rem .6rem;
+    justify-content: space-between;
+}
+.marks-screen .radar-coverage { margin-top: .35rem; }
+.marks-screen .radar-average {
+    font-size: .82rem;
+    line-height: 1.4;
+    background: var(--analytics-red-wash);
+    color: var(--analytics-red);
+    border-radius: .6rem;
+    display: table;
+    padding: .28rem .48rem;
+    margin: 0;
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+}
+.marks-screen .radar-control {
+    width: min(100%, 20.5rem);
+    margin: .4rem auto .15rem;
+    min-width: 0;
+}
+.marks-screen .radar-control .radar {
+    background: transparent;
+    border-radius: 0;
+}
+.marks-screen .radar-grid {
+    stroke: var(--analytics-skeleton);
+    stroke-width: .52;
+}
+.marks-screen .radar-fill {
+    fill: var(--analytics-red);
+    fill-opacity: .2;
+    stroke: var(--analytics-red);
+    stroke-linejoin: round;
+}
+.marks-screen .radar-dot {
+    fill: var(--analytics-red);
+    stroke: var(--analytics-surface);
+    stroke-width: .9;
+}
+.marks-screen .axis-label {
+    fill: var(--analytics-muted);
+    font-size: 7px;
+}
+.marks-screen .axis-score {
+    fill: var(--analytics-text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.marks-screen input.radar-pick {
+    --radar-hit: 2.5rem;
+    width: var(--radar-hit);
+    min-height: 0;
+    height: var(--radar-hit);
+    margin: calc(var(--y) - var(--radar-hit) / 2) 0 0 calc(var(--x) - var(--radar-hit) / 2);
+}
+.marks-screen input.radar-pick:checked {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--analytics-red);
+    z-index: 2;
+    outline-offset: 1px;
+}
+.marks-screen input.radar-pick:focus-visible {
+    z-index: 3;
+    outline: 2px solid var(--analytics-text);
+}
+.marks-screen output.radar-selection {
+    background: var(--analytics-inset);
+    border: 1px solid var(--analytics-line);
+    border-radius: .55rem;
+    padding: .55rem .65rem;
+    font-size: .82rem;
+}
+.marks-screen .radar-index {
+    margin: .5rem 0 0;
+    border-color: var(--analytics-line);
+    padding: 0;
+    background: var(--analytics-inset);
+}
+.analytics-screen .radar-index > summary,
+.analytics-screen .assessment-entry > summary,
+.analytics-screen .term > summary,
+.analytics-screen .result-progress > summary {
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .65rem .8rem;
+    list-style: none;
+    box-sizing: border-box;
+}
+.analytics-screen summary::-webkit-details-marker { display: none; }
+.analytics-screen summary::after {
+    content: "";
+    width: .42rem;
+    height: .42rem;
+    border: solid var(--analytics-muted);
+    border-width: 0 .115rem .115rem 0;
+    transform: rotate(45deg);
+    margin: 0 .1rem .15rem auto;
+    flex: none;
+}
+.analytics-screen details[open] > summary::after {
+    transform: rotate(225deg);
+    margin-block: .15rem 0;
+}
+.analytics-screen summary:focus-visible,
+.marks-screen .radar-index label:focus-visible {
+    outline: 2px solid var(--analytics-red);
+    outline-offset: -3px;
+    border-radius: .65rem;
+}
+.marks-screen .radar-index ul,
+.results-screen .result-progress ul {
+    list-style: none;
+    padding: .15rem .8rem .55rem;
+    margin: 0;
+}
+.marks-screen .radar-index li {
+    border-top: 1px solid var(--analytics-line);
+}
+.marks-screen .radar-index label,
+.marks-screen .radar-index li > a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: .8rem;
+    box-sizing: border-box;
+}
+.marks-screen .radar-index label {
+    cursor: pointer;
+    color: var(--analytics-text);
+    font-weight: 650;
+    padding: .25rem 0;
+}
+.marks-screen .radar-index li > a {
+    color: var(--analytics-red);
+    background: none;
+    border: 0;
+    padding: .15rem 0;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+.analytics-screen .assessment-list,
+.analytics-screen .semester-list,
+.analytics-screen .marks-syllabus {
+    display: grid;
+    gap: .52rem;
+    min-width: 0;
+}
+.analytics-screen .assessment-entry,
+.analytics-screen .marks-syllabus article,
+.analytics-screen .term,
+.analytics-screen .result-progress {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--analytics-line);
+    border-radius: .8rem;
+    color: var(--analytics-text);
+    background: var(--analytics-surface);
+    min-width: 0;
+}
+.analytics-screen .assessment-entry > summary,
+.analytics-screen .term > summary {
+    min-height: 3.5rem;
+}
+.analytics-screen .assessment-entry > summary,
+.analytics-screen .term > summary {
+    overflow-wrap: anywhere;
+}
+.marks-screen .assessment-label {
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.32;
+    font-size: .9rem;
+}
+.marks-screen .assessment-label small {
+    display: block;
+    color: var(--analytics-muted);
+    font-size: .73rem;
+    font-weight: 500;
+    margin-block-start: .15rem;
+}
+.marks-screen .assessment-percent {
+    color: var(--analytics-red);
+    font-size: .8rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.marks-screen .assessment-breakdown {
+    display: flow-root;
+    margin: 0 .8rem;
+    border-top: 1px solid var(--analytics-line);
+    padding: .4rem 0 .65rem;
+}
+.marks-screen .assessment-breakdown > p,
+.marks-screen .assessment-record p {
+    margin: .2rem 0;
+    color: var(--analytics-muted);
+    font-size: .8rem;
+}
+.marks-screen .assessment-record {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .25rem .8rem;
+    padding: .5rem 0 .25rem;
+}
+.marks-screen .assessment-record h3,
+.marks-screen .marks-syllabus article h3,
+.results-screen .grade-card h4 {
+    margin: 0;
+    color: var(--analytics-text);
+    font-size: .91rem;
+    line-height: 1.36;
+}
+.marks-screen .assessment-record .assessment-score {
+    color: var(--analytics-text);
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+}
+.marks-screen .marks-syllabus article {
+    padding: .75rem .8rem;
+    overflow-wrap: anywhere;
+}
+.marks-screen .marks-syllabus article > p {
+    color: var(--analytics-muted);
+    font-size: .85rem;
+    margin: .28rem 0 0;
+}
+.results-screen .result-overview {
+    border-inline-start: 3px solid var(--analytics-red);
+}
+.results-screen .result-overview > .cumulative {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem .8rem;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--analytics-text);
+    margin: 0;
+    padding: 0;
+    background: none;
+    font-weight: 650;
+    font-size: .88rem;
+}
+.results-screen .result-overview strong {
+    color: var(--analytics-red);
+    font-size: 1.5rem;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+.results-screen .result-overview-muted { border-inline-start-color: var(--analytics-line); }
+.results-screen .result-overview-muted strong { color: var(--analytics-muted); font-size: 1rem; }
+.results-screen .result-overview .analytics-hint {
+    margin-top: .4rem;
+}
+.results-screen .term > summary h3 {
+    margin: 0;
+    font-size: .94rem;
+    line-height: 1.35;
+}
+.results-screen .semester-count {
+    margin-left: auto;
+    color: var(--analytics-muted);
+    font-size: .75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.results-screen .term > summary::after { margin-inline-start: .2rem; }
+.results-screen .term-content { padding: 0 .8rem .28rem; }
+.results-screen .semester-gpa {
+    border-radius: .55rem;
+    padding: .55rem .6rem;
+    margin: 0 0 .38rem;
+    color: var(--analytics-text);
+    background: var(--analytics-inset);
+    font-size: .8rem;
+    line-height: 1.4;
+}
+.results-screen .semester-gpa strong {
+    color: var(--analytics-red);
+    font-variant-numeric: tabular-nums;
+}
+.results-screen .grade-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .25rem .75rem;
+    align-items: flex-start;
+    box-sizing: border-box;
+    margin: 0;
+    padding: .72rem 0;
+    border: 0;
+    border-top: 1px solid var(--analytics-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--analytics-text);
+    overflow-wrap: anywhere;
+}
+:root[data-theme="light"] .results-screen .grade-card { background: transparent; }
+.results-screen .grade-card p {
+    display: block;
+    margin: .16rem 0 0;
+    font-size: .73rem;
+    color: var(--analytics-muted);
+    line-height: 1.4;
+}
+.results-screen .grade-value {
+    text-align: end;
+    max-width: 7.25rem;
+}
+.results-screen .grade-pill {
+    display: inline-block;
+    background: var(--analytics-red-wash);
+    color: var(--analytics-red);
+    border-radius: .42rem;
+    min-width: 1.25rem;
+    text-align: center;
+    padding: .15rem .4rem;
+    font-size: .95rem;
+    font-weight: 750;
+}
+.results-screen .grade-unknown {
+    color: var(--analytics-muted);
+    background: var(--analytics-inset);
+    font-size: .72rem;
+    font-weight: 600;
+}
+.results-screen .result-progress > p {
+    margin: 0 .8rem .45rem;
+    color: var(--analytics-muted);
+    font-size: .82rem;
+}
+.results-screen .result-progress li {
+    color: var(--analytics-muted);
+    font-size: .8rem;
+    padding: 0 0 .3rem;
+}
+.results-screen .result-progress meter {
+    display: block;
+    width: 100%;
+    min-height: .8rem;
+    accent-color: var(--analytics-red);
+}
+.results-screen .result-progress meter::-webkit-meter-optimum-value {
+    background: var(--analytics-red);
+    border-radius: .4rem;
+}
+.results-screen .result-progress meter::-webkit-meter-bar {
+    background: var(--analytics-inset);
+    border: 1px solid var(--analytics-line);
+    border-radius: .4rem;
+}
+@media (max-width: 360px) {
+    .analytics-screen .performance-sheet,
+    .analytics-screen .analytics-empty,
+    .analytics-screen .result-overview { padding: .8rem; }
+    .analytics-screen .grade-value { max-width: 5.4rem; }
+}
+@media (forced-colors: active) {
+    .analytics-screen .radar-grid { stroke: GrayText; }
+    .analytics-screen .radar-fill { fill: Highlight; stroke: Highlight; }
+    .analytics-screen .radar-dot { fill: Highlight; stroke: Canvas; }
+    .analytics-screen .axis-label,
+    .analytics-screen .axis-score { fill: CanvasText; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .analytics-screen summary::after { transition: transform 160ms ease-out; }
+    @supports selector(details::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+        .results-screen .term, .results-screen .result-progress { interpolate-size: allow-keywords; }
+        .results-screen .term::details-content,
+        .results-screen .result-progress::details-content {
+            block-size: 0;
+            overflow: clip;
+            transition: block-size 180ms ease-out, content-visibility 180ms allow-discrete;
+        }
+        .results-screen .term[open]::details-content,
+        .results-screen .result-progress[open]::details-content { block-size: auto; }
+    }
+}
+
+/* Keep zero-exam subject disclosures honest and readable. */
+.marks-screen .assessment-empty > p {
+    margin: .2rem .8rem .65rem;
+    color: var(--analytics-muted);
+    font-size: .8rem;
+}

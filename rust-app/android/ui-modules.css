@@ -1,0 +1,249 @@
+/* Secondary pages. Palette follows the eight CU shortcuts; no blur or glow. */
+.cu-tool-page,
+.cu-tool-index {
+  --cu-tool-card: #141516;
+  --cu-tool-border: #303134;
+  --cu-tool-subtle: #b6b8bd;
+  --cu-tool-ink: #f7f7f8;
+  --cu-tool-color: #41444b;
+  --cu-tool-border-tint: #565961;
+  --cu-tool-positive: #a5d9b8;
+  --cu-tool-attention: #ffd0d4;
+  --cu-tool-pending: #f1dda0;
+  color: var(--cu-tool-ink);
+}
+:root[data-theme="light"] .cu-tool-page,
+:root[data-theme="light"] .cu-tool-index {
+  --cu-tool-card: #fffdf7;
+  --cu-tool-border: #d6d0c7;
+  --cu-tool-subtle: #50535a;
+  --cu-tool-ink: #202126;
+  --cu-tool-positive: #1e5b38;
+  --cu-tool-attention: #8a2731;
+  --cu-tool-pending: #644600;
+}
+[data-tool="messages"] { --cu-tool-color: #152e5c; --cu-tool-border-tint: #426490 }
+[data-tool="prediction"] { --cu-tool-color: #594600; --cu-tool-border-tint: #856b1e }
+[data-tool="datesheet"] { --cu-tool-color: #691e28; --cu-tool-border-tint: #964854 }
+[data-tool="leaves"] { --cu-tool-color: #482353; --cu-tool-border-tint: #775482 }
+[data-tool="notices"] { --cu-tool-color: #345c76; --cu-tool-border-tint: #54869d }
+[data-tool="fees"] { --cu-tool-color: #154337; --cu-tool-border-tint: #427463 }
+[data-tool="hostel"] { --cu-tool-color: #172b43; --cu-tool-border-tint: #496784 }
+[data-tool="idcard"] { --cu-tool-color: #78411b; --cu-tool-border-tint: #a96b42 }
+[data-tool="sync"] { --cu-tool-color: #274538; --cu-tool-border-tint: #557a66 }
+[data-tool="subjects"] { --cu-tool-color: #393451; --cu-tool-border-tint: #696080 }
+
+.cu-tool-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  margin: 0 0 .2rem;
+  padding: .35rem .65rem .35rem .75rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: .83rem;
+  font-weight: 650;
+}
+.cu-tool-back span, .cu-tool-chevron { font-size: 1.28rem; line-height: 1 }
+.cu-tool-page, .cu-tool-index { display: grid; gap: .7rem; margin-block-end: .45rem }
+.cu-tool-intro {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  min-width: 0;
+  padding: .8rem;
+  background: var(--cu-tool-card);
+  border: 1px solid var(--cu-tool-border);
+  border-radius: 1rem;
+}
+.cu-tool-intro > div, .cu-tool-row-copy { min-width: 0; overflow-wrap: anywhere }
+.cu-tool-mark {
+  display: grid;
+  flex: 0 0 2.65rem;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: .8rem;
+  background: var(--cu-tool-color);
+  border: 1px solid var(--cu-tool-border-tint);
+  color: #fff;
+}
+.cu-tool-eyebrow {
+  display: block;
+  color: var(--cu-tool-ink);
+  font-size: .77rem;
+  font-weight: 740;
+  letter-spacing: .045em;
+}
+.cu-tool-intro p {
+  margin: .22rem 0 0;
+  color: var(--cu-tool-subtle);
+  font-size: .86rem;
+  line-height: 1.37;
+}
+.cu-tool-page a.cu-tool-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  margin: 0;
+  background: var(--cu-tool-color);
+  border-color: var(--cu-tool-border-tint);
+  color: #fff;
+  font-weight: 660;
+}
+.cu-tool-add span { font-size: 1.3rem; line-height: 1 }
+.cu-tool-empty {
+  padding: 1.1rem .9rem;
+  border-radius: 1rem;
+  border: 1px dashed var(--cu-tool-border);
+}
+.cu-tool-empty h2, .cu-tool-empty p { margin: 0 }
+.cu-tool-empty p { margin-block-start: .3rem; color: var(--cu-tool-subtle); font-size: .87rem }
+.cu-tool-page .note { color: var(--cu-tool-subtle) }
+.cu-tool-entries { display: grid; gap: .65rem; min-width: 0 }
+.cu-tool-page .cu-tool-entry,
+.cu-setting-card,
+.cu-fee-totals,
+.cu-id-surface {
+  min-width: 0;
+  margin: 0;
+  padding: .85rem .9rem;
+  border: 1px solid var(--cu-tool-border);
+  border-radius: 1rem;
+  background: var(--cu-tool-card);
+  color: var(--cu-tool-ink);
+}
+.cu-tool-page .cu-tool-entry h2,
+.cu-setting-card h2,
+.cu-id-identity h2,
+.cu-fee-totals h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.34;
+  overflow-wrap: anywhere;
+}
+.cu-tool-copy { color: var(--cu-tool-subtle); white-space: pre-wrap; margin: .4rem 0 0 }
+.cu-tool-meta { display: flex; flex-wrap: wrap; gap: .32rem .42rem; margin-top: .6rem }
+.cu-tool-meta .cu-tool-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: .23rem;
+  min-width: 0;
+  margin: 0;
+  padding: .26rem .55rem;
+  border: 1px solid var(--cu-tool-border);
+  border-radius: .55rem;
+  color: var(--cu-tool-subtle);
+  font-size: .78rem;
+  font-weight: 570;
+  line-height: 1.35;
+}
+.cu-tool-meta .cu-tool-countdown {
+  background: var(--cu-tool-color);
+  border-color: var(--cu-tool-border-tint);
+  color: #fff;
+}
+.cu-tool-meta .cu-tool-positive, .cu-fee-paid strong { color: var(--cu-tool-positive) }
+.cu-tool-meta .cu-tool-attention, .cu-fee-due strong { color: var(--cu-tool-attention) }
+.cu-tool-meta .cu-tool-pending { color: var(--cu-tool-pending) }
+.cu-fee-totals > p, .cu-fee-record, .cu-setting-card > p, .cu-profile-facts {
+  color: var(--cu-tool-subtle);
+  font-size: .87rem;
+}
+.cu-fee-record { margin-top: .55rem; font-variant-numeric: tabular-nums }
+.cu-fee-record:empty { display: none }
+.cu-fee-record p { margin: .18rem 0 }
+.cu-fee-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem;
+  margin: .65rem 0 0;
+}
+.cu-fee-grid > span {
+  min-width: 0;
+  border-inline-start: 1px solid var(--cu-tool-border);
+  padding-inline-start: .48rem;
+  color: var(--cu-tool-subtle);
+  font-size: .75rem;
+}
+.cu-fee-grid strong {
+  display: block;
+  color: var(--cu-tool-ink);
+  font-size: clamp(.86rem, 4vw, 1.22rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cu-fee-grid .cu-fee-paid strong { color: var(--cu-tool-positive) }
+.cu-fee-grid .cu-fee-due strong { color: var(--cu-tool-attention) }
+.cu-id-surface .cu-tool-intro { border: 0; padding: 0; background: transparent }
+.cu-id-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .8rem;
+  margin: 1rem 0;
+}
+.cu-id-identity .avatar { width: 3.65rem; height: 3.65rem }
+.cu-id-identity p { color: var(--cu-tool-subtle); font-size: .86rem; margin: .22rem 0 0 }
+.cu-id-uid { border-block-start: 1px solid var(--cu-tool-border); padding-block-start: .65rem }
+.cu-id-uid p { color: var(--cu-tool-subtle); margin: .1rem 0 }
+.cu-setting-card h2 + p, .cu-profile-facts { margin: .44rem 0 0 }
+.cu-profile-facts p { margin: .23rem 0 }
+.cu-tool-page a:not(.cu-tool-add) {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: .7rem .8rem;
+  margin: .45rem 0 0;
+  color: var(--cu-tool-ink);
+  background: transparent;
+  border-color: var(--cu-tool-border);
+  font-weight: 630;
+  font-size: .86rem;
+}
+.cu-setting-privacy a:is([href$="/clear-academic-records"],[href$="/logout-review"]) { color: var(--cu-tool-attention) }
+.cu-tool-index { gap: .42rem }
+.cu-tool-group {
+  margin: .78rem 0 .08rem;
+  color: var(--cu-tool-subtle);
+  font-size: .76rem;
+  font-weight: 720;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+.cu-tool-group:first-child { margin-top: .28rem }
+nav.cu-tool-index a.cu-tool-row {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: .72rem;
+  margin: 0;
+  padding: .62rem .7rem;
+  min-height: 2.75rem;
+  background: var(--cu-tool-card);
+  border: 1px solid var(--cu-tool-border);
+  border-radius: .9rem;
+  color: var(--cu-tool-ink);
+  text-align: start;
+}
+:root[data-theme="light"] nav.cu-tool-index a.cu-tool-row { background: var(--cu-tool-card); color: var(--cu-tool-ink) }
+.cu-tool-row-copy strong, .cu-tool-row-copy small { display: block; line-height: 1.35 }
+.cu-tool-row-copy strong { font-size: .93rem; font-weight: 670 }
+.cu-tool-row-copy small { margin-top: .13rem; color: var(--cu-tool-subtle); font-size: .77rem }
+.cu-tool-chevron { color: var(--cu-tool-subtle); padding: .2rem }
+@media (hover:hover) {
+  .cu-tool-page a:hover, nav.cu-tool-index a.cu-tool-row:hover { border-color: currentColor }
+  .cu-tool-back:hover { text-decoration: underline; text-underline-offset: .17em }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes cu-tool-arrive {
+    from { transform: translateY(5px); opacity: .85 }
+    to { transform: none; opacity: 1 }
+  }
+  .cu-tool-intro, .cu-id-identity, .cu-tool-group:first-child { animation: cu-tool-arrive 170ms cubic-bezier(.2,.7,.38,1) }
+  .cu-tool-page a, nav.cu-tool-index a.cu-tool-row, .cu-tool-back { transition: transform 130ms ease-out, border-color 130ms ease-out }
+  .cu-tool-page a:active, nav.cu-tool-index a.cu-tool-row:active, .cu-tool-back:active { transform: scale(.986) }
+}

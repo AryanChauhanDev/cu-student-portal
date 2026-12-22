@@ -52,8 +52,9 @@ trap 'rm -rf -- "$scratch"' EXIT
 export CARGO_TARGET_DIR="$out/cargo"
 mkdir -p "$scratch/classes" "$scratch/apk" "$scratch/assets"
 app="$android/src/main"
-for asset in cuims_attendance_capture.js cuims_visible_section.js inter.ttf inter-license.txt; do
-  [[ -s "$app/assets/$asset" ]] || { printf 'Missing bounded capture asset: %s\n' "$asset" >&2; exit 2; }
+assets=(cuims_attendance_capture.js cuims_visible_section.js inter.ttf inter-license.txt ui_click_nav.wav ui_click_action.wav)
+for asset in "${assets[@]}"; do
+  [[ -s "$app/assets/$asset" ]] || { printf 'Missing bounded app asset: %s\n' "$asset" >&2; exit 2; }
   cp -- "$app/assets/$asset" "$scratch/assets/"
 done
 while IFS= read -r -d '' src; do sources+=("$src"); done < <(find "$app/java" -name '*.java' -type f -print0)
@@ -62,7 +63,7 @@ while IFS= read -r -d '' src; do sources+=("$src"); done < <(find "$app/java" -n
 "$tools/d8" --min-api 29 --lib "$platform" --output "$scratch/apk" "$scratch/classes.jar"
 "$tools/aapt2" compile --dir "$app/res" -o "$scratch/res.zip"
 "$tools/aapt2" link --debug-mode -I "$platform" --manifest "$app/AndroidManifest.xml" \
-  -A "$scratch/assets" -o "$scratch/unsigned.apk" "$scratch/res.zip"
+  -0 wav -A "$scratch/assets" -o "$scratch/unsigned.apk" "$scratch/res.zip"
 
 for abi in ${CU_ANDROID_ABIS:-arm64-v8a armeabi-v7a x86_64 x86}; do
   case "$abi" in
@@ -95,9 +96,16 @@ fi
 "$tools/apksigner" sign --ks "$key" --ks-key-alias cu-rust-preview --ks-pass pass:android   --key-pass pass:android --out "$scratch/cu-portal-rust-preview.apk" "$scratch/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$scratch/cu-portal-rust-preview.apk"
 "$tools/zipalign" -c -P 16 4 "$scratch/cu-portal-rust-preview.apk"
-for asset in cuims_attendance_capture.js cuims_visible_section.js inter.ttf inter-license.txt; do
+for asset in "${assets[@]}"; do
   if ! unzip -p "$scratch/cu-portal-rust-preview.apk" "assets/$asset" | cmp -s - "$app/assets/$asset"; then
-    printf 'Signed APK is missing exact capture asset %s. No APK moved to the local output.\n' "$asset" >&2
+    printf 'Signed APK is missing exact app asset %s. No APK moved to the local output.\n' "$asset" >&2
+    exit 3
+  fi
+done
+# AssetFileDescriptor requires PCM in an uncompressed ZIP entry.
+for cue in ui_click_nav.wav ui_click_action.wav; do
+  if ! unzip -lv "$scratch/cu-portal-rust-preview.apk" "assets/$cue" | grep -E 'Stored[[:space:]].*assets/ui_click_[a-z]+\.wav$' >/dev/null; then
+    printf 'Signed APK cannot open the packaged audio cue: %s\n' "$cue" >&2
     exit 3
   fi
 done

@@ -44,8 +44,8 @@ fn pending_withheld_and_real_zero_are_distinct() {
         "3 rows are available",
         "1 row was withheld",
         "No classes held; percentage unavailable.",
-        "Attendance: 0.0%.",
-        "Attendance: 66.7%.",
+        "Attendance: </span>0.0%",
+        "Attendance: </span>66.7%",
         "Attended: 2. Classes held: 3.",
     ] {
         assert!(html.contains(s), "{s}");

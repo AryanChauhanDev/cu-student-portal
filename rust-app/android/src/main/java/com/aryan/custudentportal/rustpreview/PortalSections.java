@@ -110,6 +110,7 @@ final class PortalSections {
         selector=new TextView(activity);
         selector.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         selector.setGravity(android.view.Gravity.CENTER);
+        UiChrome.text(selector, UiChrome.dialogDark(activity), false);
         choice.addView(selector,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         nextSection=button(choice,"Next section",()->chooseSection(1));
         panel.addView(choice,new LinearLayout.LayoutParams(
@@ -131,6 +132,8 @@ final class PortalSections {
         panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         progress = new TextView(activity);
         progress.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        UiChrome.text(progress, UiChrome.dialogDark(activity), false);
+        progress.setPadding(UiChrome.dp(activity, 4), UiChrome.dp(activity, 4), UiChrome.dp(activity, 4), 0);
         panel.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         refresh("Auto Sync may open a standard Academics navigation menu. It does not submit forms or save records. Custom menus need your tap.");
         return panel;
@@ -146,12 +149,13 @@ final class PortalSections {
 
     private Button button(LinearLayout group, String label, final Runnable clicked) {
         Button button = new Button(activity);
-        button.setAllCaps(false);
         button.setText(label);
+        UiChrome.button(button, UiChrome.dialogDark(activity), "Save reviewed rows".equals(label));
+        button.setSoundEffectsEnabled(false);
         button.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View view) { clicked.run(); }
         });
-        group.addView(button, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        group.addView(button, UiChrome.actionSlot(group));
         return button;
     }
 

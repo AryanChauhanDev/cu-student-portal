@@ -30,7 +30,50 @@ preserved historical Kotlin application. It is not an official university app.
 - Local record editors, encrypted backup, guarded data clearing and PIN/biometric
   controls. Official records and hypothetical forecasts remain separate.
 
-## Rust app screenshots
+## Redesigned Rust UI preview
+
+The new development UI retains the familiar CU layout with clearer attendance,
+quicker module access, more readable cards, original interface icons, responsive
+navigation and reduced-motion support. Optional, original code-designed click
+sounds can be enabled in Settings; the system mute and accessibility settings
+remain in control. The published v1.8 APK is unchanged.
+
+The following gallery is generated from the actual development renderer using
+**synthetic sample data** in desktop Chromium at handset widths (390 or 411 px).
+These are not physical Android screenshots or a live CUIMS session.
+
+<p align="center">
+  <a href="rust-app/docs/ui-preview/login.png"><img src="rust-app/docs/ui-preview/login.png" alt="Login — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/home.png"><img src="rust-app/docs/ui-preview/home.png" alt="Home — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/timetable.png"><img src="rust-app/docs/ui-preview/timetable.png" alt="Timetable — synthetic redesigned preview" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/ui-preview/marks.png"><img src="rust-app/docs/ui-preview/marks.png" alt="Marks — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/results.png"><img src="rust-app/docs/ui-preview/results.png" alt="Results — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/prediction.png"><img src="rust-app/docs/ui-preview/prediction.png" alt="Prediction — synthetic redesigned preview" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/ui-preview/subject-1.png"><img src="rust-app/docs/ui-preview/subject-1.png" alt="Subject details — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/forecast.png"><img src="rust-app/docs/ui-preview/forecast.png" alt="Forecast — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/scenario.png"><img src="rust-app/docs/ui-preview/scenario.png" alt="Attendance what-if — synthetic redesigned preview" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/ui-preview/messages.png"><img src="rust-app/docs/ui-preview/messages.png" alt="Messages — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/datesheet.png"><img src="rust-app/docs/ui-preview/datesheet.png" alt="Date Sheet — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/leaves.png"><img src="rust-app/docs/ui-preview/leaves.png" alt="Leaves — synthetic redesigned preview" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/ui-preview/notices.png"><img src="rust-app/docs/ui-preview/notices.png" alt="Notices — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/fees.png"><img src="rust-app/docs/ui-preview/fees.png" alt="Fees — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/hostel.png"><img src="rust-app/docs/ui-preview/hostel.png" alt="Hostel &amp; Mess — synthetic redesigned preview" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/ui-preview/idcard.png"><img src="rust-app/docs/ui-preview/idcard.png" alt="ID Card — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/more.png"><img src="rust-app/docs/ui-preview/more.png" alt="More — synthetic redesigned preview" width="195" /></a>
+  <a href="rust-app/docs/ui-preview/settings.png"><img src="rust-app/docs/ui-preview/settings.png" alt="Settings — synthetic redesigned preview" width="195" /></a>
+</p>
+
+## Published v1.8 app screenshots
 
 These are actual renders of the new Rust preview using synthetic sample records
 in a desktop browser at a mobile-sized viewport. They illustrate the UI used

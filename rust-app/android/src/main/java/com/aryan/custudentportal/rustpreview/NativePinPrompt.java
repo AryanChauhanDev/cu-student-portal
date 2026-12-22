@@ -262,14 +262,18 @@ final class NativePinPrompt {
         dismiss();
         LinearLayout content=new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        int pad=(int)(16*activity.getResources().getDisplayMetrics().density);
-        content.setPadding(pad,pad/2,pad,pad/2);
+        int pad=UiChrome.dp(activity,24);
+        content.setPadding(pad,UiChrome.dp(activity,8),pad,UiChrome.dp(activity,12));
         TextView description=new TextView(activity);
-        description.setText(details); content.addView(description);
+        description.setText(details);
+        UiChrome.text(description,UiChrome.dialogDark(activity),false);
+        content.addView(description);
         EditText[] fields=new EditText[labels.length];
         for (int i=0;i<labels.length;i++) {
             EditText field=new EditText(activity);
             field.setHint(labels[i]); field.setContentDescription(labels[i]); field.setSingleLine(true);
+            field.setMinHeight(UiChrome.dp(activity,48));
+            field.setSoundEffectsEnabled(false);
             field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
             field.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
             field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
@@ -279,6 +283,7 @@ final class NativePinPrompt {
             content.addView(field); fields[i]=field;
         }
         TextView error=new TextView(activity);
+        error.setTextColor(UiChrome.dialogDark(activity) ? 0xffffa5b5 : 0xff9c1833);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(error);
         AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle(title).setView(content)
@@ -292,6 +297,10 @@ final class NativePinPrompt {
         view=current;
         if(dialog.getWindow()!=null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
+        for(int action:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
+            android.widget.Button button=dialog.getButton(action);
+            if(button!=null){button.setAllCaps(false);button.setMinHeight(UiChrome.dp(activity,48));button.setSoundEffectsEnabled(false);}
+        }
         if(dialog.getWindow()!=null) {
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(

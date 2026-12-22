@@ -65,14 +65,32 @@ fn document(title: &str, body: &str) -> String {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><style>
-:root{{color-scheme:light dark;font:1rem/1.55 system-ui,sans-serif;background:#fff;color:#181818}}
-body{{margin:0}}main{{box-sizing:border-box;margin:0 auto;max-width:43rem;padding:1.25rem;overflow-wrap:anywhere}}
-h1,h2,h3{{line-height:1.25}}h1{{font-size:1.65rem}} h2{{font-size:1.2rem}} h3{{font-size:1.05rem;margin:.15rem 0}}
-.summary{{padding:.8rem 1rem;border:2px solid currentColor;border-radius:.65rem}}
-ul{{padding-inline-start:1.3rem}} li{{margin:1rem 0;border-bottom:1px solid #888;padding:0 0 .75rem}}
-.metrics{{font-variant-numeric:tabular-nums}}p{{margin:.45rem 0}}.instructions{{margin-block:1rem}}
-@media(prefers-color-scheme:dark){{:root{{background:#080808;color:#f5f5f5}}}}
-</style></head><body><main><h1>{title}</h1>{body}</main></body></html>"#
+:root{{color-scheme:light dark;font:1rem/1.5 system-ui,sans-serif;background:#f6f1e7;color:#28211c;
+    --surface:#fffaf1;--line:#d7cbbc;--muted:#62564d;--brand:#9e1733;--success:#176746;--warning:#795105}}
+body{{margin:0}}main{{box-sizing:border-box;margin:0 auto;max-width:37rem;padding:clamp(.9rem,3.6vw,1.5rem);overflow-wrap:anywhere}}
+h1,h2,h3{{line-height:1.2;margin:0}}h1{{font-size:clamp(1.65rem,6vw,2.15rem);letter-spacing:-.03em;margin:.2rem 0 1rem}}
+h2{{font-size:1.1rem;margin:1.45rem 0 .55rem}}h3{{font-size:1rem}}
+.eyebrow{{font-size:.76rem;letter-spacing:.11em;text-transform:uppercase;font-weight:750;color:var(--brand)}}
+.summary,.instructions,li{{box-sizing:border-box;border:1px solid var(--line);background:var(--surface);border-radius:1rem}}
+.summary{{padding:.85rem 1rem;border-inline-start:3px solid var(--brand)}}
+.summary.saved{{border-inline-start-color:var(--success)}}.summary.partial{{border-inline-start-color:var(--warning)}}
+.summary strong{{font-weight:750}}.summary p:first-child,.instructions p:first-child{{margin-top:0}}
+.summary p:last-child,.instructions p:last-child{{margin-bottom:0}}
+.instructions{{margin-block:1rem;padding:.9rem 1rem;color:var(--muted)}}
+ul{{display:grid;gap:.55rem;padding:0;margin:0;list-style:none}}
+li{{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.25rem .75rem;padding:.9rem 1rem}}
+.course-code,.metrics,.unavailable{{color:var(--muted);font-size:.87rem}}.metrics{{font-variant-numeric:tabular-nums}}
+.percentage{{color:var(--brand);font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap;grid-row:1 / span 2;grid-column:2}}
+li .unavailable{{grid-column:1 / -1}}
+li p{{margin:.18rem 0 0}}p{{margin:.45rem 0}}
+.visually-hidden{{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@media(max-width:19rem){{li{{grid-template-columns:minmax(0,1fr)}}.percentage{{grid-column:1;grid-row:auto}}}}
+@media(prefers-color-scheme:dark){{:root{{background:#000;color:#f8f5f6;--surface:#151315;--line:#3d363c;
+    --muted:#c1b5bd;--brand:#ff99ae;--success:#83d4ac;--warning:#f7cd82}}}}
+@media(prefers-reduced-motion:no-preference){{.summary{{animation:reveal 160ms cubic-bezier(.2,.7,.3,1) both}}
+    @keyframes reveal{{from{{opacity:.82;transform:translateY(3px)}}to{{opacity:1;transform:translateY(0)}}}}}}
+@media(forced-colors:active){{.summary{{border-inline-start-width:4px}}}}
+</style></head><body><main><p class="eyebrow">CUIMS · Attendance import</p><h1>{title}</h1>{body}</main></body></html>"#
     )
 }
 fn withheld_info(out: &mut String, n: usize) {
@@ -87,7 +105,7 @@ pub(crate) fn review_html(rows: &[(String, String, u32, u32)], withheld: usize) 
         return document("Attendance review unavailable",
             "<p role=\"status\">The review could not be validated. No save is confirmed.</p><p>Cancel this review and capture attendance again.</p>");
     }
-    let mut out=String::from("<div class=\"summary\" role=\"status\"><p>Preview only. Nothing has been saved from this review.</p>");
+    let mut out=String::from("<div class=\"summary\" role=\"status\"><p><strong>Preview only. Nothing has been saved from this review.</strong></p>");
     let n = rows.len();
     let _ = write!(
         out,
@@ -99,26 +117,26 @@ pub(crate) fn review_html(rows: &[(String, String, u32, u32)], withheld: usize) 
     if n == 0 {
         out.push_str("<p class=\"instructions\">There are no verified class counts to save. Return to CUIMS to select the attendance table, or cancel.</p>");
     } else {
-        out.push_str("<p class=\"instructions\">Check the counts below. The first time you save, this preview becomes linked to the student currently shown in CUIMS on this device. Records from other student accounts are never merged. Use the app toolbar to confirm a local save or cancel. This does not change university attendance.</p><h2>Course attendance</h2><ul>");
+        out.push_str("<div class=\"instructions\"><p><strong>Check the counts below.</strong> Use the app toolbar to confirm a local save or cancel. This does not change university attendance.</p><p>The first time you save, this preview becomes linked to the student currently shown in CUIMS on this device. Records from other student accounts are never merged.</p></div><h2>Course attendance</h2><ul role=\"list\">");
         for (title, code, attended, held) in rows {
-            out.push_str("<li><h3>");
+            out.push_str("<li><div><h3>");
             escape(&mut out, title);
             out.push_str("</h3>");
             if !code.is_empty() {
-                out.push_str("<p>Course code: ");
+                out.push_str("<p class=\"course-code\">Course code: ");
                 escape(&mut out, code);
                 out.push_str("</p>");
             }
             let _ = write!(
                 out,
-                "<p class=\"metrics\">Attended: {attended}. Classes held: {held}.</p>"
+                "<p class=\"metrics\">Attended: {attended}. Classes held: {held}.</p></div>"
             );
             if *held == 0 {
-                out.push_str("<p>No classes held; percentage unavailable.</p>");
+                out.push_str("<p class=\"unavailable\">No classes held; percentage unavailable.</p>");
             } else {
                 let _ = write!(
                     out,
-                    "<p>Attendance: {:.1}%.</p>",
+                    "<p class=\"percentage\"><span class=\"visually-hidden\">Attendance: </span>{:.1}%<span class=\"visually-hidden\">.</span></p>",
                     100.0 * f64::from(*attended) / f64::from(*held)
                 );
             }
@@ -140,8 +158,8 @@ pub(crate) fn outcome_html(kind: &str, saved: usize, offered: usize, withheld: u
         return unspecified();
     }
     let (title,mut body)=match kind {
-        "saved" if offered>0 && saved==offered && withheld==0=>("Attendance saved",format!("<p class=\"summary\" role=\"status\">Confirmed local save: {saved} of {offered} reviewed rows.</p>")),
-        "partial" if offered>0 && (saved<offered || withheld>0) => ("Attendance import incomplete",format!("<p class=\"summary\" role=\"status\">Confirmed local save: {saved} of {offered} reviewed rows.</p>")),
+        "saved" if offered>0 && saved==offered && withheld==0=>("Attendance saved",format!("<p class=\"summary saved\" role=\"status\">Confirmed local save: {saved} of {offered} reviewed rows.</p>")),
+        "partial" if offered>0 && (saved<offered || withheld>0) => ("Attendance import incomplete",format!("<p class=\"summary partial\" role=\"status\">Confirmed local save: {saved} of {offered} reviewed rows.</p>")),
         "cancelled" if saved==0=>("Attendance review cancelled",String::from("<p role=\"status\">The review was cancelled before saving. No changes were requested.</p>")),
         "stale" if saved==0=>("Attendance review expired",String::from("<p role=\"status\">The reviewed page or account is no longer current. No save is confirmed. Open attendance again for a fresh review.</p>")),
         "unavailable" if saved==0=>return unspecified(),

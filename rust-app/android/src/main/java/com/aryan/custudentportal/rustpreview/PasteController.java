@@ -78,8 +78,8 @@ final class PasteController {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setSaveEnabled(false);
         body.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        int inset=(int)(18*activity.getResources().getDisplayMetrics().density);
-        body.setPadding(inset,inset,inset,inset);
+        int inset=UiChrome.dp(activity,24);
+        body.setPadding(inset,UiChrome.dp(activity,8),inset,UiChrome.dp(activity,14));
         ScrollView scroll=new ScrollView(activity);
         scroll.setSaveEnabled(false);
         scroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -87,6 +87,10 @@ final class PasteController {
 
         TextView intro=label(activity,"Paste only an academic table you want to save on this device. Do not paste sign-in details.");
         body.addView(intro);
+        TextView sectionLabel=label(activity,"Choose the academic section");
+        UiChrome.text(sectionLabel,UiChrome.dialogDark(activity),true);
+        sectionLabel.setPadding(0,UiChrome.dp(activity,14),0,0);
+        body.addView(sectionLabel);
         section=new RadioGroup(activity);
         section.setSaveEnabled(false);
         section.setContentDescription("Academic section");
@@ -97,6 +101,7 @@ final class PasteController {
             sectionIds[at]=id;
             pick.setId(id);
             pick.setText(SECTION_NAMES[at]);
+            pick.setMinHeight(UiChrome.dp(activity,48));
             pick.setSaveEnabled(false);
             section.addView(pick);
         }
@@ -172,6 +177,7 @@ final class PasteController {
         view.setSaveEnabled(false);
         view.setTextIsSelectable(false);
         view.setText(value);
+        UiChrome.text(view,UiChrome.dialogDark(activity),false);
         return view;
     }
     private boolean live(long screen,long account) {
