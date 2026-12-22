@@ -77,6 +77,8 @@ input.radar-pick:checked + .radar-selection {display:block}
     --focus: #9ad3ff;
     --selected: #3a1922;
     --radius-card: 1.1rem;
+    --radius-control: .72rem;
+    --space-section: 1.45rem;
     --gutter: clamp(1rem, 4vw, 1.6rem);
     font: 1rem/1.46 Inter, system-ui, sans-serif;
     background: var(--canvas);
@@ -104,20 +106,21 @@ main {
     min-width: 0;
 }
 main:not(.academic-frame) { min-height: 100vh; min-height: 100dvh; }
-.page-heading { padding-block: .2rem .5rem; }
+.page-heading { padding-block: .08rem .44rem; }
 .kicker {
     display: flex;
     align-items: center;
-    gap: .48rem;
+    gap: .45rem;
     color: var(--muted);
-    font-size: .69rem;
+    font-size: .67rem;
     font-weight: 700;
-    letter-spacing: .106em;
+    line-height: 1.35;
+    letter-spacing: .105em;
     text-transform: uppercase;
 }
-.kicker::before { content: ""; flex: none; width: .46rem; height: .46rem; border-radius: .13rem; background: var(--accent); }
+.kicker::before { content: ""; flex: none; width: .18rem; height: .67rem; border-radius: .07rem; background: var(--accent); }
 h1, h2, h3 { overflow-wrap: anywhere; }
-h1 { margin: .25rem 0 .38rem; font-size: clamp(1.85rem, 7vw, 2.45rem); letter-spacing: -.045em; line-height: 1.13; }
+h1 { margin: .25rem 0 .32rem; font-size: clamp(1.82rem, 6vw, 2.22rem); letter-spacing: -.041em; line-height: 1.11; }
 h2 { margin: .38rem 0; font-size: 1.13rem; letter-spacing: -.015em; line-height: 1.3; }
 h3 { margin: .38rem 0; line-height: 1.36; }
 p { max-width: 54ch; margin-block: .38rem; overflow-wrap: anywhere; }
@@ -142,7 +145,7 @@ a, button {
     min-height: 2.75rem;
     margin-block: .55rem;
     border: 1px solid var(--line);
-    border-radius: .72rem;
+    border-radius: var(--radius-control);
     padding: .61rem .86rem;
     background: var(--surface-raised);
     color: var(--text);
@@ -199,22 +202,23 @@ main.academic-frame {
     flex: 0 0 auto;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: .15rem;
+    gap: .2rem;
     margin: 0 calc(-1 * var(--gutter));
-    padding: .43rem max(.4rem, env(safe-area-inset-right, 0px)) max(.48rem, env(safe-area-inset-bottom, 0px)) max(.4rem, env(safe-area-inset-left, 0px));
+    padding: .25rem max(.45rem, env(safe-area-inset-right, 0px)) max(.4rem, env(safe-area-inset-bottom, 0px)) max(.45rem, env(safe-area-inset-left, 0px));
     border-block-start: 1px solid var(--line);
     background: var(--surface);
 }
 nav[aria-label="Academic pages"] a {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 3.35rem;
+    min-height: 3.2rem;
     min-width: 0;
     margin: 0;
-    gap: .2rem;
-    padding: .32rem .15rem;
+    gap: .23rem;
+    padding: .44rem .15rem .24rem;
     border: 1px solid transparent;
     border-radius: .82rem;
     background: transparent;
@@ -224,7 +228,25 @@ nav[aria-label="Academic pages"] a {
     font-weight: 650;
     line-height: 1.15;
 }
-nav[aria-label="Academic pages"] a[aria-current="page"] { background: var(--selected); border-color: var(--line); color: var(--text); }
+nav[aria-label="Academic pages"] a[aria-current="page"] {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text);
+    font-weight: 800;
+}
+nav[aria-label="Academic pages"] a[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(50% - .55rem);
+    width: 1.1rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    pointer-events: none;
+}
+nav[aria-label="Academic pages"] a:active,
+nav[aria-label="Academic pages"] a[aria-current="page"]:active { background: var(--selected); }
 nav[aria-label="Academic pages"] a::before {
     content: "";
     display: block;
@@ -270,72 +292,173 @@ nav[aria-label="Academic pages"] a:nth-child(4) {
     --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16M7 16v-4m5 4V8m5 8V4'/%3E%3C/svg%3E");
 }
 
-/* Entry and utility layouts mirror the reference monogram/portal hierarchy
-   without collecting university credentials in the app. */
-.entry-page, .tool-page { max-width: 31rem; }
-.login-intro { margin: .45rem 0 1.6rem; text-align: center; }
-.login-intro p { margin-inline: auto; }
+/* The entry flows use one brand lockup and one strong action. Other choices
+   are editorial rows, not a second collection of competing cards. */
+.entry-page, .tool-page { max-width: 30rem; }
+.entry-page > .page-heading, .tool-page > .page-heading { padding-block-end: .48rem; }
+.entry-label {
+    margin-block: 0 .25rem;
+    color: var(--muted);
+    font-size: .7rem;
+    font-weight: 750;
+    line-height: 1.35;
+    letter-spacing: .085em;
+    text-transform: uppercase;
+}
+.login-intro {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem .82rem;
+    padding-block-end: 1.1rem;
+    margin-block: .26rem var(--space-section);
+    border-block-end: 1px solid var(--line);
+}
+.login-lockup { flex: 1 1 8rem; min-inline-size: 0; }
 .monogram {
-    display: inline-grid;
+    display: grid;
+    flex: none;
     place-items: center;
-    width: 4.8rem;
-    height: 4.8rem;
-    margin-block: .35rem .62rem;
-    border-radius: 1.32rem;
+    width: 3.45rem;
+    height: 3.45rem;
+    border-radius: .87rem;
     background: var(--accent-ink);
     color: var(--on-brand);
-    font-size: 1.8rem;
+    font-size: 1.37rem;
     font-weight: 800;
-    letter-spacing: -.07em;
+    letter-spacing: -.055em;
 }
-.login-brand { font-size: clamp(1.45rem, 6vw, 1.95rem); line-height: 1.15; font-weight: 800; letter-spacing: -.035em; }
-.login-intro .quiet { max-width: 28ch; margin-top: .55rem; }
-.entry-page h1 { font-size: 1.55rem; }
-.entry-card, .state-note, .estimate-form {
-    padding: .95rem;
-    margin-block: .55rem .86rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
+.login-brand {
+    margin: 0;
+    font-size: clamp(1.18rem, 4.9vw, 1.55rem);
+    font-weight: 800;
+    line-height: 1.16;
+    letter-spacing: -.025em;
+}
+.entry-card { margin-block: .1rem var(--space-section); }
+.entry-card p, .state-note, .tool-page > .quiet { color: var(--muted); }
+.entry-card p { margin-block: .12rem .95rem; }
+.entry-card a,
+.entry-tools a,
+.tool-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+}
+.entry-card a::after,
+.entry-tools a::after,
+.tool-links a::after {
+    flex: none;
+    content: "";
+    width: .42rem;
+    height: .42rem;
+    margin-inline-end: .15rem;
+    border-block-start: 1.5px solid currentColor;
+    border-inline-end: 1.5px solid currentColor;
+    opacity: .75;
+    transform: rotate(45deg);
+}
+.entry-card a.primary, .estimate-form button {
+    min-height: 3.04rem;
+    border-radius: var(--radius-control);
+    letter-spacing: .005em;
+}
+.entry-card a.primary { padding-inline: .92rem; }
+.entry-card a:not(.primary), .entry-tools a, .tool-links a {
+    margin: 0;
+    padding: .65rem .12rem;
+    border: 1px solid transparent;
+    border-block-end-color: var(--line);
+    border-radius: 0;
+    background: transparent;
+    text-decoration: none;
+}
+.entry-card a:not(.primary), .entry-tools a, .tool-links a { color: var(--text); }
+.entry-card a:not(.primary)::after, .entry-tools a::after, .tool-links a::after { color: var(--accent); }
+.entry-card a:not(.primary):active, .entry-tools a:active, .tool-links a:active {
+    color: var(--accent);
+    background: var(--surface);
+    border-block-end-color: var(--accent);
+}
+.entry-tools, .tool-links, .entry-secondary { margin-block: var(--space-section) 0; }
+.saved-choice {
+    padding-block-end: .9rem;
+    margin-block-end: 1.06rem;
+    border-block-end: 1px solid var(--line);
+}
+.saved-choice a.primary {
+    background: var(--surface-raised);
+    border-color: var(--line);
+    color: var(--text);
+}
+.state-note {
+    padding: .65rem .85rem;
+    border-inline-start: .16rem solid var(--accent);
     background: var(--surface);
 }
-.entry-card p { color: var(--muted); font-size: .92rem; }
-.entry-card a { text-align: center; }
-.entry-card > :last-child { margin-bottom: 0; }
-.saved-choice { border-color: var(--control-line); }
-.entry-tools, .tool-links { display: grid; gap: .15rem; }
-.entry-tools a, .tool-links a {
-    background: transparent;
-    border-color: transparent;
-    padding-inline: .65rem;
-    margin-block: 0;
-    color: var(--accent);
-    font-size: .91rem;
-}
-.entry-tools a:active, .tool-links a:active { border-color: var(--accent); }
-.state-note { color: var(--muted); }
+
+/* A worksheet rather than nested rounded cards. The result is the only
+   surfaced block; each input stays in place while the page settles. */
+.estimate-form { margin-block: var(--space-section) .55rem; }
 .estimate-form fieldset {
     min-inline-size: 0;
-    padding: .2rem 0 .6rem;
-    margin: 0 0 .65rem;
+    padding: .55rem 0 .72rem;
+    margin: 0 0 .62rem;
     border: 0;
     border-bottom: 1px solid var(--line);
 }
-.estimate-form legend { font-weight: 750; padding: 0; margin-block-end: .32rem; }
-.estimate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .35rem .65rem; }
-.estimate-form label { color: var(--muted); font-size: .88rem; }
+.estimate-form legend {
+    max-inline-size: 100%;
+    padding: 0;
+    font-weight: 760;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.estimate-step {
+    display: inline-block;
+    margin-inline-end: .32rem;
+    color: var(--accent);
+    font-size: .76em;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+.estimate-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.8rem), 1fr));
+    gap: .35rem .68rem;
+}
+.estimate-form label { color: var(--muted); font-size: .86rem; }
+.estimate-form input {
+    margin-block-end: 0;
+    background: var(--surface);
+    border-radius: .56rem;
+}
 .estimate-target { max-width: 14rem; }
-.estimate-form button { margin-block-end: 0; }
-.estimate-result { margin-block: .55rem .8rem; background: var(--surface); border-inline-start: .22rem solid var(--accent); }
+.estimate-form button { margin-block: .95rem 0; }
+.estimate-result {
+    margin-block: .82rem .95rem;
+    padding-block: .78rem .88rem;
+    padding-inline: .85rem;
+    border: 0;
+    border-inline-start: .18rem solid var(--accent);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+}
+.estimate-result > .entry-label { display: block; color: var(--accent); }
+
 @media (prefers-reduced-motion: no-preference) {
     .entry-page .page-heading, .tool-page .page-heading { animation: cu-enter 160ms ease-out; }
-    /* Entry actions fade in without shifting the position of a tap target. */
-    @keyframes cu-entry-fade { from { opacity: .85; } to { opacity: 1; } }
-    .entry-card { animation: cu-entry-fade 160ms 25ms ease-out both; }
-    .estimate-result { animation: cu-enter 160ms 25ms ease-out both; }
-    nav[aria-label="Academic pages"] a, .entry-card a, .estimate-form button { transition: background-color 120ms ease-out, border-color 120ms ease-out; }
+    /* Non-interactive headings can settle; never move a clickable rectangle. */
+    @keyframes cu-entry-fade { from { opacity: .88; } to { opacity: 1; } }
+    .entry-card, .estimate-result { animation: cu-entry-fade 160ms 25ms ease-out both; }
+    nav[aria-label="Academic pages"] a, .entry-card a, .estimate-form button {
+        transition: background-color 120ms ease-out, border-color 120ms ease-out;
+    }
 }
 @media (max-height: 22rem) {
     .academic-frame > nav[aria-label="Academic pages"] { padding-block-start: .22rem; }
     nav[aria-label="Academic pages"] a { min-height: 2.75rem; padding-block: .2rem; gap: .15rem; }
-    .login-intro { margin-block: .15rem .8rem; }
+    .login-intro { padding-block-end: .7rem; margin-block: .15rem .85rem; }
 }

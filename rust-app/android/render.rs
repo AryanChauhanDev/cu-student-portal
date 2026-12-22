@@ -8,10 +8,13 @@ mod academic_pages;
 
 const LOGIN_HERO: &str = r#"<div class="login-intro">
     <span class="monogram" aria-hidden="true">CU</span>
+    <div class="login-lockup">
+    <p class="entry-label">Academic workspace</p>
     <p class="login-brand">CU Student Portal</p>
-    <p class="quiet">Attendance, timetable, marks and results on this device.</p>
+    </div>
     </div>"#;
 const OFFLINE_TOOLS: &str = r#"<nav class="entry-tools" aria-label="Offline tools">
+    <h2 class="entry-label">Without signing in</h2>
     <a href="/screen/forecast">Offline attendance forecast</a>
     <a href="/screen/offline-sections">About offline sections</a>
     <a href="/screen/preview-status">Build status</a>
@@ -28,11 +31,12 @@ fn forecast_form(input: Option<[u32; 3]>) -> String {
     };
     format!(r#"<p class="quiet">Enter your totals for a one-time estimate. Nothing is saved or changed in CUIMS.</p>
     <form class="estimate-form" method="get" action="/screen/forecast">
-    <fieldset><legend>Attendance totals</legend><div class="estimate-grid">
+    <fieldset><legend><span class="estimate-step" aria-hidden="true">01</span> Attendance totals</legend><div class="estimate-grid">
     <div><label for="attended">Classes attended</label><input id="attended" name="attended" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attended}" required></div>
     <div><label for="total">Classes held</label><input id="total" name="total" inputmode="numeric" type="number" min="1" max="999999" step="1" value="{total}" required></div>
     </div></fieldset>
-    <div class="estimate-target"><label for="target">Attendance target (%)</label><input id="target" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div>
+    <fieldset><legend><span class="estimate-step" aria-hidden="true">02</span> Your target</legend>
+    <div class="estimate-target"><label for="target">Attendance target (%)</label><input id="target" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div></fieldset>
     <button type="submit">Calculate</button></form>
     <nav class="tool-links" aria-label="Attendance tools"><a href="/screen/scenario">Try an attendance what-if</a>
     <a href="/screen/login">Back to CUIMS login</a></nav>"#)
@@ -72,10 +76,10 @@ pub(super) fn document_with_store_status(
         "returning" => {
             heading = "Welcome back";
             body = r#"<section class="entry-card" aria-label="Saved academics">
-                <p>Open the academics saved on this device. You don’t need to sign in to CUIMS to unlock them.</p>
+                <p>Unlock the records saved on this device without signing in again.</p>
                 <a class="primary" href="/offline/unlock">Unlock saved academics</a>
-                </section><section class="entry-card" aria-label="Official CUIMS sign-in">
-                <h2>Need to sign in again?</h2><p>Your university session is separate from this device.</p>
+                </section><section class="entry-card entry-secondary" aria-label="Official CUIMS sign-in">
+                <h2 class="entry-label">Go to the university portal</h2><p>Official CUIMS sign-in is separate from your local workspace.</p>
                 <a href="/portal/students">Open official CUIMS Students</a><a href="/portal/uims">Open official CUIMS UIMS</a>
                 </section><nav class="entry-tools" aria-label="Offline tools"><a href="/screen/forecast">Use the offline attendance calculator</a></nav>"#.into();
         }
@@ -89,7 +93,7 @@ pub(super) fn document_with_store_status(
         "login" => {
             heading = Route::Login.label();
             body = r#"<section class="entry-card portal-choices" aria-label="Official CUIMS sign-in">
-                <p>Sign in on the official university page. Complete the CAPTCHA and submit manually there.</p>
+                <p>Complete the CAPTCHA and submit manually on the official university page. This app doesn’t collect your sign-in details.</p>
                 <a class="primary" href="/portal/students">Open CUIMS Students</a>
                 <a href="/portal/uims">Open CUIMS UIMS</a>
                 </section>"#.to_owned();
@@ -124,11 +128,13 @@ pub(super) fn document_with_store_status(
         request if request.starts_with("forecast?") => {
             heading = "Offline attendance forecast";
             let input = forecast_fields(&request["forecast?".len()..]);
-            let outcome = input.and_then(forecast_result).unwrap_or_else(|| {
+            let outcome = input.and_then(forecast_result);
+            let caption = if outcome.is_some() { "Your estimate" } else { "Check your totals" };
+            let outcome = outcome.unwrap_or_else(|| {
                 "Enter whole-number totals and a target from 1 to 100%. Classes attended can’t exceed classes held.".to_owned()
             });
             let form = forecast_form(input);
-            body = format!(r#"<output class="estimate-result" role="status">{outcome}</output>{form}"#);
+            body = format!(r#"<output class="estimate-result" role="status"><span class="entry-label">{caption}</span>{outcome}</output>{form}"#);
         }
         _ => {
             (heading, body) = academic_pages::content(route, authorized?)?;
@@ -181,7 +187,11 @@ pub(super) fn document_with_store_status(
         Some(s) if s.starts_with("timetable-") => "primary-screen",
         _ => "",
     };
-    let entry = matches!(route, "login" | "startup" | "returning" | "startup-unavailable");
+    let entry = matches!(
+        route,
+        "login" | "startup" | "returning" | "startup-unavailable"
+            | "offline-sections" | "preview-status" | "portal-blocked" | "portal-unavailable"
+    );
     let tools = matches!(route.split('?').next(), Some("forecast" | "scenario"));
     let surface = if entry {
         "entry-page"

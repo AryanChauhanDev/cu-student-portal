@@ -12,15 +12,16 @@ fn form(input: Option<[u32; 5]>) -> String {
     let target = value(4, "75");
     format!(r#"<p class="quiet">Compare your current attendance with a hypothetical plan. This does not change attendance or save these totals.</p>
     <form class="estimate-form" method="get" action="/screen/scenario">
-    <fieldset><legend>Current attendance</legend><div class="estimate-grid">
+    <fieldset><legend><span class="estimate-step" aria-hidden="true">01</span> Current attendance</legend><div class="estimate-grid">
     <div><label for="a">Current classes attended</label><input id="a" name="attended" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attended}" required></div>
     <div><label for="n">Current classes held</label><input id="n" name="total" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{total}" required></div>
     </div></fieldset>
-    <fieldset><legend>Your plan</legend><div class="estimate-grid">
+    <fieldset><legend><span class="estimate-step" aria-hidden="true">02</span> Your plan</legend><div class="estimate-grid">
     <div><label for="miss">Future classes to miss</label><input id="miss" name="miss" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{miss}" required></div>
     <div><label for="attend">Future classes to attend</label><input id="attend" name="attend" inputmode="numeric" type="number" min="0" max="999999" step="1" value="{attend}" required></div>
     </div></fieldset>
-    <div class="estimate-target"><label for="t">Target attendance (%)</label><input id="t" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div>
+    <fieldset><legend><span class="estimate-step" aria-hidden="true">03</span> Your target</legend>
+    <div class="estimate-target"><label for="t">Target attendance (%)</label><input id="t" name="target" inputmode="numeric" type="number" min="1" max="100" step="1" value="{target}" required></div></fieldset>
     <button type="submit">Compare plan</button></form>
     <nav class="tool-links" aria-label="Attendance tools"><a href="/screen/forecast">Back to attendance forecast</a></nav>"#)
 }
@@ -79,11 +80,13 @@ pub fn fragment(route: &str) -> Option<String> {
     let query = route.strip_prefix("scenario?")?;
     // Repopulate only the bounded integer fields, never raw URL content.
     let input = fields(query);
-    let result = input.and_then(projection).unwrap_or_else(|| {
+    let result = input.and_then(projection);
+    let caption = if result.is_some() { "Your projection" } else { "Check your plan" };
+    let result = result.unwrap_or_else(|| {
         "Invalid plan. Enter five whole numbers, a target from 1 to 100, and no more attended than held.".into()
     });
     let form = form(input);
-    Some(format!(r#"<output class="estimate-result" role="status">{result}</output>{form}"#))
+    Some(format!(r#"<output class="estimate-result" role="status"><span class="entry-label">{caption}</span>{result}</output>{form}"#))
 }
 
 #[cfg(test)]
