@@ -78,6 +78,27 @@ fn printable(value: &str, limit: usize) -> bool {
 /// Input is a disclosed, visible grid with explicit headers; no hidden fields,
 /// navigation dump, private credentials or arbitrary HTML enter this function.
 pub fn review_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
+    review_table_inner(rows, false)
+}
+
+/// Official persistence must use explicitly shown present and total counts.
+/// An absent count alone does not establish whether all other classes were
+/// present (for example, an excused class may use a different column).
+pub(crate) fn review_official_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
+    review_table_inner(rows, true)
+}
+
+fn displayed_percent_tolerance(raw: &str) -> Option<f64> {
+    let token = raw.trim().trim_end_matches('%').trim();
+    let digits = match token.split_once('.') {
+        Some((_, fraction)) if (1..=4).contains(&fraction.len()) => fraction.len(),
+        Some(_) => return None,
+        None => 0,
+    };
+    Some(0.5 * 10.0f64.powi(-(digits as i32)) + 1.0e-9)
+}
+
+fn review_table_inner(rows: &[Vec<String>], official: bool) -> Result<Review, ImportError> {
     const MAX_ROWS: usize = 4_096;
     if rows.len() > MAX_ROWS + 1
         || rows
@@ -199,6 +220,7 @@ pub fn review_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
     )?;
     if (attended.is_some() || absent.is_some()) != held.is_some()
         || (held.is_none() && reported.is_none())
+        || (official && (attended.is_none() || held.is_none()))
     {
         return Err(ImportError::NoRecognizedHeader);
     }
@@ -222,7 +244,9 @@ pub fn review_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
         }
         let pct = reported.map(cell).filter(|s| !s.is_empty());
         let pv = pct.and_then(percent);
-        if pct.is_some() && pv.is_none() {
+        if pct.is_some_and(|value| {
+            pv.is_none() || (official && displayed_percent_tolerance(value).is_none())
+        }) {
             out.rejected += 1;
             continue;
         }
@@ -258,10 +282,15 @@ pub fn review_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
                     out.rejected += 1;
                     continue;
                 }
+                let tolerance = if official {
+                    pct.and_then(displayed_percent_tolerance).unwrap_or(0.0)
+                } else {
+                    1.0
+                };
                 let mismatch = obs
                     .percentage()
                     .zip(pv)
-                    .is_some_and(|(a, b)| (a - b).abs() > 1.0);
+                    .is_some_and(|(a, b)| (a - b).abs() > tolerance);
                 AttendanceEvidence::Counts {
                     observed: obs,
                     portal_percent: pv,
@@ -269,7 +298,11 @@ pub fn review_table(rows: &[Vec<String>]) -> Result<Review, ImportError> {
                 }
             }
             _ => match pv {
-                Some(p) => AttendanceEvidence::PercentOnly(p),
+                Some(p) if !official => AttendanceEvidence::PercentOnly(p),
+                Some(_) => {
+                    out.rejected += 1;
+                    continue;
+                }
                 None => {
                     out.rejected += 1;
                     continue;
@@ -395,6 +428,43 @@ mod tests {
         let y = review_pasted_tsv("Subject\tTotal\tPresent\tAbsent\nNetworks\t25\t19\t8").unwrap();
         assert!(y.rows.is_empty());
         assert_eq!(y.rejected, 1);
+    }
+    #[test]
+    fn official_counts_use_visible_present_and_precision_matched_percentages() {
+        let grid = |rows: &[&[&str]]| {
+            rows.iter()
+                .map(|row| row.iter().map(|v| (*v).to_owned()).collect())
+                .collect::<Vec<Vec<String>>>()
+        };
+        assert_eq!(
+            review_official_table(&grid(&[
+                &["Subject", "Total", "Absent"],
+                &["Synthetic subject", "20", "4"],
+            ])),
+            Err(ImportError::NoRecognizedHeader)
+        );
+        assert_eq!(
+            review_official_table(&grid(&[
+                &["Subject", "Attendance %"],
+                &["Synthetic subject", "80%"],
+            ])),
+            Err(ImportError::NoRecognizedHeader)
+        );
+        let report = review_official_table(&grid(&[
+            &["Subject", "Present", "Total", "Attendance %"],
+            &["Synthetic incorrect precision", "8", "10", "79.9%"],
+            &["Synthetic correctly rounded", "9", "13", "69.23%"],
+            &["Synthetic observed zero", "0", "7", "0%"],
+            &["Synthetic missing counts", "", "", "25%"],
+        ]))
+        .unwrap();
+        assert_eq!((report.rows.len(), report.rejected), (3, 1));
+        let mismatch = |x: &Draft| {
+            matches!(x.evidence, AttendanceEvidence::Counts { percent_mismatch: true, .. })
+        };
+        assert!(mismatch(&report.rows[0]));
+        assert!(!mismatch(&report.rows[1]));
+        assert!(!mismatch(&report.rows[2]));
     }
     #[test]
     fn no_best_effort_numbers_from_invalid_table_cells() {

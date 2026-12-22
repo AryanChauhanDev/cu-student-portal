@@ -276,3 +276,39 @@ fn cancel_lock_and_activity_teardown_leave_no_rows_or_alias() {
         .is_err());
     assert!(snapshot(temp.path(), A).is_none());
 }
+
+#[test]
+fn withheld_absent_only_and_real_zero_of_zero_do_not_generate_a_percentage() {
+    let temp = FixtureDir::new();
+    let root = temp.path();
+    let mut review = AttendanceReviewSession::new();
+    let payload = |columns: &[&str], values: &[&str]| {
+        serde_json::json!({
+            "ok": true,
+            "origin": ORIGIN,
+            "studentUid": A,
+            "tables": [{"headers": columns, "rows": [values]}],
+            "truncated": false,
+            "rejectedRows": 0
+        })
+        .to_string()
+    };
+    let absent_only = payload(
+        &["Subject", "Total", "Absent"],
+        &["Synthetic subject", "14", "1"],
+    );
+    assert!(review.begin(&absent_only, ORIGIN, REV).is_err());
+    assert!(existing_binding(root, A).unwrap().is_none());
+
+    let zero = payload(
+        &["Subject", "Present", "Total"],
+        &["Synthetic subject", "0", "0"],
+    );
+    assert_eq!(review.begin(&zero, ORIGIN, REV).unwrap().rows[0].2, 0);
+    assert_eq!(review.confirm(&zero, ORIGIN, REV, root, FIRST).unwrap().saved, 1);
+    assert_eq!(
+        snapshot(root, A).unwrap().0,
+        vec![("Synthetic subject".to_owned(), 0, 0)]
+    );
+    assert_eq!(cu_portal::academics::Attendance::new(0, 0).unwrap().percentage(), None);
+}

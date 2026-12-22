@@ -1,6 +1,6 @@
 //! Durable section-specific storage for verified CUIMS academic records. A read,
 //! an unavailable field or a staged row is not itself evidence of a successful save.
-use crate::attendance_review::{review_table, AttendanceEvidence};
+use crate::attendance_review::{review_official_table, AttendanceEvidence};
 use crate::sync::{
     Capture, Context, OfficialStore, Record, Section, StudentScope, Subject, VisibleRow,
 };
@@ -12,10 +12,10 @@ use std::path::Path;
 /// Android WebView before invoking this. Never feed pasted/untrusted rows here.
 /// A percent-only row is useful for manual review, not verified attendance counts.
 pub fn capture_visible_attendance(context: Context, grid: &[Vec<String>]) -> (Context, Capture) {
-    let Ok(parsed) = review_table(grid) else {
+    let Ok(parsed) = review_official_table(grid) else {
         return (context, Capture::UncertainPage);
     };
-    let mut rejected = parsed.rejected;
+    let mut rejected = parsed.rejected + parsed.duplicate_rows;
     let mut rows = Vec::with_capacity(parsed.rows.len());
     for row in parsed.rows {
         let AttendanceEvidence::Counts {

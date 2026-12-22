@@ -117,7 +117,7 @@ def main():
         case("reordered_columns", fixture(table((("15", "X101", "Valid Course", "12", "NOT_FOR_CAPTURE"),),
              headers=("Total Classes Conducted", "Subject Code", "Course Name", "Lectures Attended", "Private Data"))),
              ok(rows=[["Valid Course", "X101", "12", "15"]], headers=["Subject","Course Code","Present","Total"]))
-        case("combined_code_derived_attendance", fixture(table((("SYN101: Algorithms", "20", "4", "80%"),),
+        case("combined_code_and_raw_absent_observations", fixture(table((("SYN101: Algorithms", "20", "4", "80%"),),
              headers=("Subject Code and Name","Total Classes Conducted","Absent Lectures","Attendance (%)"))),
              ok(rows=[["Algorithms","SYN101","20","4","80%"]], headers=["Subject","Course Code","Total","Absent","Attendance %"]))
         case("percent_only_not_fabricated_counts", fixture(table((("Synthetic Course", "0%"),),

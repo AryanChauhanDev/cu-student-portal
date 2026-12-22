@@ -32,69 +32,15 @@ preserved historical Kotlin application. It is not an official university app.
   fields stay unavailable. Guarded data clearing, encrypted preservation export
   and PIN/biometric controls remain. See the [CUIMS-only policy](rust-app/docs/CUIMS_ONLY.md).
 
-## Previously verified premium UI preview
+## Application preview
 
-The earlier premium preview retains the familiar CU layout with compact
-academic overview, real attendance rings and target markers, a time-first
-timetable, a complete course-name chart key, direct semester selection, and
-purpose-specific campus tools. Navigation and original interface icons stay
-consistent, with stationary tap targets and reduced-motion support. Optional, original code-designed click
-sounds can be enabled in Settings; the system mute and accessibility settings
-remain in control. The published v1.8 APK is unchanged.
+The CUIMS-only version uses a single official login entry and displays reviewed
+CUIMS records without manual academic inputs. The current preview screenshots
+will be added after exact-source verification.
 
-The following historical gallery was generated from the previous premium development renderer using
-**synthetic sample data** in desktop Chromium at handset widths (390 or 411 px).
-These are not physical Android screenshots or a live CUIMS session.
-
-<p align="center">
-  <a href="rust-app/docs/ui-premium/login.png"><img src="rust-app/docs/ui-premium/login.png" alt="Login — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/home.png"><img src="rust-app/docs/ui-premium/home.png" alt="Home — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/timetable.png"><img src="rust-app/docs/ui-premium/timetable.png" alt="Timetable — synthetic redesigned preview" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/ui-premium/marks.png"><img src="rust-app/docs/ui-premium/marks.png" alt="Marks — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/results.png"><img src="rust-app/docs/ui-premium/results.png" alt="Results — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/prediction.png"><img src="rust-app/docs/ui-premium/prediction.png" alt="Prediction — synthetic redesigned preview" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/ui-premium/subject-1.png"><img src="rust-app/docs/ui-premium/subject-1.png" alt="Subject details — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/forecast.png"><img src="rust-app/docs/ui-premium/forecast.png" alt="Forecast — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/scenario.png"><img src="rust-app/docs/ui-premium/scenario.png" alt="Attendance what-if — synthetic redesigned preview" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/ui-premium/messages.png"><img src="rust-app/docs/ui-premium/messages.png" alt="Messages — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/datesheet.png"><img src="rust-app/docs/ui-premium/datesheet.png" alt="Date Sheet — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/leaves.png"><img src="rust-app/docs/ui-premium/leaves.png" alt="Leaves — synthetic redesigned preview" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/ui-premium/notices.png"><img src="rust-app/docs/ui-premium/notices.png" alt="Notices — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/fees.png"><img src="rust-app/docs/ui-premium/fees.png" alt="Fees — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/hostel.png"><img src="rust-app/docs/ui-premium/hostel.png" alt="Hostel &amp; Mess — synthetic redesigned preview" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/ui-premium/idcard.png"><img src="rust-app/docs/ui-premium/idcard.png" alt="ID Card — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/more.png"><img src="rust-app/docs/ui-premium/more.png" alt="More — synthetic redesigned preview" width="195" /></a>
-  <a href="rust-app/docs/ui-premium/settings.png"><img src="rust-app/docs/ui-premium/settings.png" alt="Settings — synthetic redesigned preview" width="195" /></a>
-</p>
-
-The new CUIMS-only rendering will be separately verified. The [first redesigned preview screenshots](rust-app/docs/ui-preview) remain archived for comparison.
-
-## Published v1.8 app screenshots
-
-These are actual renders of the new Rust preview using synthetic sample records
-in a desktop browser at a mobile-sized viewport. They illustrate the UI used
-by v1.8; they are not physical Android screenshots or live CUIMS records.
-Select any screenshot to open it at full size.
-
-<p align="center">
-  <a href="rust-app/docs/screenshots/login.png"><img src="rust-app/docs/screenshots/login.png" alt="Rust preview CUIMS login" width="195" /></a>
-  <a href="rust-app/docs/screenshots/home.png"><img src="rust-app/docs/screenshots/home.png" alt="Rust preview Home and attendance" width="195" /></a>
-  <a href="rust-app/docs/screenshots/timetable.png"><img src="rust-app/docs/screenshots/timetable.png" alt="Rust preview Timetable" width="195" /></a>
-</p>
-<p align="center">
-  <a href="rust-app/docs/screenshots/marks.png"><img src="rust-app/docs/screenshots/marks.png" alt="Rust preview Marks radar" width="195" /></a>
-  <a href="rust-app/docs/screenshots/result.png"><img src="rust-app/docs/screenshots/result.png" alt="Rust preview semester results" width="195" /></a>
-</p>
+The [previous premium preview](rust-app/docs/ui-premium) and [published v1.8 screenshots](rust-app/docs/screenshots)
+remain available as historical synthetic UI references, rather than an oversized
+README gallery.
 
 ## Languages and architecture
 

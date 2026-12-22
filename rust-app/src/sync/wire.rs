@@ -4,7 +4,7 @@
 use super::{
     parse_profile_labels, parse_structured_table, Capture, Context, OfficialOrigin, Section,
 };
-use crate::attendance_review::{review_table, AttendanceEvidence};
+use crate::attendance_review::{review_official_table, AttendanceEvidence};
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -171,10 +171,10 @@ fn parse_validated_preview(
 }
 
 fn attendance_preview(grid: &[Vec<String>]) -> Capture {
-    let Ok(reviewed) = review_table(grid) else {
+    let Ok(reviewed) = review_official_table(grid) else {
         return Capture::UncertainPage;
     };
-    let mut rejected_rows = reviewed.rejected;
+    let mut rejected_rows = reviewed.rejected + reviewed.duplicate_rows;
     let mut rows = Vec::with_capacity(reviewed.rows.len());
     for draft in reviewed.rows {
         let AttendanceEvidence::Counts {

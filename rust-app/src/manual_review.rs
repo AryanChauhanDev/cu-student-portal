@@ -3,7 +3,7 @@
 //! exactly (including withheld rows, column order and section). The Android
 //! host also binds the top-level URL/generation and the active official WebView.
 use crate::account_alias::bind_confirmed;
-use crate::attendance_review::{review_table, AttendanceEvidence};
+use crate::attendance_review::{review_official_table, AttendanceEvidence};
 use crate::sync::OfficialOrigin;
 use cu_store::{AttendanceInput, ScopedStore};
 use serde::Deserialize;
@@ -109,7 +109,7 @@ fn normalize_payload(json: &str, origin: &str) -> Result<(Snapshot, ReviewSummar
     }
     if !seen.contains("Subject")
         || !seen.contains("Total")
-        || !(seen.contains("Present") || seen.contains("Absent"))
+        || !seen.contains("Present")
     {
         return Err(bad);
     }
@@ -127,7 +127,7 @@ fn normalize_payload(json: &str, origin: &str) -> Result<(Snapshot, ReviewSummar
         }
         grid.push(row.clone());
     }
-    let report = review_table(&grid).map_err(|_| ReviewError::Unavailable)?;
+    let report = review_official_table(&grid).map_err(|_| ReviewError::Unavailable)?;
     let mut withheld = wire.rejected_rows + report.rejected + report.duplicate_rows;
     let mut rows = Vec::with_capacity(report.rows.len());
     let mut keys = BTreeSet::new();
