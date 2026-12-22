@@ -69,6 +69,8 @@ final class PortalSections {
     private static final int MAX_IDENTITY_RECHECKS = 4;
     private static final int MAX_IDENTITY_WIRE = 1024;
     private static final long IDENTITY_RECHECK_MILLIS = 500L;
+    private static final long LOGIN_RECHECK_MILLIS = 2_500L;
+    private static final long LOGIN_RECHECK_WINDOW_MILLIS = 2 * 60_000L;
     private final Activity activity;
     private final Handler ui;
     private final ExecutorService worker;
@@ -86,6 +88,7 @@ final class PortalSections {
     private boolean retired;
     private boolean overlayShown;
     private boolean loginPreviewArmed;
+    private long loginRecheckDeadline;
     private Document loginProbeDocument;
     private Flow flow;
 
@@ -112,7 +115,7 @@ final class PortalSections {
         asset = packagedAsset;
         // Only called when the user opens CUIMS through native Login or Sync.
         // One foreground handoff per visit. No background collection or rearm.
-        loginPreviewArmed = packagedAsset != null;
+        if (packagedAsset != null) armLoginPreview();
     }
 
     View controls() {
@@ -253,6 +256,14 @@ final class PortalSections {
         }
     }
 
+    void finished(WebView view, String url) {
+        // Not a synthetic commit: only reconsider the same already committed
+        // page if an earlier callback could not start its read-only probe.
+        if (view == pane && url != null && url.equals(committedUrl) && url.equals(view.getUrl())) {
+            queueLoginPreview();
+        }
+    }
+
     void historyMoved(WebView view, String url, boolean reload) {
         if (view != pane || url == null || (url.equals(committedUrl) && !reload)) return;
         if (plannedGet != null && plannedGet.equals(url)) return; // Wait for onPageCommitVisible.
@@ -326,14 +337,20 @@ final class PortalSections {
                 || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) return;
         // This foreground user gesture authorizes one new verified Sync, never
         // a bare read-only preview. Earlier callbacks are no longer current.
-        loginPreviewArmed = true;
-        loginProbeDocument = null;
+        armLoginPreview();
         refresh("Checking the current CUIMS student account before sync.");
         queueLoginPreview();
     }
 
+    private void armLoginPreview() {
+        loginPreviewArmed = true;
+        loginRecheckDeadline = SystemClock.elapsedRealtime() + LOGIN_RECHECK_WINDOW_MILLIS;
+        loginProbeDocument = null;
+    }
+
     private void disarmLoginPreview() {
         loginPreviewArmed = false;
+        loginRecheckDeadline = 0;
         loginProbeDocument = null;
     }
 
@@ -365,8 +382,18 @@ final class PortalSections {
             } else if (pendingIdentity(parsed)) {
                 refresh("CUIMS did not show a Student UID yet. Open your CUIMS profile, then tap Sync now. Nothing was saved.");
             } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "sign_in".equals(parsed.opt("error"))) {
-                // No polling a login form. Wait for the next document commit.
-                refresh("Complete sign-in on CUIMS. Sync starts after the app verifies your student account.");
+                // CUIMS may change an authenticated dashboard in place:
+                // the fixed identity classifier never reads credential values,
+                // submits a form or requests the network. Continue to wait on
+                // the same committed foreground document only for this window.
+                if (loginRecheckDeadline - SystemClock.elapsedRealtime() >= LOGIN_RECHECK_MILLIS) {
+                    refresh("Complete sign-in on CUIMS. Sync starts after the app verifies your student account.");
+                    ui.postDelayed(() -> {
+                        if (SystemClock.elapsedRealtime() <= loginRecheckDeadline) probeLogin(doc, 0);
+                    }, LOGIN_RECHECK_MILLIS);
+                } else {
+                    refresh("Complete sign-in on CUIMS. Tap Sync now if the dashboard does not start sync automatically.");
+                }
             } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "ambiguous_student_uid".equals(parsed.opt("error"))) {
                 disarmLoginPreview();
                 refresh("CUIMS showed conflicting student IDs. Nothing was saved.");

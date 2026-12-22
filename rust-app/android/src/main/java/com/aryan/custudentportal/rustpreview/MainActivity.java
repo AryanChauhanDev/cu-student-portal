@@ -1813,6 +1813,11 @@ public final class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageFinished(WebView view, String url) {
+            if (portal == view) portalSections.finished(view, url);
+        }
+
+        @Override
         public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
             if (portal == view) portalSections.historyMoved(view, url, reload);
             if (portal == view && reviewGate.historyMoved(view, url, reload)) {
