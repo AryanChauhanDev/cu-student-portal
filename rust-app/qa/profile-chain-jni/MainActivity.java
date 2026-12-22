@@ -54,6 +54,20 @@ public final class MainActivity {
         h=begin(root);
         check(nativeAutoSectionStage(h,"attendance",attendance(),ORIGIN,root,10)==5,"legacy API cannot process chain data");
         check(nativeAutoSectionStageAt(h,"attendance",attendance(),ORIGIN,PROFILE,root,10)==5,"legacy mixing invalidates chain");nativeEndSectionSession(h);
+        h=begin(root);
+        check(nativeAutoSectionStageAt(h,"attendance","{\"ok\":false,\"error\":\"wrong_section\"}",ORIGIN,PROFILE,root,10)==3,"prepare link terminal test");
+        check(nativeSectionLinkAt(h,"attendance","{\"ok\":false,\"error\":\"section_unavailable\"}",ORIGIN,PROFILE,root,10)==null,"ordinary absent link stays null");
+        String wrongLink=link.replace("\"identityStatus\":\"not-visible\"", "\"identityStatus\":\"observed-unqualified\",\"observedUid\":\"OTHER002\"");
+        check("!account-boundary".equals(nativeSectionLinkAt(h,"attendance",wrongLink,ORIGIN,PROFILE,root,10)),"wrong observed UID gives terminal signal not absent link");
+        check("!account-boundary".equals(nativeSectionLinkAt(h,"attendance",link,ORIGIN,PROFILE,root,10)),"corrected replay stays terminal");
+        nativeEndSectionSession(h);
+        check("!account-boundary".equals(nativeSectionLinkAt(h,"attendance",link,ORIGIN,PROFILE,root,10)),"closed session gives terminal signal");
+        h=nativeNewSectionSession();
+        check("!account-boundary".equals(nativeSectionLinkAt(h,"attendance",link,ORIGIN,PROFILE,root,10)),"missing chain gives terminal signal");
+        nativeEndSectionSession(h);
+        h=begin(root);
+        check("!account-boundary".equals(nativeSectionLinkAt(h,"attendance",null,ORIGIN,PROFILE,root,10)),"malformed JNI input gives terminal signal");
+        check(nativeAutoSummary(h)==null,"malformed link input invalidates session");nativeEndSectionSession(h);
         check(new java.io.File(root).list().length==0,"all route/stage/proof calls created no account or DB");
         System.out.println("Profile-chain production JNI: "+passed+" synthetic assertions passed; no live Android/CUIMS proof.");
     }

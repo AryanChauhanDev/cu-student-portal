@@ -284,3 +284,29 @@ fn profile_chain_unqualified_foreign_malformed_or_mixed_uid_is_terminal() {
         assert!(!chain.alive);root.empty();
     }
 }
+
+#[test]
+fn profile_chain_link_terminal_outcome_is_not_an_absent_optional_link() {
+    let root=Root::new();let now=Instant::now();let mut chain=started(&root,now);
+    chain.stage(Section::Attendance,r#"{"ok":false,"error":"wrong_section"}"#,ORIGIN,ANCHOR,10,now);
+    assert!(matches!(chain.link_outcome(Section::Attendance,r#"{"ok":false,"error":"section_unavailable"}"#,ORIGIN,ANCHOR,10,now),LinkOutcome::Unavailable));
+    assert!(chain.alive);
+    let wrong=unqualified(&link(Section::Attendance),"OTHER002");
+    assert!(matches!(chain.link_outcome(Section::Attendance,&wrong,ORIGIN,ANCHOR,10,now),LinkOutcome::AccountBoundary));
+    assert!(matches!(chain.link_outcome(Section::Attendance,&link(Section::Attendance),ORIGIN,ANCHOR,10,now),LinkOutcome::AccountBoundary));
+    assert!(chain.positive.is_empty()&&chain.pending.is_empty());root.empty();
+    assert!(!LINK_ACCOUNT_BOUNDARY.starts_with('/'));
+}
+#[test]
+fn profile_chain_link_outcome_preserves_valid_get_and_signin_stale_boundaries() {
+    let now=Instant::now();
+    let root=Root::new();let mut chain=started(&root,now);
+    chain.stage(Section::Attendance,r#"{"ok":false,"error":"wrong_section"}"#,ORIGIN,ANCHOR,10,now);
+    assert!(matches!(chain.link_outcome(Section::Attendance,&link(Section::Attendance),ORIGIN,ANCHOR,10,now),LinkOutcome::Path(ref path) if path==route(Section::Attendance)));
+    root.empty();
+    for (wire,epoch) in [(r#"{"ok":false,"error":"sign_in"}"#.to_owned(),10),(link(Section::Attendance),9)] {
+        let root=Root::new();let mut chain=started(&root,now);
+        chain.stage(Section::Attendance,r#"{"ok":false,"error":"wrong_section"}"#,ORIGIN,ANCHOR,10,now);
+        assert!(matches!(chain.link_outcome(Section::Attendance,&wire,ORIGIN,ANCHOR,epoch,now),LinkOutcome::AccountBoundary));root.empty();
+    }
+}

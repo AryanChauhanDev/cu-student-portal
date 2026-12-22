@@ -7,6 +7,9 @@ import java.net.URISyntaxException;
  * serialized by the Activity adapter. This class creates no WebView, network
  * client, web-to-native bridge, timers or private files. */
 final class OfficialSectionController {
+    // Native-only terminal result. It is never a URL and must not be treated
+    // like an ordinary missing section link, which may safely be skipped.
+    static final String TERMINAL_ACCOUNT_BOUNDARY = "!account-boundary";
     enum Section {
         PROFILE("profile"), ATTENDANCE("attendance"), TIMETABLE("timetable"),
         MARKS("marks"), SYLLABUS("syllabus"), RESULT("result"), DATE_SHEET("date-sheet"),
@@ -194,6 +197,7 @@ final class OfficialSectionController {
         if (phase!=Phase.AUTO_LINK || !matches(callback,committed)) return null;
         active=null;
         String path=wireAvailable(wire) ? nativeAccess.approveGetPath(callback,wire) : null;
+        if (TERMINAL_ACCOUNT_BOUNDARY.equals(path)) { cancel(); return null; }
         if (!plainRelativePath(path) || path.equals(committed.path)) return advance(committed);
         awaitedPath=path;
         autoDocument=committed;

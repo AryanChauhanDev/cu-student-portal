@@ -10,6 +10,15 @@ use crate::{
 };
 use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}, time::{Duration, Instant}};
 
+/// This reserved non-path value is emitted only by trusted native transport;
+/// observed page routes can never produce it. Android must cancel immediately.
+pub(crate) const LINK_ACCOUNT_BOUNDARY: &str = "!account-boundary";
+pub(crate) enum LinkOutcome {
+    Path(String),
+    Unavailable,
+    AccountBoundary,
+}
+
 pub(crate) struct ProfileChain {
     origin: String,
     root: PathBuf,
@@ -124,6 +133,13 @@ impl ProfileChain {
         if route.eq_ignore_ascii_case(path) {return None;}
         self.next_get=Some((section,route.clone()));
         Some(route)
+    }
+    /// Preserve terminal account/navigation failures across the String JNI
+    /// adapter. `None` alone cannot distinguish them from an absent menu link.
+    pub(crate) fn link_outcome(&mut self,section:Section,raw:&str,origin:&str,path:&str,epoch:u64,now:Instant)->LinkOutcome {
+        let route = self.link(section,raw,origin,path,epoch,now);
+        if !self.alive { LinkOutcome::AccountBoundary }
+        else { route.map_or(LinkOutcome::Unavailable, LinkOutcome::Path) }
     }
     pub(crate) fn return_path(&mut self,origin:&str,path:&str,epoch:u64,now:Instant)->Option<String> {
         if !self.same_document(origin,path,epoch,now) || self.returning || self.returned || self.next_get.is_some()

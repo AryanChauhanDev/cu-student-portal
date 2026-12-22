@@ -375,15 +375,22 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     mut env: JNIEnv, _: JClass, h: jlong, key: JString, wire: JString,
     origin: JString, path: JString, _unused_root: JString, g: jlong,
 ) -> jstring {
-    let Some(state)=session(h) else {return std::ptr::null_mut();};
-    let Ok(mut s)=state.lock() else {return std::ptr::null_mut();};
+    use crate::profile_chain::{LinkOutcome, LINK_ACCOUNT_BOUNDARY};
+    let Some(state)=session(h) else {return doc(&env,LINK_ACCOUNT_BOUNDARY);};
+    let Ok(mut s)=state.lock() else {return doc(&env,LINK_ACCOUNT_BOUNDARY);};
     let (Some(section),Some(origin),Some(path),Some(wire),Ok(epoch))=(
         string(&mut env,&key,28).and_then(|key|named(&key)),string(&mut env,&origin,64),
         string(&mut env,&path,1024),string(&mut env,&wire,4096),u64::try_from(g))
-        else {s.invalidate();return std::ptr::null_mut();};
-    s.profile_chain.as_mut().and_then(|chain|chain.link(section,&wire,&origin,&path,epoch,Instant::now()))
-        .map(|path|doc(&env,&path)).unwrap_or(std::ptr::null_mut())
+        else {s.invalidate();return doc(&env,LINK_ACCOUNT_BOUNDARY);};
+    let outcome=s.profile_chain.as_mut().map_or(LinkOutcome::AccountBoundary,
+        |chain|chain.link_outcome(section,&wire,&origin,&path,epoch,Instant::now()));
+    match outcome {
+        LinkOutcome::Path(path) => doc(&env,&path),
+        LinkOutcome::Unavailable => std::ptr::null_mut(),
+        LinkOutcome::AccountBoundary => doc(&env,LINK_ACCOUNT_BOUNDARY),
+    }
 }
+
 #[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeProfileReturnPath(
     mut env: JNIEnv, _: JClass, h: jlong, origin: JString, path: JString, g: jlong,

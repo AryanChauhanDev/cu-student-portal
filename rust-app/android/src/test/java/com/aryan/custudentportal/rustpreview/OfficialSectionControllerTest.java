@@ -258,6 +258,34 @@ final class OfficialSectionControllerTest {
         }
     }
 
+    private static void terminalNativeLinkRejectionStopsInsteadOfSkipping() {
+        Native nativeAccess=new Native();
+        nativeAccess.read=Read.NEED_LINK;
+        nativeAccess.route=OfficialSectionController.TERMINAL_ACCOUNT_BOUNDARY;
+        OfficialSectionController gate=new OfficialSectionController(nativeAccess);
+        Document current=document(1,"/Student/frmStudentProfile.aspx");
+        Step step=gate.beginAuto(current);
+        step=gate.didAutoRead(step.read,current,"visible-profile");
+        Ticket link=step.read;
+        int before=nativeAccess.invalidations;
+        require(link.task==Task.AUTO_LINK);
+        require(gate.didFindGet(link,current,"wrong-account-link")==null);
+        require(nativeAccess.invalidations>before && nativeAccess.staged==1);
+        require(gate.readyFlow(current)==0 && nativeAccess.saves==0);
+        require(gate.didFindGet(link,current,"later-correct-link")==null);
+        require(gate.didCommitGet(document(2,"/student/attendance"))==null);
+
+        // A genuine unavailable link retains the intentional partial-section
+        // behavior. It is not conflated with a failed account boundary.
+        nativeAccess=new Native();nativeAccess.read=Read.NEED_LINK;nativeAccess.route=null;
+        gate=new OfficialSectionController(nativeAccess);
+        step=gate.beginAuto(current);
+        step=gate.didAutoRead(step.read,current,"unavailable-profile-data");
+        Step next=gate.didFindGet(step.read,current,"no-link");
+        require(next!=null && next.read!=null && next.read.section==Section.ATTENDANCE
+                && next.safeGetUrl==null && !next.ready && nativeAccess.saves==0);
+    }
+
     public static void main(String... args) {
         officialForegroundOnly();
         manualRequiresFreshSeparateExplicitConfirmation();
@@ -270,6 +298,7 @@ final class OfficialSectionControllerTest {
         profileReturnNeedsFreshExactCommitAndDoesNotReadOrSave();
         profileReturnRejectsStaleForgedAndUnexpectedDestinations();
         directProfileProtocolSelectionIsNarrowAndStillNeedsNative();
-        System.out.println("11 Java official-section controller fixture groups passed");
+        terminalNativeLinkRejectionStopsInsteadOfSkipping();
+        System.out.println("12 Java official-section controller fixture groups passed");
     }
 }

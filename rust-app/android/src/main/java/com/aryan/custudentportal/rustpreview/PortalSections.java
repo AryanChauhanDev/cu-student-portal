@@ -757,6 +757,12 @@ final class PortalSections {
                 reply.identityMissing = reply.read == Read.WRONG_ACCOUNT && missingIdentity(wire);
                 break;
             case AUTO_LINK:
+                if (current.profileChain && canonical == null) {
+                    // Missing native-document path cannot be downgraded to an
+                    // optional unavailable link in the provisional chain.
+                    reply.path = OfficialSectionController.TERMINAL_ACCOUNT_BOUNDARY;
+                    break;
+                }
                 if (canonical != null) reply.path = current.profileChain
                         ? backend.approveLinkAt(current.handle, ticket.section.key, bounded, ticket.origin(), canonical, root, ticket.documentEpoch())
                         : backend.approveLink(current.handle, ticket.section.key, bounded, ticket.origin(), canonical, root, ticket.documentEpoch());
@@ -772,6 +778,13 @@ final class PortalSections {
         if (!live(current, doc) || !current.controller.isPending(ticket, doc)) return;
         if (reply.blocked || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
             cancel("Private section work stopped. No new save was authorized after the device check.");
+            return;
+        }
+        if (OfficialSectionController.TERMINAL_ACCOUNT_BOUNDARY.equals(reply.path)) {
+            // A native identity/chain rejection is terminal. Do not let the
+            // section controller mistake it for an unavailable optional link
+            // and schedule any further academic page reads or navigation.
+            cancel("CUIMS could not confirm the same student account. Nothing was saved.");
             return;
         }
         current.reply = reply;
