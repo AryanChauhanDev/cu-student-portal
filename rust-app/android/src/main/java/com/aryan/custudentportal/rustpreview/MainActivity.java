@@ -1457,13 +1457,13 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        reviewButton = toolbarButton(actions, "Review visible attendance", new View.OnClickListener() {
+        reviewButton = toolbarButton(actions, "Review attendance", "Review visible attendance", false, new View.OnClickListener() {
             @Override public void onClick(View view) { reviewAttendance(); }
         });
-        confirmButton = toolbarButton(actions, "Save reviewed rows", new View.OnClickListener() {
+        confirmButton = toolbarButton(actions, "Save locally", "Save reviewed rows on this device", true, new View.OnClickListener() {
             @Override public void onClick(View view) { confirmAttendance(); }
         });
-        cancelButton = toolbarButton(actions, "Cancel / return", new View.OnClickListener() {
+        cancelButton = toolbarButton(actions, "Close review", "Close attendance review and return", false, new View.OnClickListener() {
             @Override public void onClick(View view) { cancelAttendance(); }
         });
         controls.addView(actions, new LinearLayout.LayoutParams(
@@ -1490,10 +1490,12 @@ public final class MainActivity extends Activity {
         return page;
     }
 
-    private Button toolbarButton(LinearLayout group, String title, View.OnClickListener listener) {
+    private Button toolbarButton(LinearLayout group, String title, String description,
+                                 boolean emphasis, View.OnClickListener listener) {
         Button button = new Button(this);
         button.setText(title);
-        UiChrome.button(button, UiChrome.dialogDark(this), "Save reviewed rows".equals(title));
+        button.setContentDescription(description);
+        UiChrome.button(button, UiChrome.dialogDark(this), emphasis);
         button.setSoundEffectsEnabled(false); // Never add cues around the official sign-in pane.
         button.setOnClickListener(listener);
         group.addView(button, UiChrome.actionSlot(group));

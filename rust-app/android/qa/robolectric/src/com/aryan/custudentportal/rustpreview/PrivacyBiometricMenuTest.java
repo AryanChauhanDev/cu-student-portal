@@ -11,6 +11,7 @@ import android.view.WindowManager;
 import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.ListAdapter;
+import android.widget.TextView;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -159,10 +160,29 @@ public class PrivacyBiometricMenuTest {
         }
         return null;
     }
+    private static TextView pinLabel(View node,int editId) {
+        if (node instanceof TextView && !(node instanceof EditText) && node.getLabelFor()==editId)
+            return (TextView)node;
+        if (node instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)node;
+            for (int i=0;i<group.getChildCount();i++) {
+                TextView label=pinLabel(group.getChildAt(i),editId);
+                if (label!=null) return label;
+            }
+        }
+        return null;
+    }
+
     private static void confirmWithSyntheticAppPin(AlertDialog pane) {
         EditText edit=pinField(pane.getWindow().getDecorView());
         assertNotNull("Preference must request the current local app PIN",edit);
-        assertEquals("Current PIN",edit.getHint().toString());
+        TextView label=pinLabel(pane.getWindow().getDecorView(),edit.getId());
+        assertNotNull("Persistent label identifies the sensitive field",label);
+        assertEquals("Current PIN",label.getText().toString());
+        assertEquals("4–6 digits",edit.getHint().toString());
+        assertEquals(android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+                edit.getInputType() & android.text.InputType.TYPE_MASK_VARIATION);
+        assertFalse("Do not persist a PIN in view state",edit.isSaveEnabled());
         edit.setText(PIN);
         pane.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         idle();

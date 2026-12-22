@@ -264,15 +264,17 @@ final class NativePinPrompt {
         content.setOrientation(LinearLayout.VERTICAL);
         int pad=UiChrome.dp(activity,24);
         content.setPadding(pad,UiChrome.dp(activity,8),pad,UiChrome.dp(activity,12));
-        TextView description=new TextView(activity);
-        description.setText(details);
-        UiChrome.text(description,UiChrome.dialogDark(activity),false);
-        content.addView(description);
+        boolean dark=UiChrome.dialogDark(activity);
+        content.addView(UiChrome.scopeNote(activity,dark,"On-device lock",details));
         EditText[] fields=new EditText[labels.length];
         for (int i=0;i<labels.length;i++) {
             EditText field=new EditText(activity);
-            field.setHint(labels[i]); field.setContentDescription(labels[i]); field.setSingleLine(true);
-            field.setMinHeight(UiChrome.dp(activity,48));
+            field.setId(View.generateViewId());
+            TextView label=UiChrome.fieldLabel(activity,dark,labels[i]);
+            label.setLabelFor(field.getId());
+            content.addView(label);
+            field.setHint("4–6 digits"); field.setSingleLine(true);
+            UiChrome.input(field,dark);
             field.setSoundEffectsEnabled(false);
             field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
             field.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
@@ -285,8 +287,15 @@ final class NativePinPrompt {
         TextView error=new TextView(activity);
         error.setTextColor(UiChrome.dialogDark(activity) ? 0xffffa5b5 : 0xff9c1833);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        error.setPadding(0,UiChrome.dp(activity,6),0,0);
         content.addView(error);
-        AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle(title).setView(content)
+        android.widget.ScrollView scroll=new android.widget.ScrollView(activity);
+        scroll.setSaveEnabled(false);
+        scroll.setSaveFromParentEnabled(false);
+        scroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        scroll.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        scroll.addView(content);
+        AlertDialog.Builder b=new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
             .setPositiveButton("Continue",null).setNegativeButton("Cancel",null);
         if (skip) b.setNeutralButton("Keep device verification only",null);
         AlertDialog dialog=b.create();

@@ -105,7 +105,8 @@ fn full_save_requires_confirmed_nonempty_row_count_without_withheld() {
     let page = outcome_html("saved", 2, 2, 0);
     closed_document(&page);
     assert!(page.contains("Attendance saved"));
-    assert!(page.contains("Confirmed local save: 2 of 2"));
+    assert!(page.contains("Confirmed local save: 2 of 2 reviewed rows."));
+    assert!(page.contains("class=\"receipt-count\" aria-hidden=\"true\""));
     for (kind, s, o, w) in [
         ("saved", 0, 0, 0),
         ("saved", 1, 2, 0),
@@ -152,7 +153,8 @@ fn failure_and_cancellation_never_become_save_receipts() {
 #[test]
 fn first_save_explains_device_account_binding_before_confirmation() {
     let page = review_html(&[row("Geometry", "EX-1", 1, 2)], 0);
-    assert!(page.contains("Nothing has been saved from this review."));
+    assert!(page.contains("Preview only. Nothing has been saved from this review."));
+    assert!(!page.contains("class=\"receipt-count\""));
     assert!(page.contains("The first time you save, this preview becomes linked to the student currently shown in CUIMS on this device."));
     assert!(page.contains("Records from other student accounts are never merged."));
 }

@@ -44,6 +44,16 @@ def main():
                 expect(page.get_by_role("heading",name="Synthetic Math <Lab> & Systems",exact=True)).to_be_visible()
                 expect(page.get_by_role("listitem")).to_have_count(2)
                 expect(page.get_by_text("No classes held; percentage unavailable.",exact=True)).to_be_visible()
+                expect(page.get_by_text("Preview only. Nothing has been saved from this review.",exact=True)).to_be_visible()
+                expect(page.locator(".receipt-count")).to_have_count(0)
+                course_heading=page.get_by_role("heading",name="Course attendance",exact=True)
+                assert course_heading.bounding_box()["y"] < 430, "Reviewable rows should be near the top"
+                assert page.locator(".summary").evaluate("(node) => getComputedStyle(node).transform")=="none"
+            elif fixture in ("saved","partial"):
+                expect(page.locator(".receipt-count")).to_have_attribute("aria-hidden","true")
+                expect(page.get_by_role("status")).to_contain_text("Confirmed local save:")
+            else:
+                expect(page.locator(".receipt-count")).to_have_count(0)
             if args.screenshots is not None:
                 args.screenshots.mkdir(exist_ok=True,parents=True)
                 page.screenshot(path=args.screenshots/(fixture+".png"),full_page=True)

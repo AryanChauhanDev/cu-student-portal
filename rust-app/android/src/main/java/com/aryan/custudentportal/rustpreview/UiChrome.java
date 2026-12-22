@@ -13,6 +13,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -50,6 +51,50 @@ final class UiChrome {
             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             text.setAccessibilityHeading(true);
         }
+    }
+
+    static TextView fieldLabel(Context c, boolean dark, String label) {
+        TextView text=new TextView(c);
+        text.setText(label);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        text.setTextColor(foreground(dark));
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setPadding(0,dp(c,12),0,dp(c,5));
+        return text;
+    }
+
+    static LinearLayout scopeNote(Context c, boolean dark, String label, String explanation) {
+        LinearLayout note=new LinearLayout(c);
+        note.setOrientation(LinearLayout.VERTICAL);
+        note.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,9));
+        note.setBackground(shape(c, surface(dark), dark ? 0xff3d363c : 0xffd7cbbc, 1));
+        TextView eyebrow=new TextView(c);
+        eyebrow.setText(label);
+        eyebrow.setTextColor(dark ? 0xffffa5b5 : 0xff9c1833);
+        eyebrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        eyebrow.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        eyebrow.setLetterSpacing(.045f);
+        note.addView(eyebrow);
+        TextView body=new TextView(c);
+        body.setText(explanation);
+        text(body,dark,false);
+        body.setPadding(0,dp(c,2),0,0);
+        note.addView(body);
+        return note;
+    }
+
+    static void input(EditText field, boolean dark) {
+        Context c = field.getContext();
+        int border = dark ? 0xff51474e : 0xffa79584;
+        int focus = dark ? 0xffff9eb1 : 0xff92243a;
+        StateListDrawable background=new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, shape(c,surface(dark),focus,2));
+        background.addState(new int[]{}, shape(c,surface(dark),border,1));
+        field.setBackground(background);
+        field.setTextColor(foreground(dark));
+        field.setHintTextColor(muted(dark));
+        field.setMinHeight(dp(c,48));
+        field.setPadding(dp(c,12),dp(c,9),dp(c,12),dp(c,9));
     }
 
     static void button(Button button, boolean dark, boolean primary) {

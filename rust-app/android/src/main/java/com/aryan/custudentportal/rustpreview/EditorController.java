@@ -103,7 +103,10 @@ final class EditorController {
         final TextView picked=new TextView(a);picked.setId(View.generateViewId());label.setLabelFor(picked.getId());picked.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);form.addView(picked);
         final EditText search=new EditText(a);search.setSingleLine(true);search.setHint("Filter "+label.getText());search.setSaveEnabled(false);search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         search.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);search.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
-        if(choices.length()>InlineChoices.VISIBLE_LIMIT)form.addView(search);
+        if(choices.length()>InlineChoices.VISIBLE_LIMIT){
+            UiChrome.input(search,UiChrome.dialogDark(a));
+            form.addView(search);
+        }
         final LinearLayout buttons=new LinearLayout(a);buttons.setOrientation(LinearLayout.VERTICAL);form.addView(buttons);final TextView count=new TextView(a);form.addView(count);
         final Runnable display=new Runnable(){@Override public void run(){
             picked.setText("Selected: "+model.displayed());buttons.removeAllViews();int[] first=new int[InlineChoices.VISIBLE_LIMIT];int n=model.matches(search.getText().toString(),first);
@@ -152,21 +155,20 @@ final class EditorController {
         Activity a=h.activity();LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);
         int pad=UiChrome.dp(a,24);form.setPadding(pad,UiChrome.dp(a,8),pad,UiChrome.dp(a,16));
         boolean dark=UiChrome.dialogDark(a);
-        TextView info=new TextView(a);info.setText("Changes stay on this device. Required fields are marked below.");
-        UiChrome.text(info,dark,false);form.addView(info);
+        form.addView(UiChrome.scopeNote(a,dark,"Local record",
+                "Changes stay on this device. Required fields are marked below."));
         ScrollView scroll=new ScrollView(a);scroll.setSaveEnabled(false);scroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);scroll.addView(form);
         List<Field> fields=new ArrayList<>();JSONArray arr=sheet.getJSONArray("fields");if(arr.length()>24||arr.length()==0)throw new IllegalArgumentException();
         for(int i=0;i<arr.length();++i){
             JSONObject f=arr.getJSONObject(i);Field value=new Field();value.key=f.getString("key");String w=f.getString("widget"),initial=f.getString("value");
-            TextView label=new TextView(a);label.setText(f.getString("label")+(f.getBoolean("required")?" (required)":""));
-            label.setTextColor(UiChrome.foreground(dark));
-            label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-            label.setPadding(0,UiChrome.dp(a,16),0,UiChrome.dp(a,3));form.addView(label);
+            TextView label=UiChrome.fieldLabel(a,dark,
+                    f.getString("label")+(f.getBoolean("required")?" (required)":""));
+            form.addView(label);
             if(w.equals("choice")){
                 inlineOptions(a,form,label,value,f.getJSONArray("choices"),initial);
             }else{
                 EditText t=new EditText(a);t.setId(View.generateViewId());label.setLabelFor(t.getId());t.setSaveEnabled(false);t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-                t.setMinHeight(UiChrome.dp(a,48));
+                UiChrome.input(t,dark);
                 t.setSingleLine(!w.equals("multiline"));int type=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
                 if(w.equals("integer"))type=InputType.TYPE_CLASS_NUMBER;else if(w.equals("decimal"))type=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL;else if(w.equals("time"))type=InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_TIME;else if(w.equals("date"))type=InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE;else if(w.equals("multiline"))type|=InputType.TYPE_TEXT_FLAG_MULTI_LINE;
                 t.setInputType(type);t.setImeOptions(t.getImeOptions()|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);t.setFilters(new InputFilter[]{new InputFilter.LengthFilter(w.equals("multiline")?32768:512)});t.setText(initial);form.addView(t);value.text=t;

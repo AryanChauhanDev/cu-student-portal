@@ -106,13 +106,15 @@ final class PortalSections {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         LinearLayout choice=new LinearLayout(activity);
-        previousSection=button(choice,"Previous section",()->chooseSection(-1));
+        choice.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        choice.setPadding(0,UiChrome.dp(activity,5),0,UiChrome.dp(activity,4));
+        previousSection=sectionArrow(choice,"‹","Previous section",-1);
         selector=new TextView(activity);
         selector.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         selector.setGravity(android.view.Gravity.CENTER);
         UiChrome.text(selector, UiChrome.dialogDark(activity), false);
         choice.addView(selector,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
-        nextSection=button(choice,"Next section",()->chooseSection(1));
+        nextSection=sectionArrow(choice,"›","Next section",1);
         panel.addView(choice,new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));
         chooseSection(0);
@@ -145,6 +147,22 @@ final class PortalSections {
         if (selector==null || flow!=null || starting) return;
         chosen=(chosen+change+LABELS.length)%LABELS.length;
         selector.setText(LABELS[chosen]+" ("+(chosen+1)+"/"+LABELS.length+")");
+    }
+
+    private Button sectionArrow(LinearLayout row,String glyph,String label,int delta) {
+        Button button=new Button(activity);
+        button.setText(glyph);
+        button.setContentDescription(label);
+        UiChrome.button(button,UiChrome.dialogDark(activity),false);
+        button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,22);
+        button.setSoundEffectsEnabled(false);
+        button.setOnClickListener(v -> chooseSection(delta));
+        LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(
+                UiChrome.dp(activity,48),ViewGroup.LayoutParams.WRAP_CONTENT);
+        slot.setMarginStart(UiChrome.dp(activity,3));
+        slot.setMarginEnd(UiChrome.dp(activity,3));
+        row.addView(button,slot);
+        return button;
     }
 
     private Button button(LinearLayout group, String label, final Runnable clicked) {
