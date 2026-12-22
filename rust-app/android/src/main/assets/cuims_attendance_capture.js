@@ -93,7 +93,9 @@
       const label = text(item, 64);
       if (label === null) continue;
       const inline = inlineId.exec(label);
-      if (inline) {
+      // A trailing colon can label the adjacent visible value, not an empty UID.
+      // A nonempty malformed inline value stays invalid even if a sibling exists.
+      if (inline && inline[1]) {
         acceptId(inline[1]);
         continue;
       }

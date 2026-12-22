@@ -49,6 +49,22 @@
       }
       return true;
     }
+    // Server fields and inactive UI templates can remain in the authenticated
+    // DOM. A real rendered or focused credential control still blocks capture.
+    // Do not use content visibility here: aria-hidden does not make an input
+    // visually hidden, and a descendant can override inherited visibility.
+    function isActiveCredentialControl(input, doc) {
+      if (!input.isConnected || input.type === "hidden") return false;
+      if (doc.activeElement === input) return true;
+      const view = doc.defaultView;
+      if (!view || ![...input.getClientRects()].some(rect => rect.width > 0 && rect.height > 0) ||
+          view.getComputedStyle(input).visibility !== "visible") return false;
+      for (let node = input; node; node = node.parentElement) {
+        const style = view.getComputedStyle(node);
+        if (style.display === "none" || Number(style.opacity) === 0) return false;
+      }
+      return true;
+    }
     function text(element, max) {
       if (!visible(element) || element.matches(controls) || element.querySelector(controls)) return null;
       const value = element.innerText;
@@ -83,7 +99,9 @@
       else { observedIds.add(value.toUpperCase()); if(doc===document) mainIdentity=true; }
     }
     for (const doc of docs) {
-      if (doc.querySelector(loginSelector)) return reject("sign_in");
+      const credentials = doc.querySelectorAll(loginSelector);
+      if (credentials.length > 500) return reject("capture_limit");
+      if ([...credentials].some(input => isActiveCredentialControl(input, doc))) return reject("sign_in");
       const elems = doc.querySelectorAll("h1,h2,h3,h4,[role=heading],caption,p,[role=alert],[role=status]");
       if (elems.length > 500) return reject("capture_limit");
       const headings = [];
@@ -104,7 +122,9 @@
         const label = text(node, 64);
         if (label === null) continue;
         const inline = /^(?:student\s+uid|student\s+university\s+id)\s*:\s*(.*)$/iu.exec(label);
-        if (inline) { idValue(inline[1],doc); continue; }
+        // A trailing colon can label a separate visible value in the same row.
+        // A nonempty malformed inline value must still reject, not fall through.
+        if (inline && inline[1]) { idValue(inline[1],doc); continue; }
         if (!uidLabels.has(key(label))) continue;
         let value = node.nextElementSibling;
         if (node.tagName === "DT" && value?.tagName !== "DD") value = null;
@@ -160,13 +180,18 @@
       const routes = new Set();
       for(let attempt=0;attempt<2;attempt++) {
       for (const {doc} of contexts) {
-        const links = doc.querySelectorAll("a[href]");
+        const links = doc.querySelectorAll('a[href],button[type="button" i][data-href],button[type="button" i][data-url]');
         if (links.length > 600) return reject("capture_limit");
         for (const link of links) {
-          const label = text(link, 80);
-          if (!label || !keys.includes(key(label)) || link.closest("form") ||
-              link.target && link.target !== "_self" || link.hasAttribute("download") || link.hasAttribute("onclick")) continue;
-          const attr = link.getAttribute("href");
+          // A Web Forms layout may wrap the whole dashboard. An anchor still
+          // supplies a static destination. Never invoke a handler or submit the form.
+          const button = link.tagName === "BUTTON";
+          if (!visible(link) || link.matches(':disabled,[aria-disabled="true"],[download],[onclick],[formaction]') ||
+              link.querySelector(controls) || link.target && link.target !== "_self") continue;
+          if (button && (link.type !== "button" || link.hasAttribute("data-href") === link.hasAttribute("data-url"))) continue;
+          const label = clean(link.innerText || link.getAttribute("aria-label") || "");
+          if (!label || label.length > 80 || !keys.includes(key(label))) continue;
+          const attr = button ? link.getAttribute("data-href") || link.getAttribute("data-url") : link.getAttribute("href");
           if (!attr || attr.length > 180 || /[\\%?#\s]/u.test(attr) || attr.startsWith("//")) continue;
           let target;
           try { target = new URL(attr, doc.URL.startsWith("https://") ? doc.URL : origin + "/"); }

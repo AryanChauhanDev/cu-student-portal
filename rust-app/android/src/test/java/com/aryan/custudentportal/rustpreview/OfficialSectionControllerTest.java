@@ -113,7 +113,7 @@ final class OfficialSectionControllerTest {
 
     private static void unsafeGetAndUnexpectedRedirectNeverProduceReadTickets() {
         for (String target:new String[]{"//foreign.invalid/student","/student/../attendance","/student/attendance?pay=now",
-                "javascript:void(0)", "/student/attendance#form", "/student/%2e/attendance"}) {
+                "javascript:void(0)", "/student/attendance#form", "/student/%2e/attendance", "/student/profile"}) {
             Native nativeAccess=new Native();
             OfficialSectionController gate=new OfficialSectionController(nativeAccess);
             Document current=document(1,"/student/profile");
@@ -159,7 +159,33 @@ final class OfficialSectionControllerTest {
             require(gate.didAutoRead(replaced,current,"stale")==null);
         }
         step=gate.didAutoRead(step.read,current,"still-not-ready");
+        Ticket lookup=step.read;
+        require(lookup.task==Task.AUTO_LINK && lookup.section==Section.PROFILE);
+        nativeAccess.route=null;
+        step=gate.didFindGet(lookup,current,"no-link");
         require(step.read.section==Section.ATTENDANCE && nativeAccess.staged==4 && nativeAccess.saves==0);
+        require(gate.didFindGet(lookup,current,"repeated-link")==null);
+    }
+
+    private static void boundedFallbackFindsVisibleRouteAndNeverLoops() {
+        Native nativeAccess=new Native();
+        nativeAccess.route="/student/profile";
+        nativeAccess.read=Read.RETRY;
+        OfficialSectionController gate=new OfficialSectionController(nativeAccess);
+        Document dashboard=document(1,"/student");
+        Step step=gate.beginAuto(dashboard);
+        for(int i=0;i<4;i++) step=gate.didAutoRead(step.read,dashboard,"section-heading-without-data");
+        require(step.read.task==Task.AUTO_LINK && step.read.section==Section.PROFILE);
+        step=gate.didFindGet(step.read,dashboard,"visible-link");
+        require((ORIGIN+nativeAccess.route).equals(step.safeGetUrl));
+        Document target=document(2,nativeAccess.route);
+        step=gate.didCommitGet(target);
+        for(int i=0;i<4;i++) {
+            require(step.read.task==Task.AUTO_READ && step.read.section==Section.PROFILE);
+            step=gate.didAutoRead(step.read,target,"still-unavailable");
+        }
+        require(step.read.task==Task.AUTO_READ && step.read.section==Section.ATTENDANCE);
+        require(step.safeGetUrl==null && nativeAccess.staged==8 && nativeAccess.saves==0);
     }
 
     public static void main(String... args) {
@@ -170,6 +196,7 @@ final class OfficialSectionControllerTest {
         navigationRequiresApprovedRelativePathAndFreshCommit();
         unsafeGetAndUnexpectedRedirectNeverProduceReadTickets();
         humanChallengesWrongAccountAndRetriesStayBounded();
-        System.out.println("7 Java official-section controller fixture groups passed");
+        boundedFallbackFindsVisibleRouteAndNeverLoops();
+        System.out.println("8 Java official-section controller fixture groups passed");
     }
 }

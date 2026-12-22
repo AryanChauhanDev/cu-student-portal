@@ -92,6 +92,7 @@ final class OfficialSectionController {
     private String awaitedPath;
     private int position;
     private int retries;
+    private boolean lookedForGet;
 
     OfficialSectionController(NativeAccess nativeAccess) {
         if (nativeAccess==null) throw new IllegalArgumentException("native access required");
@@ -101,7 +102,7 @@ final class OfficialSectionController {
     void cancel() {
         long previous=serial;
         phase=Phase.IDLE; active=null; approvedReview=null; autoDocument=null;
-        awaitedPath=null; position=0; retries=0;
+        awaitedPath=null; position=0; retries=0; lookedForGet=false;
         if (previous>0) nativeAccess.invalidate(previous);
     }
 
@@ -172,11 +173,16 @@ final class OfficialSectionController {
         active=null;
         Read result=wireAvailable(wire) ? nativeAccess.autoStage(callback,wire) : Read.UNAVAILABLE;
         if (result==null || result==Read.HUMAN_STEP || result==Read.WRONG_ACCOUNT) { cancel(); return null; }
-        if (result==Read.RETRY && retries++<MAX_RETRIES) {
+        if (result==Read.RETRY && retries<MAX_RETRIES) {
             // Adapter may wait before evaluating, but must recheck this ticket.
+            retries++;
             return Step.read(issue(Task.AUTO_READ,callback.section,committed));
         }
-        if (result==Read.NEED_LINK && retries++<MAX_RETRIES) {
+        // A dashboard card can repeat a section heading without its data.
+        // Try one independently account- and origin-checked visible GET link
+        // after bounded reads, even if the heading was already recognized.
+        if (!lookedForGet && (result==Read.NEED_LINK || result==Read.RETRY)) {
+            lookedForGet=true;
             phase=Phase.AUTO_LINK;
             return Step.read(issue(Task.AUTO_LINK,callback.section,committed));
         }
@@ -187,7 +193,7 @@ final class OfficialSectionController {
         if (phase!=Phase.AUTO_LINK || !matches(callback,committed)) return null;
         active=null;
         String path=wireAvailable(wire) ? nativeAccess.approveGetPath(callback,wire) : null;
-        if (!plainRelativePath(path)) return advance(committed);
+        if (!plainRelativePath(path) || path.equals(committed.path)) return advance(committed);
         awaitedPath=path;
         autoDocument=committed;
         phase=Phase.AUTO_WAIT;
@@ -203,7 +209,7 @@ final class OfficialSectionController {
                 !current.origin.equals(autoDocument.origin) || !current.plainGet ||
                 !awaitedPath.equals(current.path)) { cancel(); return null; }
         if (current.epoch<=autoDocument.epoch) return null;
-        autoDocument=current; awaitedPath=null;
+        autoDocument=current; awaitedPath=null; retries=0;
         phase=Phase.AUTO_READ;
         return Step.read(issue(Task.AUTO_READ,Section.values()[position],current));
     }
@@ -211,6 +217,7 @@ final class OfficialSectionController {
     private Step advance(Document committed) {
         position++;
         retries=0;
+        lookedForGet=false;
         if (position>=Section.values().length) {
             phase=Phase.AUTO_READY;
             return Step.ready();
