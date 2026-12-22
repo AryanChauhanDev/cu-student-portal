@@ -170,6 +170,25 @@ def main():
         assert len(json.dumps(result,ensure_ascii=False).encode()) < 130_000
         result=run("origin_outside_session","marks",page("Internal Marks",marks),origin="https://fixture-foreign.invalid")
         assert result=={"ok":False,"error":"wrong_origin"},result
+        for name,markup in [
+            ("layout_anchor", '<form method="post"><a href="/student/attendance.aspx">Attendance</a></form>'),
+            ("button_href", '<button type="button" data-href="/student/attendance.aspx">Attendance</button>'),
+            ("button_url", '<button type="button" aria-label="Attendance" data-url="/student/attendance.aspx"></button>'),
+        ]:
+            reply=run(name,"attendance",page("Dashboard",markup),action="menu-link")
+            assert reply.get("route")=="/student/attendance.aspx" and tab.url.endswith("/"+name),reply
+        for name,attrs in [
+            ("submit_button",'type="submit" data-url="/student/attendance.aspx"'),
+            ("default_submit",'data-url="/student/attendance.aspx"'),
+            ("no_route",'type="button"'),
+            ("foreign_button",'type="button" data-url="https://example.invalid/attendance"'),
+            ("disabled_button",'type="button" disabled data-url="/student/attendance.aspx"'),
+            ("handler_button",'type="button" onclick="throw Error()" data-url="/student/attendance.aspx"'),
+            ("two_destinations",'type="button" data-url="/attendance" data-href="/student/attendance.aspx"'),
+            ("wrong_section_button",'type="button" data-url="/student/marks"'),
+        ]:
+            reply=run(name,"attendance",page("Dashboard",f'<button {attrs}>Attendance</button>'),action="menu-link")
+            assert reply=={"ok":False,"error":"section_unavailable"},reply
         dirty_nav=(
             '<form><button type=submit>Internal Marks</button></form>'
             '<a href="javascript:alert(1)">Internal Marks</a>'
