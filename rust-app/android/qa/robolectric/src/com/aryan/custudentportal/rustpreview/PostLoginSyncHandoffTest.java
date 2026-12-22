@@ -44,8 +44,9 @@ import static org.robolectric.Shadows.shadowOf;
 public class PostLoginSyncHandoffTest {
     private static final String ORIGIN="https://students.cuchd.in";
     private static final String DASH=ORIGIN+"/Student/Dashboard.aspx";
+    private static final String PROFILE=ORIGIN+"/student/frmStudentProfile.aspx";
     private static final String ATT=ORIGIN+"/Student/Attendance.aspx";
-    private static final Pattern ACTION=Pattern.compile("\\)\\(\"(identity|capture|menu-link)\"\\s*,\\s*(null|\"[a-z-]+\")\\s*,\\s*"+Pattern.quote(JSONObject.quote(ORIGIN))+"\\)");
+    private static final Pattern ACTION=Pattern.compile("\\)\\(\"(identity|capture|menu-link|profile-bootstrap-link|staged-capture|staged-menu-link)\"\\s*,\\s*(null|\"[a-z-]+\")\\s*,\\s*"+Pattern.quote(JSONObject.quote(ORIGIN))+"\\)");
     private static final String SIGN_IN="{\"ok\":false,\"error\":\"sign_in\"}";
     private static final String MISSING="{\"ok\":false,\"error\":\"missing_student_uid\"}";
     private static final String WRONG_SECTION="{\"ok\":false,\"error\":\"wrong_section\"}";
@@ -133,6 +134,81 @@ public class PostLoginSyncHandoffTest {
             return new String[]{m.group(1),m.group(2).replace("\"","")};
         }
         void reply(String json) { previous.onReceiveValue(JSONObject.quote(json)); }
+        void requestProfileRecovery() throws Exception {
+            commit(portal,DASH);
+            for(int i=0;i<5;i++) {
+                assertArrayEquals(new String[]{"identity","null"},take());
+                reply(MISSING);
+                assertTrue("a UID-less dashboard never writes academic data",academicFiles(dir).isEmpty());
+            }
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},take());
+            assertEquals(DASH,portal.getUrl());
+        }
+        void openObservedProfile() throws Exception {
+            requestProfileRecovery();
+            reply(profileRoute());
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},take());
+            assertEquals("fresh route evidence precedes navigation",DASH,portal.getUrl());
+            reply(profileRoute());
+            poll(()->PROFILE.equals(portal.getUrl()),"one observed native-validated profile GET");
+            commit(portal,PROFILE);
+            assertArrayEquals(new String[]{"identity","null"},take());
+            assertTrue("no academic writes or captured sections before fresh Profile identity",academicFiles(dir).isEmpty());
+        }
+        void beginProfileBoundCollection() throws Exception {
+            openObservedProfile();reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"capture","profile"},take());
+            reply(wire("bootstrap-profile-capture"));
+        }
+        void reachFirstUidlessSection() throws Exception {
+            beginProfileBoundCollection();
+            enterObservedSection("attendance");
+        }
+        void enterObservedSection(String key) throws Exception {
+            assertArrayEquals(new String[]{"staged-capture",key},take());
+            // Actual JS on the preceding page, not an invented wrong_section reply.
+            String transition=wire("transition-capture-"+key);
+            assertEquals("wrong_section",new JSONObject(transition).getString("error"));reply(transition);
+            assertArrayEquals(new String[]{"staged-menu-link",key},take());
+            JSONObject route=new JSONObject(wire("transition-link-"+key));
+            if("attendance".equals(key)) {
+                assertEquals("actual generic Profile remains qualified for this first link","TEST001",route.getString("studentUid"));
+            } else {
+                assertFalse("UID-less route proof must not invent an account",route.has("studentUid"));
+                assertEquals("not-visible",route.getString("identityStatus"));
+            }
+            String target=ORIGIN+route.getString("route");reply(route.toString());
+            poll(()->target.equals(portal.getUrl()),"observed native-validated academic GET "+key);
+            assertTrue("navigation still writes nothing",academicFiles(dir).isEmpty());
+            commit(portal,target);
+            assertArrayEquals(new String[]{"staged-capture",key},take());
+        }
+        void stagedSectionsAwaitProfileReturn() throws Exception {
+            beginProfileBoundCollection();
+            String[] sections={"attendance","timetable","marks","syllabus","result","date-sheet","notices","messages","fees","leaves","hostel-mess"};
+            for(String key:sections) {
+                enterObservedSection(key);
+                JSONObject captured=new JSONObject(wire("staged-"+key));
+                assertFalse("raw captured rows have no guessed UID",captured.has("studentUid"));
+                assertEquals("not-visible",captured.getString("identityStatus"));
+                reply(captured.toString());
+            }
+            poll(()->PROFILE.equals(portal.getUrl()),"the chain returns to its original observed Profile");
+            assertTrue("no provisional row saved before return",academicFiles(dir).isEmpty());
+        }
+        void freshReturnedProfileReady() throws Exception {
+            stagedSectionsAwaitProfileReturn();commit(portal,PROFILE);
+            assertArrayEquals(new String[]{"identity","null"},take());
+        }
+        void noMoreReadsOrWrites(String expectedUrl) throws Exception {
+            settle(16000);
+            assertFalse("terminal profile failure must not poll or loop",callbackQueued());
+            assertEquals(expectedUrl,portal.getUrl());
+            assertTrue(academicFiles(dir).isEmpty());
+            portal.getWebViewClient().onPageFinished(portal,expectedUrl);
+            settle(1000);
+            assertFalse("onPageFinished cannot rearm failed bootstrap",callbackQueued());
+        }
         void authenticate(String firstDashboardWire) throws Exception {
             commit(portal,OriginPolicy.STUDENTS_ENTRY);
             assertArrayEquals(new String[]{"identity","null"},take());
@@ -253,6 +329,287 @@ public class PostLoginSyncHandoffTest {
             waitFor(s.activity,"Unlock saved academics");
             assertEquals(1,academicFiles(s.dir).size());
             assertNull(field(s.activity,"portal").get(s.activity));
+        }
+    }
+
+    private static void saveSyntheticDatabaseReceipt(String name,Path source) throws Exception {
+        String output=System.getenv("CU_QA_ROUND_RECEIPTS");
+        assertNotNull("Set CU_QA_ROUND_RECEIPTS to a fresh synthetic-only output directory",output);
+        Set<String> dbs=academicFiles(source);assertEquals(1,dbs.size());
+        Path dir=Paths.get(output);Files.createDirectories(dir);
+        Files.copy(source.resolve(dbs.iterator().next()),dir.resolve(name+".sqlite"));
+    }
+    private static String profileRoute() throws Exception {
+        // Prefer the actual browser-extracted wire; never infer this URL from a UID.
+        return wire("bootstrap-profile-route");
+    }
+    @Test public void uidlessDashboardRecoversThroughOneObservedProfileThenSavesAndReturns() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();
+            s.reply(wire("bootstrap-profile-identity"));
+            Set<String> captured=new HashSet<>();
+            for(int i=0;i<12;i++) {
+                String[] ask=s.take(); assertEquals(i==0?"capture":"staged-capture",ask[0]);
+                assertTrue(captured.add(ask[1]));
+                s.reply(wire(ask[1]));
+            }
+            assertEquals(12,captured.size());
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue("all staged sections await final fresh identity",academicFiles(s.dir).isEmpty());
+            s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals("a separate final identity gates actual save",new String[]{"identity","null"},s.take());
+            assertTrue(academicFiles(s.dir).isEmpty());
+            s.reply(wire("bootstrap-profile-identity"));
+            settle(1000);
+            if(ShadowAlertDialog.getLatestAlertDialog()!=null) ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            s.c.windowFocusChanged(true);
+            waitFor(s.activity,"Unlock saved academics");
+            assertNull("successful sync returns from CUIMS automatically",field(s.activity,"portal").get(s.activity));
+            Set<String> files=academicFiles(s.dir); assertEquals(1,files.size());
+            Path db=s.dir.resolve(files.iterator().next()); byte[] before=Files.readAllBytes(db);
+            s.reply(wire("bootstrap-profile-identity")); settle(1000);
+            assertArrayEquals("duplicate final proof cannot save again",before,Files.readAllBytes(db));
+        }
+    }
+    @Test public void noObservedProfileLinkStopsWithoutGuessingOrLooping() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();
+            for(int i=0;i<5;i++) {
+                if(i>0) assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},s.take());
+                s.reply(NO_SECTION);
+            }
+            s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void ambiguousProfileDiscoveryStopsWithoutNavigation() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery(); s.reply("{\"ok\":false,\"error\":\"ambiguous_section\"}");
+            s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void foreignProfileProofIsRejectedByNativeGate() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();
+            JSONObject route=new JSONObject(profileRoute());route.put("origin","https://example.invalid");
+            s.reply(route.toString()); s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void changedFreshProfileLinkCannotNavigate() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery(); s.reply(profileRoute());
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},s.take());
+            JSONObject changed=new JSONObject(profileRoute());changed.put("path","/other/frmStudentProfile.aspx");
+            s.reply(changed.toString());s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void profilePageWithoutUidStopsWithoutASecondProfileAttempt() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();
+            for(int i=0;i<5;i++) {
+                if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
+                s.reply(MISSING);
+            }
+            s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void profileSignInNeverBootstrapsAgainOrCapturesAcademics() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile(); s.reply(SIGN_IN);
+            for(int i=0;i<3;i++) {
+                assertArrayEquals("sign-in may only poll identity, never routes or academics",
+                    new String[]{"identity","null"},s.take());
+                s.reply(SIGN_IN);
+                assertEquals(PROFILE,s.portal.getUrl());assertTrue(academicFiles(s.dir).isEmpty());
+            }
+        }
+    }
+    @Test public void profileConflictingIdentityCannotStageOrSave() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();s.reply("{\"ok\":false,\"error\":\"ambiguous_student_uid\"}");
+            s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void changedAccountAfterProfileIdentityNeverSavesSections() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"capture","profile"},s.take());
+            JSONObject changed=new JSONObject(wire("profile"));changed.put("studentUid","OTHER002");
+            s.reply(changed.toString());s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void wrongProfileAccountCannotOverwriteExistingPrivateRegistry() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();
+            ActivityLifecycleTest.seedSynthetic(s.dir); // existing local account differs from TEST001
+            Set<String> files=academicFiles(s.dir);assertEquals(1,files.size());
+            Path db=s.dir.resolve(files.iterator().next());byte[] before=Files.readAllBytes(db);
+            s.reply(wire("bootstrap-profile-identity"));settle(3000);
+            assertFalse("mismatching local account cannot begin section capture",s.callbackQueued());
+            assertArrayEquals(before,Files.readAllBytes(db));assertEquals(files,academicFiles(s.dir));
+            assertSame(s.portal,field(s.activity,"portal").get(s.activity));
+        }
+    }
+    @Test public void signInWhileDiscoveringProfileIsTerminal() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();s.reply(SIGN_IN);s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void hiddenFreshProfileLinkCannotUseEarlierVisibleProof() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();s.reply(profileRoute());
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},s.take());
+            s.reply(NO_SECTION);s.noMoreReadsOrWrites(DASH);
+        }
+    }
+    @Test public void staleDiscoveryCallbackAfterNewDocumentCannotNavigate() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();
+            String unrelated=ORIGIN+"/Student/Other.aspx";
+            commit(s.portal,unrelated);
+            s.reply(profileRoute());settle(1000);
+            assertEquals("stale route cannot move the new document",unrelated,s.portal.getUrl());
+            assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void lockDuringProfileDiscoveryCannotNavigateOrReadAcademics() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();s.c.windowFocusChanged(false);s.reply(profileRoute());settle(2000);
+            assertNull(field(s.activity,"portal").get(s.activity));
+            assertFalse(s.callbackQueued());assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void unexpectedProfileRedirectCannotStageOrSave() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();s.reply(profileRoute());
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},s.take());s.reply(profileRoute());
+            poll(()->PROFILE.equals(s.portal.getUrl()),"observed profile GET begins");
+            String unexpected=ORIGIN+"/Student/Other.aspx";commit(s.portal,unexpected);
+            s.noMoreReadsOrWrites(unexpected);
+        }
+    }
+    @Test public void timedOutProfileDiscoveryNeverNavigatesFromLateCallback() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();settle(13000);s.reply(profileRoute());s.noMoreReadsOrWrites(DASH);
+        }
+    }
+
+    @Test public void uidlessAcademicPagesWaitForOriginalProfileProofBeforeSaveAndReturn() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();
+            assertTrue(academicFiles(s.dir).isEmpty());s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue("promotion is not a save",academicFiles(s.dir).isEmpty());
+            s.reply(wire("bootstrap-profile-identity"));settle(1000);
+            if(ShadowAlertDialog.getLatestAlertDialog()!=null) ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            s.c.windowFocusChanged(true);waitFor(s.activity,"Unlock saved academics");
+            assertNull(field(s.activity,"portal").get(s.activity));
+            assertEquals(1,academicFiles(s.dir).size());
+            saveSyntheticDatabaseReceipt("uidless-chain-all-sections",s.dir);
+        }
+    }
+    @Test public void changedUidOnFinalProfileDiscardsEveryProvisionalSection() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();JSONObject changed=new JSONObject(wire("bootstrap-profile-identity"));
+            changed.put("studentUid","OTHER002");s.reply(changed.toString());s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void missingUidOnFinalProfileNeverSavesProvisionalSections() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();
+            for(int i=0;i<5;i++) {
+                if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
+                s.reply(MISSING);
+            }
+            s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void unexpectedFinalProfileCommitCannotPromotePendingRows() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.stagedSectionsAwaitProfileReturn();String unexpected=ORIGIN+"/Student/Other.aspx";
+            commit(s.portal,unexpected);s.noMoreReadsOrWrites(unexpected);
+        }
+    }
+    @Test public void lockDuringFinalProfileIdentityDiscardsProvisionalRows() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();s.c.windowFocusChanged(false);s.reply(wire("bootstrap-profile-identity"));
+            settle(2000);assertNull(field(s.activity,"portal").get(s.activity));
+            assertFalse(s.callbackQueued());assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void explicitWrongAccountOnUidlessChainStopsWithoutWrites() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.reachFirstUidlessSection();JSONObject changed=new JSONObject(wire("attendance"));
+            changed.put("studentUid","OTHER002");s.reply(changed.toString());
+            s.noMoreReadsOrWrites(s.portal.getUrl());
+        }
+    }
+    @Test public void signInOnUidlessAcademicPageStopsWithoutSave() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.reachFirstUidlessSection();s.reply(SIGN_IN);s.noMoreReadsOrWrites(s.portal.getUrl());
+        }
+    }
+    @Test public void staleAcademicCaptureAfterUnexpectedNavigationCannotSave() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.reachFirstUidlessSection();String changed=ORIGIN+"/Student/Other.aspx";
+            commit(s.portal,changed);s.reply(wire("staged-attendance"));s.noMoreReadsOrWrites(changed);
+        }
+    }
+
+    @Test public void directVerifiedProfileStartsTheSameBoundChainWithoutBootstrapNavigation() throws Exception {
+        try(Scenario s=new Scenario()) {
+            commit(s.portal,PROFILE);assertArrayEquals(new String[]{"identity","null"},s.take());
+            s.reply(wire("bootstrap-profile-identity"));
+            for(int i=0;i<12;i++) {
+                String[] ask=s.take();assertEquals(i==0?"capture":"staged-capture",ask[0]);
+                s.reply(wire(ask[1]));
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue(academicFiles(s.dir).isEmpty());s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            assertTrue(academicFiles(s.dir).isEmpty());s.reply(wire("bootstrap-profile-identity"));settle(1000);
+            if(ShadowAlertDialog.getLatestAlertDialog()!=null) ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            s.c.windowFocusChanged(true);waitFor(s.activity,"Unlock saved academics");
+            assertEquals(1,academicFiles(s.dir).size());assertNull(field(s.activity,"portal").get(s.activity));
+            saveSyntheticDatabaseReceipt("direct-profile-all-sections",s.dir);
+        }
+    }
+    @Test public void profileCommitWithoutNewDocumentEpochCannotAuthenticate() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.requestProfileRecovery();s.reply(profileRoute());
+            assertArrayEquals(new String[]{"profile-bootstrap-link","profile"},s.take());s.reply(profileRoute());
+            poll(()->PROFILE.equals(s.portal.getUrl()),"observed Profile target queued");
+            // A forged/duplicate commit without onPageStarted cannot borrow the dashboard epoch.
+            s.portal.getWebViewClient().onPageCommitVisible(s.portal,PROFILE);
+            s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+
+    @Test public void matchingUnqualifiedUidRemainsProvisionalAndContinues() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.beginProfileBoundCollection();
+            assertArrayEquals(new String[]{"staged-capture","attendance"},s.take());s.reply(WRONG_SECTION);
+            assertArrayEquals(new String[]{"staged-menu-link","attendance"},s.take());
+            JSONObject route=new JSONObject(wire("staged-observed-unqualified-link-attendance"));
+            assertFalse(route.has("studentUid"));String target=ORIGIN+route.getString("route");
+            s.reply(route.toString());poll(()->target.equals(s.portal.getUrl()),"matching observed UID route remains bound to Profile");
+            commit(s.portal,target);assertArrayEquals(new String[]{"staged-capture","attendance"},s.take());
+            JSONObject rows=new JSONObject(wire("staged-observed-unqualified-attendance"));assertFalse(rows.has("studentUid"));
+            s.reply(rows.toString());assertArrayEquals(new String[]{"staged-capture","timetable"},s.take());
+            assertTrue("matching generic UID is not final Profile proof",academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void wrongUnqualifiedUidCaptureCannotHideBehindProvisionalStatus() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.reachFirstUidlessSection();s.reply(wire("staged-wrong-observed-attendance"));
+            s.noMoreReadsOrWrites(s.portal.getUrl());
+        }
+    }
+    @Test public void wrongUnqualifiedUidLinkCannotNavigateTheChain() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.beginProfileBoundCollection();
+            assertArrayEquals(new String[]{"staged-capture","attendance"},s.take());s.reply(WRONG_SECTION);
+            assertArrayEquals(new String[]{"staged-menu-link","attendance"},s.take());
+            s.reply(wire("staged-wrong-observed-link-attendance"));s.noMoreReadsOrWrites(PROFILE);
         }
     }
 }
