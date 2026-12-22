@@ -30,6 +30,23 @@ preserved historical Kotlin application. It is not an official university app.
 - Local record editors, encrypted backup, guarded data clearing and PIN/biometric
   controls. Official records and hypothetical forecasts remain separate.
 
+## Rust app screenshots
+
+These are actual renders of the new Rust preview using synthetic sample records
+in a desktop browser at a mobile-sized viewport. They illustrate the UI used
+by v1.8; they are not physical Android screenshots or live CUIMS records.
+Select any screenshot to open it at full size.
+
+<p align="center">
+  <a href="rust-app/docs/screenshots/login.png"><img src="rust-app/docs/screenshots/login.png" alt="Rust preview CUIMS login" width="195" /></a>
+  <a href="rust-app/docs/screenshots/home.png"><img src="rust-app/docs/screenshots/home.png" alt="Rust preview Home and attendance" width="195" /></a>
+  <a href="rust-app/docs/screenshots/timetable.png"><img src="rust-app/docs/screenshots/timetable.png" alt="Rust preview Timetable" width="195" /></a>
+</p>
+<p align="center">
+  <a href="rust-app/docs/screenshots/marks.png"><img src="rust-app/docs/screenshots/marks.png" alt="Rust preview Marks radar" width="195" /></a>
+  <a href="rust-app/docs/screenshots/result.png"><img src="rust-app/docs/screenshots/result.png" alt="Rust preview semester results" width="195" /></a>
+</p>
+
 ## Languages and architecture
 
 | Language | Role | Tracked lines |
