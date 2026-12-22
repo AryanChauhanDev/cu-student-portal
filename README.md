@@ -82,9 +82,10 @@ consecutive release rounds.
 
 ## Android installation
 
-The Rust preview targets Android 10+ and uses a separate package
-(`com.aryan.custudentportal.rustpreview`), so it does not replace the original
-app. [Releases](https://github.com/AryanChauhanDev/cu-student-portal/releases)
+The 1.9 sync-repair test preview targets Android 10+ and uses a separate package
+(`com.aryan.custudentportal.rustpreview.syncrepair`), so it does not replace the original
+Kotlin app or the earlier Rust preview. The first successful official login starts a
+bounded verified sync and returns to the local app through its device verification. [Releases](https://github.com/AryanChauhanDev/cu-student-portal/releases)
 include historical Kotlin builds; read each release's source, signing and
 test status before installing. Do not uninstall an existing app to work around
 a signing-certificate mismatch.

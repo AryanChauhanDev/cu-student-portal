@@ -267,6 +267,15 @@ def audit(repo):
         raise ValueError("Android preview version differs")
     if manifest.attrib.get("package") != "com.aryan.custudentportal.rustpreview":
         raise ValueError("legacy and preview package identity must be distinct")
+    gradle_text = git(repo, "show", f"{head}:{A}webkit-preview/build.gradle").decode("utf-8")
+    sdk_script = git(repo, "show", f"{head}:{A}build-preview.sh").decode("utf-8")
+    packaged_id = "com.aryan.custudentportal.rustpreview.syncrepair"
+    launcher = manifest.find("./application/activity")
+    if (f"applicationId '{packaged_id}'" not in gradle_text
+            or "--rename-manifest-package " + packaged_id not in sdk_script
+            or "versionCode 13" not in gradle_text or "versionName '1.9'" not in gradle_text
+            or launcher is None or launcher.get(ANDROID+"name") != "com.aryan.custudentportal.rustpreview.MainActivity"):
+        raise ValueError("packaged co-install identity or version differs")
     sdk = manifest.find("uses-sdk")
     app = manifest.find("application")
     if (sdk is None or sdk.get(ANDROID+"minSdkVersion") != "29" or app is None
