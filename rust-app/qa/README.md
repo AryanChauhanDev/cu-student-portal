@@ -1,6 +1,8 @@
 # CU Portal rewrite parity
 
-Reference: **bd6bf45332a21a916d0a719953285b437ac0ba9e** (Git tree **51de9a8bcd5800d266178a4a6540567882a644ca**). This is the only source reference for the requested APK rewrite. The immutable inventory counts 80 tracked paths, 81 annotated Kotlin source test methods, and six visual references. Expanded baseline runs count individual fixture inputs; source methods and APK/device tests are not interchangeable. The 32 pinned baseline rows are obligations, not claims of implementation.
+Reference: **bd6bf45332a21a916d0a719953285b437ac0ba9e** (Git tree **51de9a8bcd5800d266178a4a6540567882a644ca**). This is the only source reference for the requested APK rewrite. The immutable inventory counts 80 tracked paths, 81 annotated Kotlin source test methods, and six visual references. Expanded baseline runs count individual fixture inputs; source methods and APK/device tests are not interchangeable. The 32 pinned baseline row IDs remain unchanged. The current [CUIMS-only product policy](../docs/CUIMS_ONLY.md) intentionally restricts several original flows; those rows record the retained official behavior and its negative controls, not fabricated parity for retired features.
+
+The historical `independent_parity_bd6.json` evidence stays with its original comparison commit. Use `release_source_parity.py` for current tracked anchors. It distinguishes connected source, connected source with an intentional bounded difference, deliberately retired behavior, and device-evidence-only rows. A passing static audit is not runtime acceptance.
 
 ## Reproduce
 
@@ -27,7 +29,7 @@ The recorder runs offline, locked Cargo library and integration tests, retaining
 1. Enter the exact candidate Git commit/tree, isolated application ID and minimum API 29. Never reuse receipts from another commit, even when its version label matches.
 2. Map every old tracked file to its tracked Rust counterpart, an explicitly substituted tracked path, or (non-runtime only) a reference-only disposition. Use `pending` while unresolved.
 3. Map every baseline source test to a concrete passing `scope:check-id`; map each feature to receipts in all of its requested scopes. Don't reuse a generic passing test for unrelated behaviors; verify intent against the fixture and assertions.
-4. Include sanitized reviewed receipts and local raw evidence files (relative sibling `artifact.name`, positive passed count, exact checks, no failures/skips, SHA-256). Evidence scopes are `host`, `browser`, `android`, `visual`, `live`, `decision`; never relabel one as another. Use `decision` to record owner acceptance of the explicit optional password feature difference, without preserving captured credentials. Screenshots use synthetic records; do not defeat secure-screen behavior to capture real data.
+4. Include sanitized reviewed receipts and local raw evidence files (relative sibling `artifact.name`, positive passed count, exact checks, no failures/skips, SHA-256). Evidence scopes are `host`, `browser`, `android`, `visual`, `live`, `decision`; never relabel one as another. Use `decision` to record the accepted product differences. Credential replay and restore/import into official records are not provided; manual academic CRUD, paste, local portraits, and public calculators are retired subflows. A decision records scope, not an Android or live pass. Screenshots use synthetic records; do not defeat secure-screen behavior to capture real data.
 
 ```sh
 python3 rust-app/qa/parity.py audit --mapping /tmp/cu-rust-parity-mapping.json \
@@ -38,17 +40,17 @@ Repeat `--receipt` for each scoped receipt. Add `--scope host` to inspect a part
 
 **Not interchangeable:** synthetic Cargo/browser checks, screenshot parity, APK build/sign/alignment/install, and owner-authorized Android live verification. A future live device plan needs isolated package/synthetic fixture runs first, then user-entered official sign-in and CAPTCHA, only redacted result receipts, API 29 compatibility, overnight official session behavior, identity isolation, launcher/restart and biometric/Keystore checks. The gate cannot release, dispatch, merge, upload, update an existing install, or authorize any of those effects.
 
-### Optional visible-flow browser check
+### Public entry and retired-route browser check
 
-From `rust-app/`, build `cargo build --offline --locked --example preview_document`.
-Run `python3 qa/browser_forecast.py --driver target/debug/examples/preview_document --chromium /path/to/chromium`
-using Playwright and a local headless Chromium. It clicks from the actual Rust start
-page through the offline forecast form, submits four forecast cases and three what-if
-form cases, rejects an unexpected synthetic query field, and goes back to login.
-All destinations are locally fulfilled; no CUIMS credentials, data or network are
-needed. The result is a desktop Chromium observation, not a phone or Android WebView
-result. A missing browser or test failure is not a pass.
+From `rust-app/`, build `cargo build --offline --locked --example preview_document --example scoped_document`.
+Run:
 
+```sh
+python3 qa/browser_login.py --driver target/debug/examples/preview_document --chromium /path/to/chromium
+python3 qa/browser_entry_motion.py --driver target/debug/examples/scoped_document --chromium /path/to/chromium
+```
+
+These check the one official Students action, separately protected returning unlock, absence of app-local credential fields, retired public routes, and stationary tap targets. The official handoff is intercepted locally. No CUIMS credentials or network are used; this is desktop Chromium evidence, not actual Android WebView sign-in or device acceptance.
 
 ### Protected screen controls and device boundary
 

@@ -1,11 +1,11 @@
-//! Redacted, locally confirmed per-section status; never reads or prints profile
-//! labels, course titles, portal URLs, identifiers, scores or a raw sync capture.
+//! Redacted, locally confirmed per-section status; never prints profile labels,
+//! course titles, portal URLs, identifiers, scores or a raw sync capture.
 use crate::{
     offline_session::{OfflineError, OfflineSession},
     persistence::store_section,
     sync::Section,
 };
-use cu_store::{ScopedPreferences, ScopedStore, SectionObservation};
+use cu_store::{ScopedStore, SectionObservation};
 use std::{fmt::Write, path::Path, time::Instant};
 fn age(at: i64, now: i64) -> String {
     if at <= 0 || now < at {
@@ -33,34 +33,27 @@ pub fn confirmed_status(
     wall_ms: i64,
 ) -> Result<String, OfflineError> {
     let (binding, _) = session.authorized_action(root, now)?;
-    let store = ScopedStore::open_existing_read_only(root, binding)
+    let store = ScopedStore::open_cuims_read_only(root, binding)
         .map_err(|_| OfflineError::StorageUnavailable)?;
     let mut out =
         String::from("Locally confirmed CUIMS sync receipts (not a live portal check).\n");
-    let p = ScopedPreferences::open_existing_read_only(root, binding)
-        .map_err(|_| OfflineError::StorageUnavailable)?;
     for section in Section::ALL {
         let status = if section == Section::Profile {
-            if let Some(p) = &p {
-                let v = p
-                    .profile_snapshot(binding)
-                    .map_err(|_| OfflineError::StorageUnavailable)?
-                    .official;
-                let stamps = [v.student_name, v.mentor_name, v.course, v.section]
-                    .into_iter()
-                    .flatten()
-                    .map(|f| f.observed_at)
-                    .collect::<Vec<_>>();
-                match stamps.iter().max() {
-                    Some(at) => format!(
-                        "{} observed fields; latest {}",
-                        stamps.len(),
-                        age(*at, wall_ms)
-                    ),
-                    None => "no confirmed save".into(),
-                }
-            } else {
-                "no confirmed save".into()
+            let v = store
+                .cuims_profile(binding)
+                .map_err(|_| OfflineError::StorageUnavailable)?;
+            let stamps = [v.student_name, v.mentor_name, v.course, v.section]
+                .into_iter()
+                .flatten()
+                .map(|f| f.observed_at)
+                .collect::<Vec<_>>();
+            match stamps.iter().max() {
+                Some(at) => format!(
+                    "{} observed fields; latest {}",
+                    stamps.len(),
+                    age(*at, wall_ms)
+                ),
+                None => "no confirmed save".into(),
             }
         } else {
             let s = store_section(section).ok_or(OfflineError::StorageUnavailable)?;
@@ -82,17 +75,15 @@ pub fn confirmed_status(
         };
         let _ = writeln!(out, "{}: {status}", section.label());
     }
-    if let Some(p) = p {
-        if let Some((_, at)) = p
-            .verified_cgpa(binding)
-            .map_err(|_| OfflineError::StorageUnavailable)?
-        {
-            let _ = writeln!(
-                out,
-                "Official cumulative GPA: confirmed {}; value omitted",
-                age(at, wall_ms)
-            );
-        }
+    if let Some((_, at)) = store
+        .cuims_cgpa(binding)
+        .map_err(|_| OfflineError::StorageUnavailable)?
+    {
+        let _ = writeln!(
+            out,
+            "Official cumulative GPA: confirmed {}; value omitted",
+            age(at, wall_ms)
+        );
     }
     if session.remaining_millis(Instant::now()) == 0 {
         return Err(OfflineError::Locked);

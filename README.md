@@ -34,13 +34,17 @@ preserved historical Kotlin application. It is not an official university app.
 
 ## Application preview
 
-The CUIMS-only version uses a single official login entry and displays reviewed
-CUIMS records without manual academic inputs. The current preview screenshots
-will be added after exact-source verification.
+One official CUIMS login entry, then read-only verified academic screens. These
+five selected **synthetic desktop QA renders** illustrate the interface; they
+are not physical Android screenshots, real student records, or live CUIMS proof.
 
-The [previous premium preview](rust-app/docs/ui-premium) and [published v1.8 screenshots](rust-app/docs/screenshots)
-remain available as historical synthetic UI references, rather than an oversized
-README gallery.
+<p align="center">
+  <a href="rust-app/docs/cuims-only/login.png"><img src="rust-app/docs/cuims-only/login.png" alt="Login with CUIMS" width="160" /></a>
+  <a href="rust-app/docs/cuims-only/home.png"><img src="rust-app/docs/cuims-only/home.png" alt="Home and attendance" width="160" /></a>
+  <a href="rust-app/docs/cuims-only/timetable.png"><img src="rust-app/docs/cuims-only/timetable.png" alt="Timetable" width="160" /></a>
+  <a href="rust-app/docs/cuims-only/marks.png"><img src="rust-app/docs/cuims-only/marks.png" alt="Marks" width="160" /></a>
+  <a href="rust-app/docs/cuims-only/result.png"><img src="rust-app/docs/cuims-only/result.png" alt="Results" width="160" /></a>
+</p>
 
 ## Languages and architecture
 

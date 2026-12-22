@@ -1,4 +1,6 @@
 {
+  "scope_note": "Archived evidence for comparison_source only. Historical manual/paste/restore/portrait/calculator references are not candidate acceptance criteria. See the current release source audit for the CUIMS-only product policy and retired subflows.",
+  "current_source_audit": "rust-app/qa/release_source_parity.py",
   "source_baseline": "bd6bf45332a21a916d0a719953285b437ac0ba9e",
   "comparison_source": "26dfb28c1545b1aed58dcb4274eaf373dc52ce3d",
   "additional_local_qa_tests": [

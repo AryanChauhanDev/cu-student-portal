@@ -141,7 +141,7 @@ fn challenge_may_not_cross_activity_root_or_lock() {
 fn read_only_store_cannot_commit_against_reopened_user_data() {
     let f = Fixture::new();
     let alias = f.seed();
-    let mut db = ScopedStore::open_existing_read_only(&f.0, alias).unwrap();
+    let mut db = ScopedStore::open_cuims_read_only(&f.0, alias).unwrap();
     assert!(db
         .commit_attendance(
             alias,
@@ -158,7 +158,7 @@ fn read_only_store_cannot_commit_against_reopened_user_data() {
         )
         .is_err());
     drop(db);
-    let again = ScopedStore::open_existing_read_only(&f.0, alias).unwrap();
+    let again = ScopedStore::open_cuims_read_only(&f.0, alias).unwrap();
     assert_eq!(again.summaries(alias).unwrap()[0].attended, 0);
 }
 
@@ -305,8 +305,23 @@ fn actual_private_routes_cover_every_module_and_sync_landing_but_no_login() {
 
 #[test]
 fn copyable_status_has_no_account_identity_titles_or_grades_and_requires_owner_unlock() {
+    use cu_store::{ConfirmedProfileScope, ObservedProfile, ScopedPreferences, StoreSection};
+
     let f = Fixture::new();
-    f.seed();
+    let alias = f.seed();
+    let scope = ConfirmedProfileScope::from_verified_page("SYN123", "SYN123", |_| Some(alias))
+        .unwrap();
+    let mut legacy = ScopedStore::open_private(&f.0, alias).unwrap();
+    legacy.confirm_observed_empty(alias, StoreSection::Fees, 1_100).unwrap();
+    drop(legacy);
+    let mut legacy_prefs = ScopedPreferences::open_private(&f.0, alias).unwrap();
+    legacy_prefs.merge_verified_profile(&scope, &ObservedProfile {
+        student_name: "Legacy cached student".into(),
+        ..Default::default()
+    }, 1_100).unwrap();
+    legacy_prefs.merge_verified_cgpa(&scope, 8.11, 1_100).unwrap();
+    drop(legacy_prefs);
+
     let now = Instant::now();
     let mut s = OfflineSession::new();
     assert!(cu_portal::receipt_text::confirmed_status(&mut s, &f.0, now, 60_000).is_err());
@@ -315,9 +330,26 @@ fn copyable_status_has_no_account_identity_titles_or_grades_and_requires_owner_u
     let summary = cu_portal::receipt_text::confirmed_status(&mut s, &f.0, now, 60_000).unwrap();
     assert!(summary.contains("Attendance: 1 row confirmed"));
     assert!(summary.contains("Fees: no confirmed save"));
+    assert!(summary.contains("Profile: no confirmed save"));
+    assert!(!summary.contains("Official cumulative GPA:"));
     assert!(!summary.contains("Synthetic Software"));
     assert!(!summary.contains("SYN123"));
     assert!(!summary.contains("0/8"));
+
+    let mut official = ScopedStore::open_cuims_private(&f.0, alias).unwrap();
+    official.merge_cuims_profile(&scope, &ObservedProfile {
+        student_name: "Reviewed student label".into(),
+        section: "Reviewed section label".into(),
+        ..Default::default()
+    }, 1_000).unwrap();
+    official.merge_cuims_cgpa(&scope, 9.47, 1_000).unwrap();
+    drop(official);
+    let summary = cu_portal::receipt_text::confirmed_status(&mut s, &f.0, now, 60_000).unwrap();
+    assert!(summary.contains("Profile: 2 observed fields"));
+    assert!(summary.contains("Official cumulative GPA: confirmed within the last minute; value omitted"));
+    for private in ["SYN123", "Synthetic Software", "0/8", "Legacy cached student", "Reviewed student label", "Reviewed section label", "8.11", "9.47"] {
+        assert!(!summary.contains(private));
+    }
     s.lock();
     assert!(cu_portal::receipt_text::confirmed_status(&mut s, &f.0, now, 60_000).is_err());
 }

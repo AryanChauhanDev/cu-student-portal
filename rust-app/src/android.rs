@@ -22,8 +22,7 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     // A stale link/direct JNI caller cannot expose a local academic input form.
     if !matches!(
         requested.as_str(),
-        "startup" | "returning" | "startup-unavailable" | "login" | "offline-sections"
-            | "preview-status" | "portal-blocked" | "portal-unavailable"
+        "startup" | "returning" | "startup-unavailable" | "login" | "portal-blocked" | "portal-unavailable"
     ) {
         return std::ptr::null_mut();
     }

@@ -82,6 +82,8 @@ public final class MainActivity {
             ok(!has(nativeOfflineHtml(h,"datesheet",root),"<strong>Tomorrow</strong>"),"no clock does not invent countdown");
             ok(nativeHtml("forecast")==null&&nativeHtml("forecast?attended=2&total=3&target=75")==null
                 &&nativeHtml("scenario")==null,"retired public academic input routes denied by native ABI");
+            ok(nativeHtml("offline-sections")==null&&nativeHtml("preview-status")==null,
+                "retired public information routes denied at the native entry point");
             ok(has(nativeHtml("login"),"/portal/students")&&!has(nativeHtml("login"),"/portal/uims"),"official Students sign-in remains");
             String opened=EditorNative.open(h,root,"edit-preferences");
             long t=ticket(opened);
