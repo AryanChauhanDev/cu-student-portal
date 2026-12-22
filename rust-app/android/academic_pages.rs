@@ -945,6 +945,20 @@ fn money(paise: u64) -> String {
     format!("₹{}.{:02}", paise / 100, paise % 100)
 }
 
+fn money_display(paise: u64) -> String {
+    let digits = (paise / 100).to_string();
+    let mut out = String::from("₹");
+    for (n, digit) in digits.bytes().enumerate() {
+        let remaining = digits.len() - n;
+        if n > 0 && remaining >= 3 && (remaining - 3) % 2 == 0 {
+            out.push(',');
+        }
+        out.push(char::from(digit));
+    }
+    let _ = write!(out, ".{:02}", paise % 100);
+    out
+}
+
 // Locally drawn, monochrome line icons. Only closed route keys reach this helper.
 fn tool_icon(id: &str) -> &'static str {
     match id {
@@ -968,32 +982,42 @@ fn tool_mark(id: &str) -> String {
     )
 }
 
-fn module_intro(m: Module) -> (&'static str, &'static str, &'static str) {
+fn module_intro(m: Module) -> (&'static str, &'static str, &'static str, &'static str) {
     match m {
-        Module::Messages => ("Inbox", "Keep university messages in one place.", "No saved messages"),
+        Module::Messages => (
+            "Inbox",
+            "Read the university messages saved here.",
+            "Saved messages",
+            "No saved messages",
+        ),
         Module::DateSheet => (
             "Exams",
-            "Check saved exam dates, rooms, and seats.",
+            "Saved exam dates, rooms, and seats.",
+            "Exam schedule",
             "No saved exams",
         ),
         Module::Leaves => (
             "Applications",
-            "See the status of your saved leave applications.",
+            "Review recorded leave decisions and requests.",
+            "Saved applications",
             "No saved leave applications",
         ),
         Module::Notices => (
             "Bulletin",
-            "Find important notices you’ve saved.",
+            "Keep saved announcements close at hand.",
+            "Notice board",
             "No saved notices",
         ),
         Module::Fees => (
             "Finances",
-            "Review saved fee entries and receipts.",
+            "Review your saved balances and receipts.",
+            "Fee entries",
             "No saved fee entries",
         ),
         Module::Hostel => (
             "Campus life",
-            "Find saved hostel details, mess notices, and requests.",
+            "Saved residence, mess, and request details.",
+            "Campus records",
             "No saved hostel or mess entries",
         ),
     }
@@ -1003,19 +1027,156 @@ fn module_back(out: &mut String) {
     out.push_str(r#"<a class="cu-tool-back" href="/screen/more"><span aria-hidden="true">‹</span> All tools</a>"#);
 }
 
+fn module_status(out: &mut String, m: Module, value: &str) {
+    let tone = match (m, value.trim()) {
+        (Module::Leaves, "Approved") | (Module::Fees, "Paid" | "Paid receipt") => "positive",
+        (Module::Leaves, "Rejected") | (Module::Fees, "Due") => "attention",
+        (Module::Leaves, "Pending") | (Module::Fees, "Partial") => "pending",
+        _ => "neutral",
+    };
+    let _ = write!(
+        out,
+        r#"<p class="cu-tool-chip cu-tool-status cu-tool-{tone}">Status: {}</p>"#,
+        esc(value)
+    );
+}
+
+fn module_date(out: &mut String, r: &ModuleEntry) {
+    if r.date.trim().is_empty() {
+        return;
+    }
+    let date = esc(&r.date);
+    if crate::civil_day::epoch_day(&r.date).is_some() {
+        let _ = write!(
+            out,
+            r#"<p class="cu-tool-chip cu-tool-date">Date: <time datetime="{date}">{date}</time></p>"#
+        );
+    } else {
+        let _ = write!(out, r#"<p class="cu-tool-chip cu-tool-date">Date: {date}</p>"#);
+    }
+}
+
+// A calendar tile is decoration; the exact saved date remains readable beside it.
+// Invalid/missing dates never acquire a day, month or countdown.
+fn exam_calendar(out: &mut String, date: &str) {
+    if crate::civil_day::epoch_day(date).is_none() {
+        return;
+    }
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let Some(month) = date.get(5..7).and_then(|n| n.parse::<usize>().ok()) else { return };
+    let Some(month) = month.checked_sub(1).and_then(|n| months.get(n)) else { return };
+    let Some(day) = date.get(8..10) else { return };
+    let _ = write!(
+        out,
+        r#"<div class="cu-exam-date" aria-hidden="true"><span>{month}</span><b>{day}</b></div>"#
+    );
+}
+
+fn module_record(out: &mut String, a: &AccountScreens, m: Module, r: &ModuleEntry) {
+    out.push_str(r#"<article class="cu-tool-entry">"#);
+    if m == Module::DateSheet {
+        exam_calendar(out, &r.date);
+    }
+    out.push_str(r#"<div class="cu-tool-entry-core">"#);
+    let title = if r.title.trim().is_empty() {
+        "Title unavailable".to_owned()
+    } else {
+        esc(&r.title)
+    };
+    let _ = write!(out, "<h3>{title}</h3>");
+    let countdown = (m == Module::DateSheet)
+        .then(|| a.local.today_epoch_day.and_then(|today| crate::civil_day::countdown(today, &r.date)))
+        .flatten();
+    if !r.date.trim().is_empty() || !r.status.trim().is_empty() || countdown.is_some() {
+        out.push_str(r#"<div class="cu-tool-meta">"#);
+        if m == Module::Leaves && !r.status.trim().is_empty() {
+            module_status(out, m, &r.status);
+        }
+        module_date(out, r);
+        if let Some(label) = countdown {
+            let _ = write!(
+                out,
+                r#"<p class="cu-tool-chip cu-tool-countdown"><strong>{}</strong></p>"#,
+                esc(&label)
+            );
+        }
+        if m != Module::Leaves && !r.status.trim().is_empty() {
+            module_status(out, m, &r.status);
+        }
+        out.push_str("</div>");
+    }
+    if !r.body.trim().is_empty() {
+        let _ = write!(out, r#"<p class="cu-tool-copy">{}</p>"#, esc(&r.body));
+    }
+    if m == Module::Fees {
+        out.push_str(r#"<div class="cu-fee-record">"#);
+        if let Some(v) = r.recorded_due_paise {
+            let _ = write!(out, "<p>Recorded balance due: {}</p>", money(v));
+        }
+        if let Some(v) = r.amount_paise {
+            let _ = write!(out, "<p>Recorded amount: {}</p>", money(v));
+        }
+        if let Some(v) = r.paid_paise {
+            let _ = write!(out, "<p>Paid: {}</p>", money(v));
+        }
+        out.push_str("</div>");
+    }
+    out.push_str("</div></article>");
+}
+
+fn fee_summary(s: &mut String, rows: &[&ModuleEntry]) {
+    let latest = rows.first().and_then(|r| r.current_fee_snapshot);
+    let totals = rows.iter().try_fold((0u64, 0u64), |(ta, tp), row| {
+        if matches!(
+            row.status.as_str(),
+            "Payment status unavailable" | "Due amount only" | "Paid receipt"
+        ) {
+            return None;
+        }
+        let (a, p) = (row.amount_paise?, row.paid_paise?);
+        if latest.is_none()
+            || latest != row.current_fee_snapshot
+            || p > a
+            || row
+                .recorded_due_paise
+                .is_some_and(|d| Some(d) != a.checked_sub(p))
+        {
+            return None;
+        }
+        Some((ta.checked_add(a)?, tp.checked_add(p)?))
+    });
+    if let Some((a, p)) = totals {
+        let (total, paid, due) = (money(a), money(p), money(a - p));
+        let _ = write!(
+            s,
+            r#"<section class="cu-fee-totals"><h2>Saved fee snapshot</h2><div class="cu-fee-grid" role="img" aria-label="Total: {total} · Paid: {paid} · Due: {due}"><div class="cu-fee-balance {}"><span>Balance due</span><strong>{}</strong></div><div class="cu-fee-split"><span>Total<strong>{}</strong></span><span class="cu-fee-paid">Paid<strong>{}</strong></span></div></div><p>Listed items from one saved fee snapshot.</p></section>"#,
+            if a == p { "cu-fee-paid" } else { "cu-fee-due" },
+            money_display(a - p),
+            money_display(a),
+            money_display(p)
+        );
+    } else {
+        s.push_str(r#"<section class="cu-tool-caution"><h2>Individual entries only</h2><p>Full fee totals unavailable. Individual entries follow.</p></section>"#);
+    }
+}
+
 fn module_page(a: &AccountScreens, m: Module) -> String {
     let id = m.id();
-    let (eyebrow, description, empty) = module_intro(m);
+    let (eyebrow, description, list_title, empty) = module_intro(m);
     let mut s = String::new();
     module_back(&mut s);
     let _ = write!(
         s,
-        r#"<div class="cu-tool-page" data-tool="{id}"><header class="cu-tool-intro">{}<div><span class="cu-tool-eyebrow">{eyebrow}</span><p>{description}</p></div></header>"#,
+        r#"<div class="cu-tool-page" data-tool="{id}"><header class="cu-tool-intro">{}<div class="cu-tool-intro-copy"><span class="cu-tool-eyebrow">{eyebrow}</span><p>{description}</p></div>"#,
         tool_mark(id)
     );
     if a.local.native.editors {
-        let _ = write!(s, r#"<a class="cu-tool-add" href="/screen/new-module-{id}"><span aria-hidden="true">+</span> Add local entry</a>"#);
+        let _ = write!(
+            s,
+            r#"<a class="cu-tool-add" href="/screen/new-module-{id}"><span aria-hidden="true">+</span> Add local entry</a>"#
+        );
     }
+    s.push_str("</header>");
     let rows: Vec<&ModuleEntry> = a
         .modules
         .iter()
@@ -1023,110 +1184,27 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
         .filter(|r| r.module == m)
         .collect();
     if a.modules.is_none() {
-        s.push_str(r#"<section class="cu-tool-empty"><h2>Section unavailable</h2><p>This section is unavailable on this device.</p></section>"#);
+        s.push_str(r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>Section unavailable</h2><p>This section is unavailable on this device.</p></section>"#);
     } else if rows.is_empty() {
         let _ = write!(
             s,
-            r#"<section class="cu-tool-empty"><h2>{empty}</h2><p>No saved entries in this section.</p></section>"#
+            r#"<section class="cu-tool-empty"><div class="cu-tool-empty-line" aria-hidden="true"></div><h2>{empty}</h2><p>No saved entries in this section.</p></section>"#
         );
     }
     if m == Module::Fees && !rows.is_empty() {
-        let latest = rows.first().and_then(|r| r.current_fee_snapshot);
-        let totals = rows.iter().try_fold((0u64, 0u64), |(ta, tp), row| {
-            if matches!(
-                row.status.as_str(),
-                "Payment status unavailable" | "Due amount only" | "Paid receipt"
-            ) {
-                return None;
-            }
-            let (a, p) = (row.amount_paise?, row.paid_paise?);
-            if latest.is_none()
-                || latest != row.current_fee_snapshot
-                || p > a
-                || row
-                    .recorded_due_paise
-                    .is_some_and(|d| Some(d) != a.checked_sub(p))
-            {
-                return None;
-            }
-            Some((ta.checked_add(a)?, tp.checked_add(p)?))
-        });
-        if let Some((a, p)) = totals {
-            let (total, paid, due) = (money(a), money(p), money(a - p));
-            let _ = write!(
-                s,
-                r#"<section class="cu-fee-totals"><h2>Saved fee snapshot</h2><p>Listed items from one saved fee snapshot.</p><div class="cu-fee-grid" role="img" aria-label="Total: {total} · Paid: {paid} · Due: {due}"><span>Total<strong>{total}</strong></span><span class="cu-fee-paid">Paid<strong>{paid}</strong></span><span class="{}">Due<strong>{due}</strong></span></div></section>"#,
-                if a == p { "cu-fee-paid" } else { "cu-fee-due" }
-            );
-        } else {
-            s.push_str(&note(
-                "Full fee totals unavailable. Individual entries follow.",
-            ));
-        }
+        fee_summary(&mut s, &rows);
     }
     if !rows.is_empty() {
-        s.push_str(r#"<section class="cu-tool-entries" aria-label="Saved entries">"#);
-    }
-    for r in &rows {
-        let _ = write!(s, r#"<article class="cu-tool-entry"><h2>{}</h2>"#, esc(&r.title));
-        if !r.body.trim().is_empty() {
-            let _ = write!(s, r#"<p class="cu-tool-copy">{}</p>"#, esc(&r.body));
+        let count = rows.len();
+        let noun = if count == 1 { "entry" } else { "entries" };
+        let _ = write!(
+            s,
+            r#"<section class="cu-tool-entries" aria-labelledby="saved-entry-list"><header class="cu-tool-list-header"><h2 id="saved-entry-list">{list_title}</h2><span>{count} {noun}</span></header><div class="cu-tool-entry-list">"#
+        );
+        for r in rows {
+            module_record(&mut s, a, m, r);
         }
-        if !r.date.trim().is_empty() || !r.status.trim().is_empty() {
-            s.push_str(r#"<div class="cu-tool-meta">"#);
-            if !r.date.trim().is_empty() {
-                let date = esc(&r.date);
-                if crate::civil_day::epoch_day(&r.date).is_some() {
-                    let _ = write!(s, r#"<p class="cu-tool-chip">Date: <time datetime="{date}">{date}</time></p>"#);
-                } else {
-                    let _ = write!(s, r#"<p class="cu-tool-chip">Date: {date}</p>"#);
-                }
-            }
-            if m == Module::DateSheet {
-                if let Some(label) = a
-                    .local
-                    .today_epoch_day
-                    .and_then(|today| crate::civil_day::countdown(today, &r.date))
-                {
-                    let _ = write!(
-                        s,
-                        r#"<p class="cu-tool-chip cu-tool-countdown"><strong>{}</strong></p>"#,
-                        esc(&label)
-                    );
-                }
-            }
-            if !r.status.trim().is_empty() {
-                let tone = match (m, r.status.trim()) {
-                    (Module::Leaves, "Approved") | (Module::Fees, "Paid" | "Paid receipt") => "positive",
-                    (Module::Leaves, "Rejected") | (Module::Fees, "Due") => "attention",
-                    (Module::Leaves, "Pending") | (Module::Fees, "Partial") => "pending",
-                    _ => "neutral",
-                };
-                let _ = write!(
-                    s,
-                    r#"<p class="cu-tool-chip cu-tool-{tone}">Status: {}</p>"#,
-                    esc(&r.status)
-                );
-            }
-            s.push_str("</div>");
-        }
-        if m == Module::Fees {
-            s.push_str(r#"<div class="cu-fee-record">"#);
-            if let Some(v) = r.recorded_due_paise {
-                let _ = write!(s, "<p>Recorded balance due: {}</p>", money(v));
-            }
-            if let Some(v) = r.amount_paise {
-                let _ = write!(s, "<p>Recorded amount: {}</p>", money(v));
-            }
-            if let Some(v) = r.paid_paise {
-                let _ = write!(s, "<p>Paid: {}</p>", money(v));
-            }
-            s.push_str("</div>");
-        }
-        s.push_str("</article>");
-    }
-    if !rows.is_empty() {
-        s.push_str("</section>");
+        s.push_str("</div></section>");
     }
     if a.local.native.editors {
         let mut actions = String::new();
@@ -1146,7 +1224,7 @@ fn module_page(a: &AccountScreens, m: Module) -> String {
 fn id_card(a: &AccountScreens) -> String {
     let mut body = String::new();
     module_back(&mut body);
-    body.push_str(r#"<div class="cu-tool-page" data-tool="idcard"><section class="cu-id-surface" aria-label="Saved student profile"><header class="cu-tool-intro">"#);
+    body.push_str(r#"<div class="cu-tool-page" data-tool="idcard"><section class="cu-id-surface" aria-label="Saved student profile"><header class="cu-id-banner">"#);
     body.push_str(&tool_mark("idcard"));
     body.push_str(r#"<div><span class="cu-tool-eyebrow">Personal reference</span><p>Not an official university ID.</p></div></header><div class="cu-id-identity">"#);
     body.push_str(&photo(a));
@@ -1481,28 +1559,37 @@ fn scoped_subject(a: &AccountScreens, id: i64) -> String {
 fn more() -> String {
     use cu_ui_model::Route;
     let mut s = String::from(r#"<nav class="cu-tool-index" aria-label="More options">"#);
+    let mut group_open = false;
     for r in cu_ui_model::MORE_ACTIONS {
         let Some(id) = cu_ui_model::path_for_route(r) else {
             continue;
         };
-        match r {
-            Route::Sync => s.push_str(r#"<h2 class="cu-tool-group">Academics</h2>"#),
-            Route::Module(Module::Messages) => {
-                s.push_str(r#"<h2 class="cu-tool-group">Campus tools</h2>"#)
+        let section = match r {
+            Route::Sync => Some("Academics"),
+            Route::Module(Module::Messages) => Some("Campus tools"),
+            Route::IdCard => Some("Your workspace"),
+            _ => None,
+        };
+        if let Some(section) = section {
+            if group_open {
+                s.push_str("</div></section>");
             }
-            Route::IdCard => s.push_str(r#"<h2 class="cu-tool-group">Your workspace</h2>"#),
-            _ => {}
+            let _ = write!(
+                s,
+                r#"<section class="cu-tool-index-group"><h2 class="cu-tool-group">{section}</h2><div class="cu-tool-group-rows">"#
+            );
+            group_open = true;
         }
         let description = match r {
             Route::Sync => "Review imports from the official portal",
-            Route::Prediction => "See what your attendance could look like",
-            Route::Subjects => "Attendance, class times, and course plans",
+            Route::Prediction => "Plan around your current attendance",
+            Route::Subjects => "Attendance, classes, and course plans",
             Route::Module(Module::Messages) => "Saved university messages",
             Route::Module(Module::DateSheet) => "Exam schedule and countdowns",
             Route::Module(Module::Leaves) => "Saved leave applications",
             Route::Module(Module::Notices) => "Saved university announcements",
             Route::Module(Module::Fees) => "Balances and receipts",
-            Route::Module(Module::Hostel) => "Hostel details and mess notices",
+            Route::Module(Module::Hostel) => "Residence details and mess notices",
             Route::IdCard => "Your private student profile",
             Route::Settings => "Display, backups, and privacy",
             _ => "",
@@ -1514,14 +1601,35 @@ fn more() -> String {
             tool_mark(&id)
         );
     }
+    if group_open {
+        s.push_str("</div></section>");
+    }
     s.push_str("</nav>");
     s
 }
+
+fn setting_link(out: &mut String, route: &str, label: &str, detail: Option<&str>) {
+    let label = esc(label);
+    let description = if detail.is_some() {
+        format!(r#" aria-describedby="setting-hint-{route}""#)
+    } else {
+        String::new()
+    };
+    let _ = write!(
+        out,
+        r#"<a class="cu-setting-row" href="/screen/{route}" aria-label="{label}"{description}><span class="cu-setting-row-label"><strong>{label}</strong>"#
+    );
+    if let Some(hint) = detail {
+        let _ = write!(out, r#"<small id="setting-hint-{route}">{}</small>"#, esc(hint));
+    }
+    out.push_str(r#"</span><span class="cu-tool-chevron" aria-hidden="true">›</span></a>"#);
+}
+
 fn settings(a: &AccountScreens) -> String {
     let n = &a.local.native;
     let mut s = String::new();
     module_back(&mut s);
-    s.push_str(r#"<div class="cu-tool-page cu-tool-settings" data-tool="settings"><section class="cu-setting-card"><h2>Local profile</h2><div class="cu-profile-facts">"#);
+    s.push_str(r#"<div class="cu-tool-page cu-tool-settings" data-tool="settings"><section class="cu-setting-card"><header><p>On this device</p><h2>Local profile</h2></header><div class="cu-profile-facts">"#);
     for (label, v) in [
         ("Student", &a.display_name),
         ("Course", &a.course),
@@ -1532,12 +1640,12 @@ fn settings(a: &AccountScreens) -> String {
     }
     s.push_str("</div>");
     if n.profile {
-        link(&mut s, "edit-profile", "Edit local profile", false);
+        setting_link(&mut s, "edit-profile", "Edit local profile", None);
     }
     if n.photo {
-        link(&mut s, "select-photo", "Choose profile photo", false);
+        setting_link(&mut s, "select-photo", "Choose profile photo", None);
     }
-    s.push_str(r#"</section><section class="cu-setting-card"><h2>Display and attendance</h2>"#);
+    s.push_str(r#"</section><section class="cu-setting-card"><header><p>Preferences</p><h2>Display and attendance</h2></header>"#);
     if let Some(d) = a.local.dark_theme {
         s.push_str(&note(if d { "Dark theme" } else { "Light theme" }));
     }
@@ -1548,37 +1656,36 @@ fn settings(a: &AccountScreens) -> String {
         );
     }
     if n.preferences {
-        link(
+        setting_link(&mut s, "edit-preferences", "Change display or attendance target", None);
+        setting_link(
             &mut s,
-            "edit-preferences",
-            "Change display or attendance target",
-            false,
+            "interface-sounds",
+            "Interface sounds",
+            Some("Optional feedback for app controls."),
         );
-        link(&mut s, "interface-sounds", "Interface sounds", false);
-        s.push_str("<p>Optional feedback for app controls.</p>");
     }
-    s.push_str(r#"</section><section class="cu-setting-card"><h2>University records</h2><p>Review what you import. Local changes do not modify university records.</p>"#);
-    link(&mut s, "sync", "Open CUIMS", false);
+    s.push_str(r#"</section><section class="cu-setting-card"><header><p>Import review</p><h2>University records</h2></header><p>Review what you import. Local changes do not modify university records.</p>"#);
+    setting_link(&mut s, "sync", "Open CUIMS", None);
     s.push_str("</section>");
     if n.backup {
-        s.push_str(r#"<section class="cu-setting-card"><h2>Backups</h2><p>Export an encrypted copy, or review a backup before importing it.</p>"#);
-        link(&mut s, "export-backup", "Export encrypted backup", false);
-        link(&mut s, "import-backup", "Review an encrypted backup for import", false);
-        link(&mut s, "import-legacy-backup", "Review legacy academic JSON as local data", false);
+        s.push_str(r#"<section class="cu-setting-card"><header><p>Portability</p><h2>Backups</h2></header><p>Export an encrypted copy, or review a backup before importing it.</p>"#);
+        setting_link(&mut s, "export-backup", "Export encrypted backup", None);
+        setting_link(&mut s, "import-backup", "Review an encrypted backup for import", None);
+        setting_link(&mut s, "import-legacy-backup", "Review legacy academic JSON as local data", None);
         s.push_str("</section>");
     }
     if n.privacy || n.logout {
-        s.push_str(r#"<section class="cu-setting-card cu-setting-privacy"><h2>Privacy and access</h2>"#);
+        s.push_str(r#"<section class="cu-setting-card cu-setting-privacy"><header><p>Account controls</p><h2>Privacy and access</h2></header>"#);
         if n.privacy {
-            link(&mut s, "manage-privacy", "Lock and privacy settings", false);
-            link(&mut s, "clear-academic-records", "Review clearing local academic records", false);
+            setting_link(&mut s, "manage-privacy", "Lock and privacy settings", None);
+            setting_link(&mut s, "clear-academic-records", "Review clearing local academic records", None);
         }
         if n.logout {
-            link(&mut s, "logout-review", "Review sign-out", false);
+            setting_link(&mut s, "logout-review", "Review sign-out", None);
         }
         s.push_str("</section>");
     }
-    s.push_str(r#"<section class="cu-setting-card"><h2>About</h2><p>CU Student Portal · Rust rewrite.</p></section></div>"#);
+    s.push_str(r#"<section class="cu-setting-card"><header><p>App information</p><h2>About</h2></header><p>CU Student Portal · Rust rewrite.</p></section></div>"#);
     s
 }
 fn manual_actions(s: &mut String, a: &AccountScreens, kind: &str, slug: Option<&str>) {

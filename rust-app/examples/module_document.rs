@@ -23,7 +23,7 @@ fn main() {
     if a.len() != 3
         || !matches!(
             a[0].as_str(),
-            "filled" | "empty" | "unavailable" | "partial-fees" | "locked" | "read-only" | "reveal-uid"
+            "filled" | "empty" | "unavailable" | "partial-fees" | "invalid-date" | "locked" | "read-only" | "reveal-uid"
         )
         || !matches!(a[1].as_str(), "dark" | "light")
         || !(Module::ALL.iter().any(|m| m.id() == a[2])
@@ -116,6 +116,13 @@ fn main() {
         ),
     ];
     modules.extend(fees);
+    if a[0] == "invalid-date" {
+        let row = modules
+            .iter_mut()
+            .find(|row| row.module == Module::DateSheet)
+            .expect("synthetic exam fixture");
+        row.date = "Date not published".into();
+    }
     let mut account = AccountScreens {
         modules: match a[0].as_str() {
             "empty" => Some(Vec::new()),

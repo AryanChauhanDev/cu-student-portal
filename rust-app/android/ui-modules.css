@@ -1,249 +1,241 @@
-/* Secondary pages. Palette follows the eight CU shortcuts; no blur or glow. */
-.cu-tool-page,
-.cu-tool-index {
-  --cu-tool-card: #141516;
-  --cu-tool-border: #303134;
-  --cu-tool-subtle: #b6b8bd;
-  --cu-tool-ink: #f7f7f8;
-  --cu-tool-color: #41444b;
-  --cu-tool-border-tint: #565961;
-  --cu-tool-positive: #a5d9b8;
-  --cu-tool-attention: #ffd0d4;
-  --cu-tool-pending: #f1dda0;
-  color: var(--cu-tool-ink);
+/* Campus tools use one outline family and six distinct reading patterns.
+   Flat surfaces leave the shared canvas truly black; no blur, shine or glow. */
+.cu-tool-page,.cu-tool-index {
+  --cu-tool-card:#151516; --cu-tool-line:#343437; --cu-tool-soft:#1b1c1e;
+  --cu-tool-muted:#c3c3c8; --cu-tool-text:#fafafa;
+  --cu-tool-color:#41444b; --cu-tool-tint:#bfc4cd; --cu-tool-edge:#565961;
+  --cu-tool-positive:#a5d9b8; --cu-tool-attention:#ffd0d4; --cu-tool-pending:#f1dda0;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:.96rem;
+  color:var(--cu-tool-text); overflow-wrap:break-word; overflow-wrap:anywhere;
+  margin-block-end:.45rem;
 }
-:root[data-theme="light"] .cu-tool-page,
-:root[data-theme="light"] .cu-tool-index {
-  --cu-tool-card: #fffdf7;
-  --cu-tool-border: #d6d0c7;
-  --cu-tool-subtle: #50535a;
-  --cu-tool-ink: #202126;
-  --cu-tool-positive: #1e5b38;
-  --cu-tool-attention: #8a2731;
-  --cu-tool-pending: #644600;
+:root[data-theme="light"] :is(.cu-tool-page,.cu-tool-index) {
+  --cu-tool-card:#fffdf7; --cu-tool-line:#d6d0c7; --cu-tool-soft:#f3eee5;
+  --cu-tool-muted:#55545a; --cu-tool-text:#232328;
+  --cu-tool-positive:#225739; --cu-tool-attention:#842a38; --cu-tool-pending:#674a0c;
 }
-[data-tool="messages"] { --cu-tool-color: #152e5c; --cu-tool-border-tint: #426490 }
-[data-tool="prediction"] { --cu-tool-color: #594600; --cu-tool-border-tint: #856b1e }
-[data-tool="datesheet"] { --cu-tool-color: #691e28; --cu-tool-border-tint: #964854 }
-[data-tool="leaves"] { --cu-tool-color: #482353; --cu-tool-border-tint: #775482 }
-[data-tool="notices"] { --cu-tool-color: #345c76; --cu-tool-border-tint: #54869d }
-[data-tool="fees"] { --cu-tool-color: #154337; --cu-tool-border-tint: #427463 }
-[data-tool="hostel"] { --cu-tool-color: #172b43; --cu-tool-border-tint: #496784 }
-[data-tool="idcard"] { --cu-tool-color: #78411b; --cu-tool-border-tint: #a96b42 }
-[data-tool="sync"] { --cu-tool-color: #274538; --cu-tool-border-tint: #557a66 }
-[data-tool="subjects"] { --cu-tool-color: #393451; --cu-tool-border-tint: #696080 }
+[data-tool="messages"] { --cu-tool-color:#152e5c; --cu-tool-tint:#c0d6ff; --cu-tool-edge:#426490 }
+[data-tool="prediction"] { --cu-tool-color:#594600; --cu-tool-tint:#f4e0a1; --cu-tool-edge:#856b1e }
+[data-tool="datesheet"] { --cu-tool-color:#691e28; --cu-tool-tint:#ffccd2; --cu-tool-edge:#964854 }
+[data-tool="leaves"] { --cu-tool-color:#482353; --cu-tool-tint:#f1d1f8; --cu-tool-edge:#775482 }
+[data-tool="notices"] { --cu-tool-color:#345c76; --cu-tool-tint:#d2edf8; --cu-tool-edge:#54869d }
+[data-tool="fees"] { --cu-tool-color:#154337; --cu-tool-tint:#c1eed9; --cu-tool-edge:#427463 }
+[data-tool="hostel"] { --cu-tool-color:#172b43; --cu-tool-tint:#d1e5fb; --cu-tool-edge:#496784 }
+[data-tool="idcard"] { --cu-tool-color:#78411b; --cu-tool-tint:#ffe0c6; --cu-tool-edge:#a96b42 }
+[data-tool="sync"] { --cu-tool-color:#274538; --cu-tool-tint:#d0ebd9; --cu-tool-edge:#557a66 }
+[data-tool="subjects"] { --cu-tool-color:#393451; --cu-tool-tint:#e6e0fa; --cu-tool-edge:#696080 }
 
 .cu-tool-back {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  min-height: 2.75rem;
-  box-sizing: border-box;
-  margin: 0 0 .2rem;
-  padding: .35rem .65rem .35rem .75rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  font-size: .83rem;
-  font-weight: 650;
+  display:inline-flex; align-items:center; gap:.45rem; box-sizing:border-box;
+  min-height:44px; margin:0 0 .18rem; padding:.36rem .58rem;
+  border:1px solid transparent; background:transparent; color:inherit;
+  font-size:.82rem; font-weight:680;
 }
-.cu-tool-back span, .cu-tool-chevron { font-size: 1.28rem; line-height: 1 }
-.cu-tool-page, .cu-tool-index { display: grid; gap: .7rem; margin-block-end: .45rem }
+.cu-tool-back span,.cu-tool-chevron { font-size:1.16rem; line-height:1 }
 .cu-tool-intro {
-  display: flex;
-  align-items: center;
-  gap: .8rem;
-  min-width: 0;
-  padding: .8rem;
-  background: var(--cu-tool-card);
-  border: 1px solid var(--cu-tool-border);
-  border-radius: 1rem;
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:.45rem .7rem; padding:.18rem 0 .85rem; border-block-end:1px solid var(--cu-tool-line);
 }
-.cu-tool-intro > div, .cu-tool-row-copy { min-width: 0; overflow-wrap: anywhere }
+.cu-tool-intro-copy,.cu-tool-entry-core,.cu-tool-row-copy,.cu-setting-row-label { min-width:0 }
 .cu-tool-mark {
-  display: grid;
-  flex: 0 0 2.65rem;
-  place-items: center;
-  width: 2.65rem;
-  height: 2.65rem;
-  border-radius: .8rem;
-  background: var(--cu-tool-color);
-  border: 1px solid var(--cu-tool-border-tint);
-  color: #fff;
+  display:grid; place-items:center; box-sizing:border-box;
+  inline-size:2.55rem; block-size:2.55rem; max-inline-size:48px; max-block-size:48px;
+  border:1px solid var(--cu-tool-edge); border-radius:.72rem;
+  background:var(--cu-tool-color); color:var(--cu-tool-tint);
 }
-.cu-tool-eyebrow {
-  display: block;
-  color: var(--cu-tool-ink);
-  font-size: .77rem;
-  font-weight: 740;
-  letter-spacing: .045em;
+.cu-tool-eyebrow,.cu-tool-group,.cu-setting-card header p {
+  display:block; margin:0; color:var(--cu-tool-text);
+  font-size:.72rem; font-weight:720; letter-spacing:.065em; text-transform:uppercase;
 }
-.cu-tool-intro p {
-  margin: .22rem 0 0;
-  color: var(--cu-tool-subtle);
-  font-size: .86rem;
-  line-height: 1.37;
+.cu-tool-intro-copy p,.cu-id-banner p {
+  margin:.14rem 0 0; color:var(--cu-tool-muted); font-size:.86rem; line-height:1.42;
 }
 .cu-tool-page a.cu-tool-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  margin: 0;
-  background: var(--cu-tool-color);
-  border-color: var(--cu-tool-border-tint);
-  color: #fff;
-  font-weight: 660;
+  grid-column:2; justify-self:start; display:flex; min-width:0;
+  align-items:center; gap:.38rem; min-height:44px; box-sizing:border-box;
+  margin:0; padding:.47rem .65rem; color:#fff; background:var(--cu-tool-color);
+  border:1px solid var(--cu-tool-edge); border-radius:.52rem;
+  font-size:.84rem; font-weight:670; line-height:1.28; overflow-wrap:anywhere;
 }
-.cu-tool-add span { font-size: 1.3rem; line-height: 1 }
-.cu-tool-empty {
-  padding: 1.1rem .9rem;
-  border-radius: 1rem;
-  border: 1px dashed var(--cu-tool-border);
+.cu-tool-add span { font-size:1.14rem; line-height:1 }
+.cu-tool-empty,.cu-tool-caution {
+  min-width:0; padding:1rem .88rem; border-radius:.92rem;
+  background:var(--cu-tool-card); border:1px solid var(--cu-tool-line);
 }
-.cu-tool-empty h2, .cu-tool-empty p { margin: 0 }
-.cu-tool-empty p { margin-block-start: .3rem; color: var(--cu-tool-subtle); font-size: .87rem }
-.cu-tool-page .note { color: var(--cu-tool-subtle) }
-.cu-tool-entries { display: grid; gap: .65rem; min-width: 0 }
-.cu-tool-page .cu-tool-entry,
-.cu-setting-card,
-.cu-fee-totals,
-.cu-id-surface {
-  min-width: 0;
-  margin: 0;
-  padding: .85rem .9rem;
-  border: 1px solid var(--cu-tool-border);
-  border-radius: 1rem;
-  background: var(--cu-tool-card);
-  color: var(--cu-tool-ink);
+.cu-tool-empty-line {
+  inline-size:2rem; block-size:3px; max-inline-size:100%; margin-block-end:.68rem;
+  border-radius:3px; background:var(--cu-tool-edge);
 }
-.cu-tool-page .cu-tool-entry h2,
-.cu-setting-card h2,
-.cu-id-identity h2,
-.cu-fee-totals h2 {
-  margin: 0;
-  font-size: 1.02rem;
-  line-height: 1.34;
-  overflow-wrap: anywhere;
+.cu-tool-empty h2,.cu-tool-caution h2,.cu-tool-list-header h2,.cu-tool-edits h2,
+.cu-setting-card h2,.cu-fee-totals h2,.cu-id-identity h2 {
+  margin:0; font-size:1.03rem; line-height:1.29; letter-spacing:-.015em;
 }
-.cu-tool-copy { color: var(--cu-tool-subtle); white-space: pre-wrap; margin: .4rem 0 0 }
-.cu-tool-meta { display: flex; flex-wrap: wrap; gap: .32rem .42rem; margin-top: .6rem }
+.cu-tool-empty p,.cu-tool-caution p,.cu-tool-page .note {
+  margin:.31rem 0 0; color:var(--cu-tool-muted); font-size:.86rem;
+}
+.cu-tool-caution { border-inline-start:3px solid var(--cu-tool-edge) }
+.cu-tool-list-header {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap;
+  gap:.24rem .7rem; margin-block-end:.6rem;
+}
+.cu-tool-list-header span { color:var(--cu-tool-muted); font-size:.75rem; font-variant-numeric:tabular-nums }
+.cu-tool-entry-list { display:grid; grid-template-columns:minmax(0,1fr); gap:.56rem }
+.cu-tool-page .cu-tool-entry {
+  min-width:0; margin:0; padding:.8rem .86rem; border:1px solid var(--cu-tool-line);
+  background:var(--cu-tool-card); color:var(--cu-tool-text); border-radius:.87rem;
+}
+.cu-tool-entry h3 { margin:0; font-size:.98rem; line-height:1.36; letter-spacing:-.014em }
+.cu-tool-copy {
+  margin:.37rem 0 0; color:var(--cu-tool-muted); font-size:.88rem; line-height:1.53;
+  white-space:pre-wrap;
+}
+.cu-tool-meta { display:flex; flex-wrap:wrap; gap:.27rem .42rem; margin-block-start:.34rem }
 .cu-tool-meta .cu-tool-chip {
-  display: inline-flex;
-  flex-wrap: wrap;
-  column-gap: .23rem;
-  min-width: 0;
-  margin: 0;
-  padding: .26rem .55rem;
-  border: 1px solid var(--cu-tool-border);
-  border-radius: .55rem;
-  color: var(--cu-tool-subtle);
-  font-size: .78rem;
-  font-weight: 570;
-  line-height: 1.35;
+  display:inline-flex; flex-wrap:wrap; column-gap:.24rem; min-width:0;
+  margin:0; padding:.15rem .45rem; color:var(--cu-tool-muted);
+  border:1px solid var(--cu-tool-line); border-radius:.42rem;
+  font-size:.76rem; font-weight:560; line-height:1.35;
 }
-.cu-tool-meta .cu-tool-countdown {
-  background: var(--cu-tool-color);
-  border-color: var(--cu-tool-border-tint);
-  color: #fff;
+.cu-tool-meta .cu-tool-date { padding-inline:0; border-color:transparent; font-variant-numeric:tabular-nums }
+.cu-tool-meta .cu-tool-countdown { background:var(--cu-tool-color); color:#fff; border-color:var(--cu-tool-edge) }
+.cu-tool-meta .cu-tool-positive,.cu-fee-paid strong { color:var(--cu-tool-positive) }
+.cu-tool-meta .cu-tool-attention,.cu-fee-due strong { color:var(--cu-tool-attention) }
+.cu-tool-meta .cu-tool-pending { color:var(--cu-tool-pending) }
+
+/* An inbox is one readable list, rather than separate boxes for every message. */
+[data-tool="messages"] .cu-tool-entry-list,.cu-tool-group-rows {
+  gap:0; border:1px solid var(--cu-tool-line); border-radius:.91rem; background:var(--cu-tool-card);
 }
-.cu-tool-meta .cu-tool-positive, .cu-fee-paid strong { color: var(--cu-tool-positive) }
-.cu-tool-meta .cu-tool-attention, .cu-fee-due strong { color: var(--cu-tool-attention) }
-.cu-tool-meta .cu-tool-pending { color: var(--cu-tool-pending) }
-.cu-fee-totals > p, .cu-fee-record, .cu-setting-card > p, .cu-profile-facts {
-  color: var(--cu-tool-subtle);
-  font-size: .87rem;
+.cu-tool-page[data-tool="messages"] .cu-tool-entry {
+  border:0; background:transparent; border-radius:0; padding:.83rem .9rem;
 }
-.cu-fee-record { margin-top: .55rem; font-variant-numeric: tabular-nums }
-.cu-fee-record:empty { display: none }
-.cu-fee-record p { margin: .18rem 0 }
-.cu-fee-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .35rem;
-  margin: .65rem 0 0;
+.cu-tool-page[data-tool="messages"] .cu-tool-entry + .cu-tool-entry { border-block-start:1px solid var(--cu-tool-line) }
+
+/* Exams put the observed day in the margin. Keep the full date beside it. */
+.cu-tool-page[data-tool="datesheet"] .cu-tool-entry {
+  display:flex; align-items:flex-start; flex-wrap:wrap; gap:.65rem .68rem;
 }
-.cu-fee-grid > span {
-  min-width: 0;
-  border-inline-start: 1px solid var(--cu-tool-border);
-  padding-inline-start: .48rem;
-  color: var(--cu-tool-subtle);
-  font-size: .75rem;
+[data-tool="datesheet"] .cu-tool-entry-core { flex:1 1 8.8rem }
+.cu-exam-date {
+  display:grid; justify-items:center; align-content:center; min-width:2.65rem;
+  padding:.35rem .28rem; gap:.04rem; border-radius:.56rem;
+  border:1px solid var(--cu-tool-edge); background:var(--cu-tool-color); color:#fff;
 }
-.cu-fee-grid strong {
-  display: block;
-  color: var(--cu-tool-ink);
-  font-size: clamp(.86rem, 4vw, 1.22rem);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.cu-exam-date span { color:var(--cu-tool-tint); font-size:.65rem; font-weight:700; text-transform:uppercase }
+.cu-exam-date b { font-size:1.3rem; font-variant-numeric:tabular-nums; line-height:1.02 }
+
+/* Status is always written out. A dot accents confirmed status, not a guess. */
+[data-tool="leaves"] .cu-tool-status { align-items:center; gap:.36rem; background:var(--cu-tool-soft) }
+[data-tool="leaves"] .cu-tool-status::before {
+  content:""; inline-size:.34em; block-size:.34em; border-radius:50%; background:currentColor;
 }
-.cu-fee-grid .cu-fee-paid strong { color: var(--cu-tool-positive) }
-.cu-fee-grid .cu-fee-due strong { color: var(--cu-tool-attention) }
-.cu-id-surface .cu-tool-intro { border: 0; padding: 0; background: transparent }
+.cu-tool-page[data-tool="notices"] .cu-tool-entry { border-inline-start:3px solid var(--cu-tool-edge) }
+[data-tool="hostel"] .cu-tool-copy {
+  padding:.55rem .63rem; margin-block-start:.55rem;
+  border-inline-start:2px solid var(--cu-tool-edge); background:var(--cu-tool-soft); border-radius:.28rem;
+}
+
+/* Due is the reading priority; total and paid share one snapshot. */
+.cu-fee-totals {
+  min-width:0; padding:.85rem .89rem; border:1px solid var(--cu-tool-edge);
+  border-radius:.91rem; background:var(--cu-tool-card);
+}
+.cu-fee-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:.58rem; margin:.59rem 0 0 }
+.cu-fee-balance { display:grid; gap:.06rem; font-size:.82rem; color:var(--cu-tool-muted) }
+.cu-fee-balance strong {
+  display:block; font-size:1.71rem; line-height:1.1; letter-spacing:-.039em;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.cu-fee-split {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,6.3rem),1fr));
+  gap:.42rem; padding-block-start:.54rem; border-block-start:1px solid var(--cu-tool-line);
+}
+.cu-fee-split > span { min-width:0; font-size:.75rem; color:var(--cu-tool-muted) }
+.cu-fee-split strong { display:block; font-size:.97rem; font-variant-numeric:tabular-nums }
+.cu-fee-split > span:not(.cu-fee-paid) strong { color:var(--cu-tool-text) }
+.cu-fee-totals > p,.cu-fee-record,.cu-setting-card > p,.cu-profile-facts {
+  color:var(--cu-tool-muted); font-size:.84rem; line-height:1.47;
+}
+.cu-fee-totals > p { margin:.55rem 0 0 }
+.cu-fee-record {
+  margin-top:.48rem; padding-top:.4rem; border-block-start:1px solid var(--cu-tool-line);
+  font-variant-numeric:tabular-nums;
+}
+.cu-fee-record:empty { display:none }
+.cu-fee-record p { margin:.13rem 0 }
+
+/* A personal card, visually separate from campus records or official ID. */
+.cu-id-surface,.cu-setting-card {
+  min-width:0; border:1px solid var(--cu-tool-line);
+  border-radius:.94rem; background:var(--cu-tool-card);
+}
+.cu-id-banner {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.73rem;
+  padding:.68rem .82rem; background:var(--cu-tool-color);
+  border-radius:.88rem .88rem 0 0; color:#fff;
+}
+.cu-id-banner :is(.cu-tool-eyebrow,p) { color:#fff }
+.cu-id-banner .cu-tool-mark { background:transparent }
 .cu-id-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: .8rem;
-  margin: 1rem 0;
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.75rem;
+  margin:.9rem .82rem .84rem;
 }
-.cu-id-identity .avatar { width: 3.65rem; height: 3.65rem }
-.cu-id-identity p { color: var(--cu-tool-subtle); font-size: .86rem; margin: .22rem 0 0 }
-.cu-id-uid { border-block-start: 1px solid var(--cu-tool-border); padding-block-start: .65rem }
-.cu-id-uid p { color: var(--cu-tool-subtle); margin: .1rem 0 }
-.cu-setting-card h2 + p, .cu-profile-facts { margin: .44rem 0 0 }
-.cu-profile-facts p { margin: .23rem 0 }
+.cu-id-identity .avatar {
+  width:3.45rem; height:3.45rem; max-width:54px; max-height:54px;
+  background:var(--cu-tool-color); border:1px solid var(--cu-tool-edge); box-sizing:border-box;
+}
+.cu-id-identity p,.cu-id-uid p { color:var(--cu-tool-muted); font-size:.84rem; margin:.24rem 0 0 }
+.cu-id-uid {
+  margin:0 .82rem; padding:.6rem 0 .81rem; border-block-start:1px solid var(--cu-tool-line);
+}
+.cu-id-uid p { margin:0 }
 .cu-tool-page a:not(.cu-tool-add) {
-  box-sizing: border-box;
-  min-height: 2.75rem;
-  padding: .7rem .8rem;
-  margin: .45rem 0 0;
-  color: var(--cu-tool-ink);
-  background: transparent;
-  border-color: var(--cu-tool-border);
-  font-weight: 630;
-  font-size: .86rem;
+  box-sizing:border-box; min-height:44px; padding:.63rem .73rem;
+  margin:.42rem 0 0; color:var(--cu-tool-text); background:transparent;
+  border-color:var(--cu-tool-line); font-size:.84rem; font-weight:630; overflow-wrap:anywhere;
 }
-.cu-setting-privacy a:is([href$="/clear-academic-records"],[href$="/logout-review"]) { color: var(--cu-tool-attention) }
-.cu-tool-index { gap: .42rem }
-.cu-tool-group {
-  margin: .78rem 0 .08rem;
-  color: var(--cu-tool-subtle);
-  font-size: .76rem;
-  font-weight: 720;
-  letter-spacing: .055em;
-  text-transform: uppercase;
-}
-.cu-tool-group:first-child { margin-top: .28rem }
+
+/* A grouped list holds each older navigation destination, without nested controls. */
+.cu-tool-index-group { min-width:0 }
+.cu-tool-group { margin:0 0 .42rem .04rem; color:var(--cu-tool-muted) }
 nav.cu-tool-index a.cu-tool-row {
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
-  align-items: center;
-  gap: .72rem;
-  margin: 0;
-  padding: .62rem .7rem;
-  min-height: 2.75rem;
-  background: var(--cu-tool-card);
-  border: 1px solid var(--cu-tool-border);
-  border-radius: .9rem;
-  color: var(--cu-tool-ink);
-  text-align: start;
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.68rem;
+  margin:0; padding:.61rem .68rem; min-height:44px; background:transparent;
+  border:1px solid transparent; border-radius:0; color:var(--cu-tool-text); text-align:start;
 }
-:root[data-theme="light"] nav.cu-tool-index a.cu-tool-row { background: var(--cu-tool-card); color: var(--cu-tool-ink) }
-.cu-tool-row-copy strong, .cu-tool-row-copy small { display: block; line-height: 1.35 }
-.cu-tool-row-copy strong { font-size: .93rem; font-weight: 670 }
-.cu-tool-row-copy small { margin-top: .13rem; color: var(--cu-tool-subtle); font-size: .77rem }
-.cu-tool-chevron { color: var(--cu-tool-subtle); padding: .2rem }
+nav.cu-tool-index a.cu-tool-row + a.cu-tool-row { border-block-start-color:var(--cu-tool-line) }
+nav.cu-tool-index a.cu-tool-row:first-child { border-radius:.86rem .86rem 0 0 }
+nav.cu-tool-index a.cu-tool-row:last-child { border-radius:0 0 .86rem .86rem }
+.cu-tool-row-copy strong,.cu-tool-row-copy small,.cu-setting-row-label small { display:block; line-height:1.37 }
+.cu-tool-row-copy strong { font-size:.94rem; font-weight:670 }
+.cu-tool-row-copy small,.cu-setting-row-label small { margin-top:.15rem; color:var(--cu-tool-muted); font-size:.77rem }
+.cu-tool-chevron { color:var(--cu-tool-muted); padding:.1rem }
+
+/* Settings rows share one section panel; action name and hint stay together. */
+.cu-setting-card { padding:.8rem .84rem .25rem }
+.cu-setting-card header { margin-block-end:.42rem }
+.cu-setting-card header p { color:var(--cu-tool-muted); margin-block-end:.16rem }
+.cu-setting-card > p,.cu-profile-facts { margin:.29rem 0 .48rem }
+.cu-profile-facts p { margin:.19rem 0 }
+.cu-profile-facts:empty { display:none }
+.cu-tool-page .cu-setting-card a.cu-setting-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.48rem;
+  padding:.52rem 0; margin:0; border:0; border-block-start:1px solid var(--cu-tool-line); border-radius:0;
+}
+.cu-setting-row-label strong { font-weight:650 }
+.cu-setting-privacy a:is([href$="/clear-academic-records"],[href$="/logout-review"]) strong { color:var(--cu-tool-attention) }
 @media (hover:hover) {
-  .cu-tool-page a:hover, nav.cu-tool-index a.cu-tool-row:hover { border-color: currentColor }
-  .cu-tool-back:hover { text-decoration: underline; text-underline-offset: .17em }
+  .cu-tool-page :is(a:hover,a.cu-setting-row:hover),nav.cu-tool-index a.cu-tool-row:hover {
+    background:var(--cu-tool-soft);
+  }
+  .cu-tool-page a.cu-tool-add:hover { background:var(--cu-tool-color); border-color:currentColor }
+  .cu-tool-back:hover { text-decoration:underline; text-underline-offset:.17em }
 }
 @media (prefers-reduced-motion:no-preference) {
-  @keyframes cu-tool-arrive {
-    from { transform: translateY(5px); opacity: .85 }
-    to { transform: none; opacity: 1 }
+  @keyframes cu-tool-arrive { from { transform:translateY(4px); opacity:.88 } to { transform:none; opacity:1 } }
+  .cu-tool-intro,.cu-id-identity,.cu-tool-group:first-child { animation:cu-tool-arrive 160ms cubic-bezier(.2,.7,.38,1) }
+  .cu-tool-page a,nav.cu-tool-index a.cu-tool-row,.cu-tool-back {
+    transition:transform 130ms ease-out,background-color 130ms ease-out,border-color 130ms ease-out;
   }
-  .cu-tool-intro, .cu-id-identity, .cu-tool-group:first-child { animation: cu-tool-arrive 170ms cubic-bezier(.2,.7,.38,1) }
-  .cu-tool-page a, nav.cu-tool-index a.cu-tool-row, .cu-tool-back { transition: transform 130ms ease-out, border-color 130ms ease-out }
-  .cu-tool-page a:active, nav.cu-tool-index a.cu-tool-row:active, .cu-tool-back:active { transform: scale(.986) }
+  .cu-tool-page a:active,nav.cu-tool-index a.cu-tool-row:active,.cu-tool-back:active { transform:scale(.987) }
 }

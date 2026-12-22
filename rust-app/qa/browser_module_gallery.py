@@ -120,11 +120,28 @@ def main():
                         page.screenshot(path=args.screenshots / f"{slug}.png")
                     checks.append(f"{slug}:{theme}:{viewport}:layout_touch_and_reduced_motion")
 
+        page.set_viewport_size({"width": 320, "height": 844})
+        for theme in ["dark", "light"]:
+            for slug in LABELS:
+                open_page(slug)
+                page.add_style_tag(content=":root { font-size: 200% !important; }")
+                assert page.locator("html").evaluate(
+                    "el => parseFloat(getComputedStyle(el).fontSize) >= 32"
+                )
+                layout()
+                checks.append(f"{slug}:{theme}:320:200_percent_reflow")
+                if args.screenshots and slug in ("datesheet", "fees", "settings") and theme == "dark":
+                    page.screenshot(path=args.screenshots / f"{slug}-200.png")
+
         page.set_viewport_size({"width": 390, "height": 844})
         theme = "dark"
         open_page("more")
         menu = page.get_by_role("navigation", name="More options", exact=True)
         expect(menu.get_by_role("link")).to_have_count(11)
+        assert menu.get_by_role("heading").all_text_contents() == [
+            "Academics", "Campus tools", "Your workspace"
+        ]
+        checks.append("more_groups_preserve_all_destinations")
         for slug in MODULES:
             action = menu.get_by_role("link", name=LABELS[slug], exact=True)
             action.focus()
@@ -149,7 +166,17 @@ def main():
         expect(page.get_by_text("Tomorrow", exact=True)).to_be_visible()
         expect(page.get_by_text("In 3 days", exact=True)).to_be_visible()
         expect(page.locator('time[datetime="2026-01-25"]')).to_have_text("2026-01-25")
+        expect(page.locator(".cu-exam-date").first).to_have_text("Jan25")
         checks.append("dated_exam_metadata_and_local_countdown")
+        mode = "invalid-date"
+        open_page("datesheet")
+        unknown_exam = page.locator("article").filter(
+            has=page.get_by_role("heading", name="Information design", exact=True)
+        )
+        expect(unknown_exam.get_by_text("Date: Date not published", exact=True)).to_be_visible()
+        expect(unknown_exam.locator("time,.cu-exam-date,.cu-tool-countdown")).to_have_count(0)
+        checks.append("unknown_exam_date_remains_unknown")
+        mode = "filled"
         open_page("leaves")
         expect(page.get_by_text("Status: Pending", exact=True)).to_be_visible()
         expect(page.get_by_text("Status: Approved", exact=True)).to_be_visible()
@@ -158,6 +185,11 @@ def main():
         expect(
             page.get_by_role("img", name="Total: ₹13570.00 · Paid: ₹11720.00 · Due: ₹1850.00")
         ).to_be_visible()
+        totals = page.locator(".cu-fee-grid")
+        expect(totals.get_by_text("₹1,850.00", exact=True)).to_be_visible()
+        expect(totals.get_by_text("₹13,570.00", exact=True)).to_be_visible()
+        expect(totals.get_by_text("₹11,720.00", exact=True)).to_be_visible()
+        checks.append("snapshot_displays_exact_regional_currency_without_rounding")
         mode = "partial-fees"
         open_page("fees")
         expect(page.get_by_text("Full fee totals unavailable.", exact=False)).to_be_visible()
@@ -170,6 +202,7 @@ def main():
         open_page("settings")
         sound = page.get_by_role("link", name="Interface sounds", exact=True)
         expect(sound).to_have_attribute("href", "/screen/interface-sounds")
+        expect(sound).to_have_accessible_description("Optional feedback for app controls.")
         for label in [
             "Edit local profile",
             "Choose profile photo",
