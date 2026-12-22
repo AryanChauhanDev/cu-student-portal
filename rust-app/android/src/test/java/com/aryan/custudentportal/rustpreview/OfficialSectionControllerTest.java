@@ -188,6 +188,76 @@ final class OfficialSectionControllerTest {
         require(step.safeGetUrl==null && nativeAccess.staged==8 && nativeAccess.saves==0);
     }
 
+    private static void reachReady(OfficialSectionController gate, Document doc) {
+        Step step=gate.beginAuto(doc);
+        for (int i=0;i<Section.values().length;i++) step=gate.didAutoRead(step.read,doc,"capture");
+        require(step.ready && gate.readyFlow(doc)>0);
+    }
+
+    private static void profileReturnNeedsFreshExactCommitAndDoesNotReadOrSave() {
+        Native nativeAccess=new Native();
+        OfficialSectionController gate=new OfficialSectionController(nativeAccess);
+        Document current=document(10,"/Student/Hostel.aspx");
+        reachReady(gate,current);
+        Step returned=gate.beginProfileReturn(current,"/Student/frmStudentProfile.aspx");
+        require(returned.read==null && !returned.ready
+                && (ORIGIN+"/Student/frmStudentProfile.aspx").equals(returned.safeGetUrl));
+        require(gate.readyFlow(current)==0);
+        require(gate.beginProfileReturn(current,"/Student/frmStudentProfile.aspx")==null);
+        require(gate.didCommitGet(document(10,"/Student/frmStudentProfile.aspx"))==null);
+        Document profile=document(11,"/Student/frmStudentProfile.aspx");
+        Step ready=gate.didCommitGet(profile);
+        require(ready.ready && ready.read==null && ready.safeGetUrl==null);
+        require(gate.readyFlow(profile)>0 && gate.readyFlow(current)==0);
+        require(nativeAccess.saves==0 && nativeAccess.staged==12);
+        require(gate.didCommitGet(profile)==null);
+        gate.cancel();
+        require(gate.readyFlow(profile)==0);
+
+        gate=new OfficialSectionController(new Native());
+        reachReady(gate,profile);
+        Step same=gate.beginProfileReturn(profile,"/Student/frmStudentProfile.aspx");
+        require(same.ready && same.safeGetUrl==null && same.read==null && gate.readyFlow(profile)>0);
+    }
+
+    private static void profileReturnRejectsStaleForgedAndUnexpectedDestinations() {
+        Document current=document(3,"/Student/Fees.aspx");
+        for(String unsafe:new String[]{null,"//foreign.invalid/profile","/student/../profile",
+                "/student/profile?save=true","/student/profile#unsafe","/student/%70rofile"}) {
+            OfficialSectionController gate=new OfficialSectionController(new Native());
+            reachReady(gate,current);
+            require(gate.beginProfileReturn(current,unsafe)==null);
+        }
+        for(Document unexpected:new Document[]{document(4,"/Student/Dashboard.aspx"),
+                document(4,"/Student/frmStudentProfile.aspx?stale=1"),
+                Document.committed(new Object(),4,ORIGIN+"/Student/frmStudentProfile.aspx",true),
+                Document.committed(VIEW,4,"https://uims.cuchd.in/Student/frmStudentProfile.aspx",true),null}) {
+            Native nativeAccess=new Native();
+            OfficialSectionController gate=new OfficialSectionController(nativeAccess);
+            reachReady(gate,current);
+            require(gate.beginProfileReturn(document(2,"/Student/Fees.aspx"),"/Student/frmStudentProfile.aspx")==null);
+            require(gate.beginProfileReturn(current,"/Student/frmStudentProfile.aspx")!=null);
+            require(gate.didCommitGet(unexpected)==null);
+            require(gate.didCommitGet(document(5,"/Student/frmStudentProfile.aspx"))==null);
+            require(gate.readyFlow(current)==0 && nativeAccess.saves==0);
+        }
+    }
+
+    private static void directProfileProtocolSelectionIsNarrowAndStillNeedsNative() {
+        require(document(1,"/Student/frmStudentProfile.aspx").isPlainGet());
+        require(!document(1,"/Student/frmStudentProfile.aspx?mode=other").isPlainGet());
+        require(!document(1,"/Student/frmStudentProfile.aspx#other").isPlainGet());
+        for(String path:new String[]{"/Student/frmStudentProfile.aspx","/profile","/BasicStudent/My_Profile.aspx",
+                "/portal/student/StudentDetails.aspx","/UIMS/frmAccountStudentDetails.aspx"}) {
+            require(OfficialSectionController.selectsProfileProtocol(path));
+        }
+        for(String path:new String[]{null,"/Student/Dashboard.aspx","/Staff/Profile.aspx","/UIMS/profile.aspx",
+                "/Student/frmStudentProfile.aspx?uid=FAKE001","/Student/../Profile.aspx","/student/profile/",
+                "/Student/frmStudentProfile.aspx#uid","//students/profile","/Student/frm-any-profile.aspx"}) {
+            require(!OfficialSectionController.selectsProfileProtocol(path));
+        }
+    }
+
     public static void main(String... args) {
         officialForegroundOnly();
         manualRequiresFreshSeparateExplicitConfirmation();
@@ -197,6 +267,9 @@ final class OfficialSectionControllerTest {
         unsafeGetAndUnexpectedRedirectNeverProduceReadTickets();
         humanChallengesWrongAccountAndRetriesStayBounded();
         boundedFallbackFindsVisibleRouteAndNeverLoops();
-        System.out.println("8 Java official-section controller fixture groups passed");
+        profileReturnNeedsFreshExactCommitAndDoesNotReadOrSave();
+        profileReturnRejectsStaleForgedAndUnexpectedDestinations();
+        directProfileProtocolSelectionIsNarrowAndStillNeedsNative();
+        System.out.println("11 Java official-section controller fixture groups passed");
     }
 }

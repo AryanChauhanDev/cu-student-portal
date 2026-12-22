@@ -17,7 +17,7 @@ final class OfficialSectionController {
     }
     enum Task { REVIEW, CONFIRM, AUTO_READ, AUTO_LINK }
     enum Read { READY, UNAVAILABLE, RETRY, NEED_LINK, HUMAN_STEP, WRONG_ACCOUNT }
-    private enum Phase { IDLE, REVIEW, REVIEW_READY, CONFIRM, AUTO_READ, AUTO_LINK, AUTO_WAIT, AUTO_READY }
+    private enum Phase { IDLE, REVIEW, REVIEW_READY, CONFIRM, AUTO_READ, AUTO_LINK, AUTO_WAIT, AUTO_READY, AUTO_RETURN_WAIT }
 
     /** Adapter supplies the actually committed pane, not a URL supplied by JS.
      * If the pane is paused, hidden, replaced, or between document commits,
@@ -41,6 +41,7 @@ final class OfficialSectionController {
             try { return new Document(view,epoch,url,origin,new URI(url)); }
             catch (URISyntaxException invalid) { return null; }
         }
+        boolean isPlainGet() { return plainGet; }
         boolean same(Document other) {
             return other!=null && view==other.view && epoch==other.epoch
                     && origin.equals(other.origin) && url.equals(other.url);
@@ -204,12 +205,17 @@ final class OfficialSectionController {
      * An unexpected redirect, origin change, or mismatched view cancels the run.
      * The old same-URL epoch cannot admit any capture. */
     Step didCommitGet(Document current) {
-        if (phase!=Phase.AUTO_WAIT) return null;
+        boolean returning = phase==Phase.AUTO_RETURN_WAIT;
+        if (phase!=Phase.AUTO_WAIT && !returning) return null;
         if (current==null || autoDocument==null || current.view!=autoDocument.view ||
                 !current.origin.equals(autoDocument.origin) || !current.plainGet ||
                 !awaitedPath.equals(current.path)) { cancel(); return null; }
         if (current.epoch<=autoDocument.epoch) return null;
         autoDocument=current; awaitedPath=null; retries=0;
+        if (returning) {
+            phase=Phase.AUTO_READY;
+            return Step.ready();
+        }
         phase=Phase.AUTO_READ;
         return Step.read(issue(Task.AUTO_READ,Section.values()[position],current));
     }
@@ -227,6 +233,18 @@ final class OfficialSectionController {
         return Step.read(issue(Task.AUTO_READ,Section.values()[position],committed));
     }
 
+    /** A native-authorized return to the original observed Profile. No new
+     * section read is issued here. The adapter must verify fresh final identity
+     * before asking native to promote provisional observations or save them. */
+    Step beginProfileReturn(Document committed, String nativeApprovedPath) {
+        if (phase!=Phase.AUTO_READY || committed==null || autoDocument==null
+                || !autoDocument.same(committed) || !plainRelativePath(nativeApprovedPath)) return null;
+        if (nativeApprovedPath.equals(committed.path)) return Step.ready();
+        awaitedPath=nativeApprovedPath;
+        phase=Phase.AUTO_RETURN_WAIT;
+        return Step.get(committed.origin+nativeApprovedPath);
+    }
+
     /** Only for retrieving an in-memory native staged review; supply no output
      * here other than a summary until a separate trusted user Save. */
     long readyFlow(Document committed) {
@@ -235,6 +253,28 @@ final class OfficialSectionController {
 
     boolean isPending(Ticket ticket, Document committed) {
         return matches(ticket,committed);
+    }
+
+    /** Protocol selection only, never permission to navigate or save. Native
+     * repeats the full path and identity validation before admitting the chain. */
+    static boolean selectsProfileProtocol(String path) {
+        if (!plainRelativePath(path)) return false;
+        if ("/UIMS/frmAccountStudentDetails.aspx".equalsIgnoreCase(path)) return true;
+        String[] parts=path.substring(1).toLowerCase(java.util.Locale.ROOT).split("/",-1);
+        if (parts.length>5) return false;
+        for(int i=0;i<parts.length-1;i++) {
+            String dir=parts[i];
+            if (!(dir.equals("student") || dir.equals("students") || dir.equals("basicstudent")
+                    || dir.equals("portal") || dir.equals("academics") || dir.equals("academic")
+                    || dir.equals("studentservices") || dir.equals("services") || dir.equals("examination"))) return false;
+        }
+        String leaf=parts[parts.length-1];
+        if (leaf.equals("frmstudentprofile.aspx")) return true;
+        if (leaf.endsWith(".aspx")) leaf=leaf.substring(0,leaf.length()-5);
+        if (!leaf.matches("[a-z0-9_-]+")) return false;
+        String key=leaf.replace("-","").replace("_","");
+        return key.equals("profile") || key.equals("myprofile") || key.equals("studentprofile")
+                || key.equals("studentdetails") || key.equals("personaldetails");
     }
 
     private static boolean plainRelativePath(String path) {

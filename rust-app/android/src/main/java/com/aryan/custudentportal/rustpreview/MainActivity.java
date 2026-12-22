@@ -162,6 +162,12 @@ public final class MainActivity extends Activity {
             long session, String origin, String wire, String root, long epoch);
     private static native int nativeAutoSectionStage(long session, String key, String wire, String origin, String root, long epoch);
     private static native String nativeSectionLink(long session, String key, String wire, String origin, String canonicalPath, String root, long epoch);
+    private static native String nativeProfileBootstrapLink(long session, String wire, String origin, String currentPath, long epoch);
+    private static native boolean nativeBeginAutoSectionsFromProfile(long session, String origin, String wire, String root, String profilePath, long epoch);
+    private static native int nativeAutoSectionStageAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch);
+    private static native String nativeSectionLinkAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch);
+    private static native String nativeProfileReturnPath(long session, String origin, String currentPath, long epoch);
+    private static native boolean nativeVerifyProfileReturn(long session, String wire, String origin, String currentPath, long epoch);
     private static native String nativeAutoSummary(long session);
     private static native boolean nativeAutoSaveIdentityMatches(long session, String wire, String origin, long epoch);
     private static native String nativeCommitAutoSectionsWithOfflineSession(
@@ -218,6 +224,24 @@ public final class MainActivity extends Activity {
         }
         @Override public String approveLink(long session, String key, String wire, String origin, String path, String root, long epoch) {
             return nativeSectionLink(session, key, wire, origin, path, root, epoch);
+        }
+        @Override public String profileBootstrapLink(long session, String wire, String origin, String currentPath, long epoch) {
+            return nativeProfileBootstrapLink(session, wire, origin, currentPath, epoch);
+        }
+        @Override public boolean beginAutoFromProfile(long session, String origin, String wire, String root, String profilePath, long epoch) {
+            return nativeBeginAutoSectionsFromProfile(session, origin, wire, root, profilePath, epoch);
+        }
+        @Override public int autoStageAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch) {
+            return nativeAutoSectionStageAt(session, key, wire, origin, currentPath, root, epoch);
+        }
+        @Override public String approveLinkAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch) {
+            return nativeSectionLinkAt(session, key, wire, origin, currentPath, root, epoch);
+        }
+        @Override public String profileReturnPath(long session, String origin, String currentPath, long epoch) {
+            return nativeProfileReturnPath(session, origin, currentPath, epoch);
+        }
+        @Override public boolean verifyProfileReturn(long session, String wire, String origin, String currentPath, long epoch) {
+            return nativeVerifyProfileReturn(session, wire, origin, currentPath, epoch);
         }
         @Override public String summary(long session) { return nativeAutoSummary(session); }
         @Override public boolean autoSaveIdentityMatches(long session, String wire, String origin, long epoch) {

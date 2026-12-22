@@ -50,6 +50,12 @@ final class PortalSections {
         String commit(long session, String key, String wire, String origin, String root, long epoch,long offlineHandle);
         boolean beginAuto(long session, String origin);
         boolean beginAutoFromIdentity(long session, String origin, String wire, String root, long epoch);
+        String profileBootstrapLink(long session, String wire, String origin, String currentPath, long epoch);
+        boolean beginAutoFromProfile(long session, String origin, String wire, String root, String profilePath, long epoch);
+        int autoStageAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch);
+        String approveLinkAt(long session, String key, String wire, String origin, String currentPath, String root, long epoch);
+        String profileReturnPath(long session, String origin, String currentPath, long epoch);
+        boolean verifyProfileReturn(long session, String wire, String origin, String currentPath, long epoch);
         int autoStage(long session, String key, String wire, String origin, String root, long epoch);
         String approveLink(long session, String key, String wire, String origin, String path, String root, long epoch);
         String summary(long session);
@@ -90,6 +96,9 @@ final class PortalSections {
     private boolean loginPreviewArmed;
     private long loginRecheckDeadline;
     private Document loginProbeDocument;
+    private boolean profileBootstrapAttempted;
+    private ProfileBootstrap profileBootstrap;
+    private Document profileIdentityAnchor;
     private Flow flow;
 
     private int chosen=Section.ATTENDANCE.ordinal();
@@ -199,7 +208,7 @@ final class PortalSections {
     private void refresh(String message) {
         if (progress == null) return;
         boolean available = currentDocument() != null && asset != null;
-        boolean idle = flow == null && !starting;
+        boolean idle = flow == null && !starting && profileBootstrap == null;
         boolean canSave = flow != null && flow.reviewReady && !flow.saveRequested && overlayShown && available;
         previousSection.setEnabled(idle);
         nextSection.setEnabled(idle);
@@ -231,6 +240,14 @@ final class PortalSections {
         if (view != pane) return;
         committedUrl = null;
         documentEpoch++;
+        if (profileBootstrap != null) {
+            if (profileBootstrap.waiting && url != null && url.equals(profileBootstrap.targetUrl)) {
+                refresh("Opening the visible CUIMS Profile to verify your account. Nothing has been saved.");
+            } else {
+                failProfileBootstrap("CUIMS changed to an unexpected page. Nothing was saved.");
+            }
+            return;
+        }
         if (plannedGet == null || !plannedGet.equals(url)) cancel("Page changed. Previous section review was discarded.");
         else refresh("Opening a verified visible academic link. Nothing has been saved.");
     }
@@ -239,6 +256,23 @@ final class PortalSections {
         if (view != pane || url == null || !url.equals(view.getUrl()) || !OriginPolicy.portalPage(url)) return;
         committedUrl = url;
         if (documentEpoch <= 0) documentEpoch = 1;
+        if (profileBootstrap != null) {
+            ProfileBootstrap pending = profileBootstrap;
+            if (!pending.waiting || !url.equals(pending.targetUrl)
+                    || documentEpoch <= pending.document.epoch
+                    || host.grant(pane) != pending.grant
+                    || pending.grant.remaining(SystemClock.elapsedRealtime()) <= 0
+                    || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) {
+                failProfileBootstrap("The CUIMS Profile page could not be verified. Nothing was saved.");
+                return;
+            }
+            profileBootstrap = null;
+            profileIdentityAnchor = currentDocument();
+            loginProbeDocument = null;
+            refresh("Checking the student identity on the CUIMS Profile. Nothing has been saved.");
+            queueLoginPreview();
+            return;
+        }
         if (plannedGet != null) {
             String expected = plannedGet;
             plannedGet = null;
@@ -266,6 +300,11 @@ final class PortalSections {
 
     void historyMoved(WebView view, String url, boolean reload) {
         if (view != pane || url == null || (url.equals(committedUrl) && !reload)) return;
+        if (profileBootstrap != null) {
+            if (profileBootstrap.waiting && url.equals(profileBootstrap.targetUrl) && !reload) return;
+            failProfileBootstrap("The official page changed during Profile verification. Nothing was saved.");
+            return;
+        }
         if (plannedGet != null && plannedGet.equals(url)) return; // Wait for onPageCommitVisible.
         boolean sameDocument = !reload && committedUrl != null
                 && OriginPolicy.portalOrigin(url) != null
@@ -310,6 +349,8 @@ final class PortalSections {
         startSerial++;
         starting = false;
         plannedGet = null;
+        profileBootstrap = null;
+        profileIdentityAnchor = null;
         Flow previous = flow;
         flow = null;
         if (previous != null) {
@@ -324,7 +365,7 @@ final class PortalSections {
         refresh(message);
     }
 
-    boolean hasActiveReview() { return starting || flow != null || overlayShown; }
+    boolean hasActiveReview() { return starting || flow != null || overlayShown || profileBootstrap != null; }
 
     void stopForOtherReview() {
         disarmLoginPreview();
@@ -333,7 +374,7 @@ final class PortalSections {
 
     private void syncFromButton() {
         final Document doc = currentDocument();
-        if (doc == null || asset == null || flow != null || starting || host.grant(pane) == null
+        if (doc == null || asset == null || flow != null || starting || profileBootstrap != null || host.grant(pane) == null
                 || host.checkScreen() != DeviceAdmission.Verdict.ALLOW) return;
         // This foreground user gesture authorizes one new verified Sync, never
         // a bare read-only preview. Earlier callbacks are no longer current.
@@ -344,25 +385,29 @@ final class PortalSections {
 
     private void armLoginPreview() {
         loginPreviewArmed = true;
+        profileBootstrapAttempted = false;
+        profileBootstrap = null;
+        profileIdentityAnchor = null;
         loginRecheckDeadline = SystemClock.elapsedRealtime() + LOGIN_RECHECK_WINDOW_MILLIS;
         loginProbeDocument = null;
     }
 
     private void disarmLoginPreview() {
         loginPreviewArmed = false;
+        profileBootstrap = null;
         loginRecheckDeadline = 0;
         loginProbeDocument = null;
     }
 
     private void queueLoginPreview() {
         final Document doc = currentDocument();
-        if (!loginPreviewArmed || doc == null || flow != null || starting || doc.same(loginProbeDocument)) return;
+        if (!loginPreviewArmed || doc == null || flow != null || starting || profileBootstrap != null || doc.same(loginProbeDocument)) return;
         loginProbeDocument = doc;
         ui.postDelayed(() -> probeLogin(doc, 0), READ_SETTLE_MILLIS);
     }
 
     private boolean loginProbeIsCurrent(Document doc) {
-        return loginPreviewArmed && !starting && flow == null && doc == loginProbeDocument
+        return loginPreviewArmed && !starting && flow == null && profileBootstrap == null && doc == loginProbeDocument
                 && doc.same(currentDocument()) && host.checkScreen() == DeviceAdmission.Verdict.ALLOW;
     }
 
@@ -379,8 +424,10 @@ final class PortalSections {
                 begin(true, wire);
             } else if (pendingIdentity(parsed) && rechecks < MAX_IDENTITY_RECHECKS) {
                 ui.postDelayed(() -> probeLogin(doc, rechecks + 1), IDENTITY_RECHECK_MILLIS);
+            } else if (missingIdentity(wire)) {
+                startProfileBootstrap(doc);
             } else if (pendingIdentity(parsed)) {
-                refresh("CUIMS did not show a Student UID yet. Open your CUIMS profile, then tap Sync now. Nothing was saved.");
+                refresh("CUIMS has not finished loading a verifiable student identity. Nothing was saved.");
             } else if (Boolean.FALSE.equals(parsed.opt("ok")) && "sign_in".equals(parsed.opt("error"))) {
                 // CUIMS may change an authenticated dashboard in place:
                 // the fixed identity classifier never reads credential values,
@@ -399,6 +446,139 @@ final class PortalSections {
                 refresh("CUIMS showed conflicting student IDs. Nothing was saved.");
             }
         });
+    }
+
+    /** Navigation proof is deliberately not an identity proof. It cannot stage,
+     * bind or save a row; the newly committed Profile must pass a fresh identity
+     * read and the existing native account gate before auto collection starts. */
+    private void startProfileBootstrap(final Document doc) {
+        if (!loginProbeIsCurrent(doc)) return;
+        if (profileBootstrapAttempted) {
+            failProfileBootstrap("CUIMS did not expose a verifiable student identity on its Profile. Nothing was saved.");
+            return;
+        }
+        final PortalPaneLease grant = host.grant(pane);
+        if (grant == null || grant.remaining(SystemClock.elapsedRealtime()) <= 0) return;
+        // One attempt for this user-opened foreground pane, consumed before JS.
+        // Navigation callbacks, delayed frames and a UID-less Profile cannot loop.
+        profileBootstrapAttempted = true;
+        final ProfileBootstrap attempt = new ProfileBootstrap(doc, grant);
+        profileBootstrap = attempt;
+        refresh("Looking for the visible CUIMS Profile to verify your account. Nothing has been saved.");
+        ui.postDelayed(() -> {
+            if (profileBootstrap == attempt) {
+                failProfileBootstrap("CUIMS Profile verification timed out. Nothing was saved.");
+            }
+        }, NAVIGATION_TIMEOUT_MILLIS);
+        readProfileBootstrap(attempt, 0);
+    }
+
+    private void readProfileBootstrap(final ProfileBootstrap attempt, final int rechecks) {
+        if (!profileBootstrapIsCurrent(attempt)) return;
+        final Document doc = attempt.document;
+        pane.evaluateJavascript(expression("profile-bootstrap-link", "profile", doc.origin), wire -> {
+            if (!profileBootstrapIsCurrent(attempt)) return;
+            final JSONObject route = smallWireObject(wire);
+            if (!positiveProfileRoute(route, doc.origin)) {
+                if (pendingProfileRoute(route) && rechecks < MAX_IDENTITY_RECHECKS) {
+                    // Dynamic menu hydration may trail the dashboard commit.
+                    // Retry only read-only unavailable/not-ready observations
+                    // on this same document and grant, never navigation or auth.
+                    ui.postDelayed(() -> readProfileBootstrap(attempt, rechecks + 1), IDENTITY_RECHECK_MILLIS);
+                    return;
+                }
+                failProfileBootstrap("CUIMS did not expose a verifiable student identity or a safe Profile link. Nothing was saved.");
+                return;
+            }
+            final String path = canonicalPath(committedUrl);
+            submit(() -> {
+                String approved = null;
+                if (path != null && host.checkPrivate() == DeviceAdmission.Verdict.ALLOW) {
+                    long handle = backend.open();
+                    if (handle > 0) {
+                        if (remember(handle)) {
+                            try {
+                                approved = backend.profileBootstrapLink(handle, wire, doc.origin, path, doc.epoch);
+                            } finally {
+                                end(handle);
+                            }
+                        } else {
+                            backend.end(handle);
+                        }
+                    }
+                }
+                final String nativePath = approved;
+                ui.post(() -> {
+                    if (!profileBootstrapIsCurrent(attempt)) return;
+                    final String target = safeProfileGet(doc.origin, nativePath, committedUrl);
+                    if (target == null) {
+                        failProfileBootstrap("CUIMS Profile navigation could not be verified. Nothing was saved.");
+                        return;
+                    }
+                    // Re-read the exact fixed proof after worker validation. A
+                    // changed/hidden link, sign-in DOM or foreign account page is
+                    // not navigated based on an earlier callback.
+                    pane.evaluateJavascript(expression("profile-bootstrap-link", "profile", doc.origin), fresh -> {
+                        if (!profileBootstrapIsCurrent(attempt)) return;
+                        if (!wire.equals(fresh)) {
+                            failProfileBootstrap("The visible CUIMS Profile link changed. Nothing was saved.");
+                            return;
+                        }
+                        attempt.targetUrl = target;
+                        attempt.waiting = true;
+                        pane.loadUrl(target);
+                    });
+                });
+            });
+        });
+    }
+
+    private boolean profileBootstrapIsCurrent(ProfileBootstrap attempt) {
+        return profileBootstrap == attempt && !attempt.waiting && loginPreviewArmed
+                && !starting && flow == null && attempt.document.same(currentDocument())
+                && host.grant(pane) == attempt.grant
+                && attempt.grant.remaining(SystemClock.elapsedRealtime()) > 0
+                && host.checkScreen() == DeviceAdmission.Verdict.ALLOW;
+    }
+
+    private void failProfileBootstrap(String message) {
+        disarmLoginPreview();
+        cancel(message);
+    }
+
+    private static boolean pendingProfileRoute(JSONObject wire) {
+        return wire != null && wire.length() == 2 && Boolean.FALSE.equals(wire.opt("ok"))
+                && ("section_unavailable".equals(wire.opt("error")) || "not_ready".equals(wire.opt("error")));
+    }
+
+    private static boolean positiveProfileRoute(JSONObject wire, String origin) {
+        return wire != null && wire.length() == 4 && Boolean.TRUE.equals(wire.opt("ok"))
+                && origin.equals(wire.opt("origin")) && "profile".equals(wire.opt("section"))
+                && wire.opt("path") instanceof String;
+    }
+
+    private static String safeProfileGet(String origin, String path, String currentUrl) {
+        if (path == null || !path.startsWith("/") || path.startsWith("//") || path.length() > 256) return null;
+        try {
+            URI parsed = new URI(path);
+            if (parsed.isAbsolute() || parsed.getRawAuthority() != null || parsed.getRawQuery() != null
+                    || parsed.getRawFragment() != null || !path.equals(parsed.getRawPath())) return null;
+            String target = origin + path;
+            return !target.equals(currentUrl) && origin.equals(OriginPolicy.portalOrigin(target)) ? target : null;
+        } catch (URISyntaxException invalid) {
+            return null;
+        }
+    }
+
+    private static final class ProfileBootstrap {
+        final Document document;
+        final PortalPaneLease grant;
+        String targetUrl;
+        boolean waiting;
+        ProfileBootstrap(Document document, PortalPaneLease grant) {
+            this.document = document;
+            this.grant = grant;
+        }
     }
 
     private static JSONObject smallWireObject(String wire) {
@@ -433,8 +613,14 @@ final class PortalSections {
         final Document doc = currentDocument();
         final WebView expected = pane;
         final PortalPaneLease grant=host.grant(expected);
-        if (grant==null || doc == null || asset == null || flow != null || starting) return;
+        if (grant==null || doc == null || asset == null || flow != null || starting || profileBootstrap != null) return;
         final boolean autoCommit = visibleIdentity != null;
+        final String observedPath = canonicalPath(committedUrl);
+        // This only selects the native Profile protocol. Native independently
+        // checks the exact current path, fresh UID and any existing app owner.
+        final boolean profileChain = autoCommit && ((profileIdentityAnchor != null && profileIdentityAnchor.same(doc))
+                || doc.isPlainGet() && OfficialSectionController.selectsProfileProtocol(observedPath));
+        final String profilePath = profileChain ? observedPath : null;
         final Document probe = loginProbeDocument;
         if (autoCommit && (probe == null || !probe.same(doc) || !loginProbeIsCurrent(probe))) return;
         disarmLoginPreview();
@@ -458,7 +644,9 @@ final class PortalSections {
                 }
                 final long handle = id;
                 final boolean permitted = id > 0 && (autoCommit
-                        ? root != null && backend.beginAutoFromIdentity(id, doc.origin, visibleIdentity, root, doc.epoch)
+                        ? root != null && (profileChain
+                            ? profilePath != null && backend.beginAutoFromProfile(id, doc.origin, visibleIdentity, root, profilePath, doc.epoch)
+                            : backend.beginAutoFromIdentity(id, doc.origin, visibleIdentity, root, doc.epoch))
                         : !automatic || backend.beginAuto(id, doc.origin));
                 ui.post(new Runnable() {
                     @Override public void run() {
@@ -474,7 +662,7 @@ final class PortalSections {
                                     : "Private section review could not be started. Nothing was saved.");
                             return;
                         }
-                        final Flow begun = new Flow(handle, automatic,grant,autoCommit);
+                        final Flow begun = new Flow(handle, automatic,grant,autoCommit,profileChain);
                         flow = begun;
                         ui.postDelayed(new Runnable() {
                             @Override public void run() {
@@ -561,13 +749,17 @@ final class PortalSections {
                 }
                 break;
             case AUTO_READ:
-                int value = backend.autoStage(current.handle, ticket.section.key, bounded, ticket.origin(), root, ticket.documentEpoch());
+                int value = current.profileChain
+                        ? canonical == null ? Read.WRONG_ACCOUNT.ordinal()
+                            : backend.autoStageAt(current.handle, ticket.section.key, bounded, ticket.origin(), canonical, root, ticket.documentEpoch())
+                        : backend.autoStage(current.handle, ticket.section.key, bounded, ticket.origin(), root, ticket.documentEpoch());
                 if (value >= 0 && value < Read.values().length) reply.read = Read.values()[value];
                 reply.identityMissing = reply.read == Read.WRONG_ACCOUNT && missingIdentity(wire);
                 break;
             case AUTO_LINK:
-                if (canonical != null) reply.path = backend.approveLink(current.handle, ticket.section.key, bounded, ticket.origin(),
-                        canonical, root, ticket.documentEpoch());
+                if (canonical != null) reply.path = current.profileChain
+                        ? backend.approveLinkAt(current.handle, ticket.section.key, bounded, ticket.origin(), canonical, root, ticket.documentEpoch())
+                        : backend.approveLink(current.handle, ticket.section.key, bounded, ticket.origin(), canonical, root, ticket.documentEpoch());
                 break;
         }
         return reply;
@@ -649,7 +841,11 @@ final class PortalSections {
             ui.postDelayed(new Runnable() {
                 @Override public void run() {
                     if (!live(current, currentDocument())) return;
-                    capture(current, next.read, next.read.task == Task.AUTO_LINK ? "menu-link" : "capture", next.read.section.key);
+                    boolean provisional = current.profileChain && next.read.section != Section.PROFILE;
+                    String action = next.read.task == Task.AUTO_LINK
+                            ? provisional ? "staged-menu-link" : "menu-link"
+                            : provisional ? "staged-capture" : "capture";
+                    capture(current, next.read, action, next.read.section.key);
                 }
             }, READ_SETTLE_MILLIS);
         } else if (next.safeGetUrl != null) {
@@ -674,6 +870,16 @@ final class PortalSections {
 
     private void finishAuto(final Flow current, final Document doc) {
         if (current.controller.readyFlow(doc) == 0) return;
+        if (current.profileChain && !current.profileReturnVerified) {
+            if (!current.profileReturnStarted) {
+                current.profileReturnStarted = true;
+                prepareProfileReturn(current, doc);
+            } else if (!current.profileReturnVerifying) {
+                current.profileReturnVerifying = true;
+                verifyReturnedProfile(current, doc, 0);
+            }
+            return;
+        }
         submit(new Runnable() {
             @Override public void run() {
                 final String summary = current.valid() && host.checkPrivate() == DeviceAdmission.Verdict.ALLOW
@@ -699,6 +905,57 @@ final class PortalSections {
                     }
                 });
             }
+        });
+    }
+
+    private void prepareProfileReturn(final Flow current, final Document doc) {
+        final String canonical = canonicalPath(committedUrl);
+        refresh("Returning to the verified CUIMS Profile before saving. Nothing has been saved.");
+        submit(() -> {
+            final String path = canonical != null && current.valid()
+                    && host.checkPrivate() == DeviceAdmission.Verdict.ALLOW
+                    ? backend.profileReturnPath(current.handle, doc.origin, canonical, doc.epoch) : null;
+            ui.post(() -> {
+                if (!live(current, currentDocument()) || !doc.same(currentDocument())
+                        || current.controller.readyFlow(doc) == 0) return;
+                Step next = current.controller.beginProfileReturn(doc, path);
+                if (next == null) {
+                    cancel("The original CUIMS Profile could not be verified for final account confirmation. Nothing was saved.");
+                } else {
+                    takeStep(current, next);
+                }
+            });
+        });
+    }
+
+    private void verifyReturnedProfile(final Flow current, final Document doc, final int rechecks) {
+        if (!currentAutoConfirmation(current, doc)) return;
+        final String canonical = canonicalPath(committedUrl);
+        pane.evaluateJavascript(expression("identity", null, doc.origin), wire -> {
+            if (!currentAutoConfirmation(current, doc)) return;
+            final JSONObject identity = smallWireObject(wire);
+            if (!positiveIdentity(identity, doc.origin)) {
+                if (pendingIdentity(identity) && rechecks < MAX_IDENTITY_RECHECKS) {
+                    ui.postDelayed(() -> verifyReturnedProfile(current, doc, rechecks + 1), IDENTITY_RECHECK_MILLIS);
+                } else {
+                    cancel("CUIMS could not confirm the same student on the original Profile. Nothing was saved.");
+                }
+                return;
+            }
+            submit(() -> {
+                final boolean verified = canonical != null && current.valid()
+                        && host.checkPrivate() == DeviceAdmission.Verdict.ALLOW
+                        && backend.verifyProfileReturn(current.handle, wire, doc.origin, canonical, doc.epoch);
+                ui.post(() -> {
+                    if (!currentAutoConfirmation(current, doc)) return;
+                    if (!verified) {
+                        cancel("CUIMS Profile identity changed or could not be confirmed. Nothing was saved.");
+                        return;
+                    }
+                    current.profileReturnVerified = true;
+                    finishAuto(current, doc);
+                });
+            });
         });
     }
 
@@ -868,6 +1125,7 @@ final class PortalSections {
         final long handle;
         final boolean auto;
         final boolean autoCommit;
+        final boolean profileChain;
         final PortalPaneLease grant;
         final long expires = SystemClock.elapsedRealtime() + FLOW_MILLIS;
         final OfficialSectionController controller = new OfficialSectionController(this);
@@ -878,9 +1136,13 @@ final class PortalSections {
         private boolean authorized;
         boolean reviewReady;
         boolean saveRequested;
+        boolean profileReturnStarted;
+        boolean profileReturnVerifying;
+        boolean profileReturnVerified;
 
-        Flow(long handle,boolean auto,PortalPaneLease grant,boolean autoCommit) {
+        Flow(long handle,boolean auto,PortalPaneLease grant,boolean autoCommit,boolean profileChain) {
             this.handle=handle; this.auto=auto; this.grant=grant; this.autoCommit=autoCommit;
+            this.profileChain=profileChain;
         }
 
         synchronized boolean valid() { return !cancelled && SystemClock.elapsedRealtime() < expires; }
