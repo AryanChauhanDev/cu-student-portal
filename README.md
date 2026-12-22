@@ -55,8 +55,8 @@ are not physical Android screenshots, real student records, or live CUIMS proof.
 
 | Language | Role | Tracked lines |
 | --- | --- | ---: |
-| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 26,764 |
-| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 9,418 |
+| Rust | Domain logic, SQLite persistence, sync orchestration, UI rendering and tests | 26,813 |
+| Java | Android lifecycle, secure native controls, system APIs and JNI tests | 9,500 |
 | JavaScript | Bounded visible-page extraction | 1,017 |
 | CSS | Responsive, accessible, hand-authored interface and motion | 2,190 |
 
