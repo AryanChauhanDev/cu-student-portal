@@ -32,6 +32,7 @@ pub mod profile_editor;
 pub mod app_pin;
 
 pub mod auto_sections;
+pub(crate) mod profile_chain;
 
 pub mod private_services;
 pub mod local_paste;

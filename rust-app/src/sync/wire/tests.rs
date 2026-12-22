@@ -394,3 +394,138 @@ fn official_link_failures_remain_human_account_or_origin_blocks() {
         );
     }
 }
+
+
+fn bootstrap(path: &str) -> Value {
+    json!({"ok":true,"origin":ORIGIN,"section":"profile","path":path})
+}
+
+#[test]
+fn profile_bootstrap_accepts_only_minimal_readonly_route_without_identity() {
+    for path in ["/frmStudentProfile.aspx", "/Student/frmStudentProfile.aspx", "/Profile.aspx"] {
+        let plain = bootstrap(path).to_string();
+        let quoted = serde_json::to_string(&plain).unwrap();
+        let twice = serde_json::to_string(&quoted).unwrap();
+        for wire in [plain, quoted, twice] {
+            assert_eq!(profile_bootstrap_path(ORIGIN, "/StudentHome.aspx", &wire), Ok(path.into()));
+            // Route approval is neither an identity proof nor academic data.
+            assert!(confirmed_visible_identity(ORIGIN, &wire).is_err());
+            assert!(seal_official_capture(Section::Profile, ORIGIN, &wire).is_err());
+        }
+    }
+    let mut uims = bootstrap("/frmStudentProfile.aspx");
+    uims["origin"] = json!("https://uims.cuchd.in");
+    assert_eq!(profile_bootstrap_path("https://uims.cuchd.in", "/", &uims.to_string()),
+        Ok("/frmStudentProfile.aspx".into()));
+}
+
+#[test]
+fn profile_bootstrap_rejects_uid_data_and_unrecognized_or_duplicate_fields() {
+    for (key, value) in [
+        ("studentUid", json!("TEST001")), ("profile", json!([])),
+        ("tables", json!([])), ("route", json!("/Profile.aspx")),
+        ("credentials", json!("unused")), ("cookie", json!("unused")),
+    ] {
+        let mut wire = bootstrap("/Profile.aspx");
+        wire[key] = value;
+        assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &wire.to_string()), Err(WireError::Malformed));
+    }
+    let duplicate = format!(r#"{{"ok":true,"origin":"{ORIGIN}","section":"profile","path":"/Profile.aspx","path":"/MyProfile.aspx"}}"#);
+    assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &duplicate), Err(WireError::Malformed));
+    for wire in ["null", "[]", r#"{"ok":true}"#, r#"{"ok":"true","origin":"https://students.cuchd.in","section":"profile","path":"/Profile.aspx"}"#] {
+        assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", wire), Err(WireError::Malformed));
+    }
+}
+
+#[test]
+fn profile_bootstrap_refuses_foreign_origins_sections_and_nonpositive_proofs() {
+    for origin in ["http://students.cuchd.in", "https://students.cuchd.in.evil.test", "https://students.cuchd.in/", "https://uims.cuchd.in"] {
+        let mut wire = bootstrap("/Profile.aspx");
+        wire["origin"] = json!(origin);
+        assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &wire.to_string()), Err(WireError::WrongOrigin));
+    }
+    assert_eq!(profile_bootstrap_path("https://example.test", "/Home.aspx", &bootstrap("/Profile.aspx").to_string()), Err(WireError::WrongOrigin));
+    let mut wire = bootstrap("/Profile.aspx");
+    wire["section"] = json!("marks");
+    assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &wire.to_string()), Err(WireError::WrongSection));
+    wire = bootstrap("/Profile.aspx"); wire["ok"] = json!(false);
+    assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &wire.to_string()), Err(WireError::Malformed));
+    for (error, expected) in [
+        ("sign_in", WireError::SignInRequired), ("ambiguous_student_uid", WireError::WrongAccount),
+        ("missing_student_uid", WireError::Unavailable), ("identity_already_visible", WireError::Unavailable),
+        ("ambiguous_section", WireError::Unavailable), ("wrong_origin", WireError::WrongOrigin),
+        ("not_main_frame", WireError::WrongOrigin), ("capture_limit", WireError::TooLarge),
+    ] {
+        let wire = json!({"ok":false,"error":error}).to_string();
+        assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &wire), Err(expected));
+    }
+}
+
+#[test]
+fn profile_bootstrap_rejects_mutations_scripts_queries_and_path_tricks() {
+    for path in [
+        "/Login.aspx", "/Logout.aspx", "/EditProfile.aspx", "/SaveProfile.aspx", "/DeleteProfile.aspx",
+        "/student/Marks.aspx", "/frmStudentMarksView.aspx", "/Profile.aspx?student=TEST001", "/Profile.aspx#tab",
+        "https://students.cuchd.in/Profile.aspx", "//students.cuchd.in/Profile.aspx", "Profile.aspx",
+        "javascript:openProfile()", "/Student/../Profile.aspx", "/Student/./Profile.aspx", "/Student//Profile.aspx",
+        "/%50rofile.aspx", "/Student%2fProfile.aspx", "/Student\\Profile.aspx", "/Profile.aspx;action=save",
+        "/Admin/Profile.aspx", "/frmStudentProfile", "/frm-Student-Profile.aspx", "/frm_Student_Profile.aspx",
+        "/frmStudentProfile.aspx/", "/Profile.aspx\n", "/Profile.aspx\0", "/Profile.aspx ",
+    ] {
+        assert_eq!(profile_bootstrap_path(ORIGIN, "/Home.aspx", &bootstrap(path).to_string()),
+            Err(WireError::Unavailable), "path: {path:?}");
+    }
+}
+
+#[test]
+fn profile_bootstrap_refuses_current_path_loops_and_noncanonical_committed_paths() {
+    for current in ["/Profile.aspx", "/profile.aspx", "/PROFILE.ASPX"] {
+        assert_eq!(profile_bootstrap_path(ORIGIN, current, &bootstrap("/Profile.aspx").to_string()), Err(WireError::Unavailable));
+    }
+    for current in ["https://students.cuchd.in/Home.aspx", "//Home.aspx", "/Student/../Home.aspx", "/Student/%2e/Home.aspx", "/Home.aspx?x=1", "/Home.aspx#x", "/Home.aspx\n"] {
+        assert_eq!(profile_bootstrap_path(ORIGIN, current, &bootstrap("/Profile.aspx").to_string()), Err(WireError::Unavailable));
+    }
+    let too_large = " ".repeat(4097);
+    assert_eq!(profile_bootstrap_path(ORIGIN, "/", &too_large), Err(WireError::TooLarge));
+    let plain = bootstrap("/Profile.aspx").to_string();
+    let once = serde_json::to_string(&plain).unwrap();
+    let twice = serde_json::to_string(&once).unwrap();
+    let thrice = serde_json::to_string(&twice).unwrap();
+    assert_eq!(profile_bootstrap_path(ORIGIN, "/", &thrice), Err(WireError::Malformed));
+}
+
+#[test]
+fn cuims_exact_section_filename_aliases_remain_target_scoped() {
+    for (target, name) in [
+        (Section::Profile,"frmStudentProfile"),
+        (Section::Attendance,"frmStudentCourseWiseAttendanceSummary"),
+        (Section::Timetable,"frmMyTimeTable"),
+        (Section::DateSheet,"frmStudentDatesheet"),
+        (Section::Marks,"frmStudentMarksView"),
+        (Section::Syllabus,"frmMyCourse"),
+    ] {
+        let path = format!("/Student/{name}.aspx");
+        assert!(readonly_route(target, &path));
+        assert!(readonly_route(target, &path.to_ascii_uppercase()));
+        for other in Section::ALL {
+            if other != target { assert!(!readonly_route(other, &path)); }
+        }
+        for bad in [format!("/{name}"),format!("/Admin/{name}.aspx"),format!("/{name}.aspx?x=1"),format!("/{name}-save.aspx")] {
+            assert!(!readonly_route(target, &bad));
+        }
+    }
+    assert!(!readonly_route(Section::Fees,"/frmFeePayment.aspx"));
+    assert!(!readonly_route(Section::Leaves,"/frmApplyLeave.aspx"));
+}
+
+#[test]
+fn account_student_details_alias_is_one_exact_profile_path_not_uims_wildcard() {
+    assert!(readonly_route(Section::Profile,"/UIMS/frmAccountStudentDetails.aspx"));
+    assert!(readonly_route(Section::Profile,"/uims/FRMACCOUNTSTUDENTDETAILS.ASPX"));
+    for path in ["/UIMS/Profile.aspx","/frmAccountStudentDetails.aspx","/UIMS/frmAccountStudentDetails.aspx?x=1","/UIMS/frmAccountStudentDetails","/UIMS/../UIMS/frmAccountStudentDetails.aspx"] {
+        assert!(!readonly_route(Section::Profile,path));
+    }
+    for section in Section::ALL.into_iter().skip(1) {
+        assert!(!readonly_route(section,"/UIMS/frmAccountStudentDetails.aspx"));
+    }
+}

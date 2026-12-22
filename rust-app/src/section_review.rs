@@ -53,6 +53,7 @@ struct Pending {
 #[derive(Default)]
 pub struct SectionReviewSession {
     pub(crate) auto: crate::auto_sections::AutoSections,
+    pub(crate) profile_chain: Option<crate::profile_chain::ProfileChain>,
     pending: Option<Pending>,
 }
 pub fn named(key: &str) -> Option<Section> {
@@ -190,6 +191,16 @@ fn fields(r: &Record) -> Vec<String> {
 }
 pub(crate) fn prepared(seal: &OfficialCaptureSeal, section: Section) -> Result<Batch, Error> {
     let observation = seal.preview().map_err(|_| Error::Unavailable)?;
+    prepare_observation(observation, section, seal.observed_uid())
+}
+
+/// Data-only preparation. `protected_uid` is used solely to redact the known
+/// account identifier from output; it does not assert identity for these rows.
+pub(crate) fn prepare_observation(
+    observation: crate::sync::wire::OfficialObservation,
+    section: Section,
+    protected_uid: &str,
+) -> Result<Batch, Error> {
     let Capture::Rows {
         rows,
         rejected_rows,
@@ -216,7 +227,7 @@ pub(crate) fn prepared(seal: &OfficialCaptureSeal, section: Section) -> Result<B
                         c.is_control()
                             || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
                     })
-                    || v.to_ascii_uppercase().contains(seal.observed_uid())
+                    || v.to_ascii_uppercase().contains(protected_uid)
             })
         {
             withheld += 1;
@@ -258,6 +269,7 @@ pub(crate) fn prepared(seal: &OfficialCaptureSeal, section: Section) -> Result<B
 impl SectionReviewSession {
     pub fn invalidate(&mut self) {
         self.auto.end();
+        self.profile_chain = None;
         self.pending = None
     }
     pub fn begin(

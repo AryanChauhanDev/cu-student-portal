@@ -303,6 +303,7 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
         s.invalidate();
         return 5;
     };
+    if s.profile_chain.is_some() {s.invalidate();return 5;}
     let raw = string(&mut env, &wire, 256 * 1024).unwrap_or_default();
     s.auto.stage(section, &raw, &origin, epoch, Instant::now()) as i32
 }
@@ -333,11 +334,116 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     ) else {
         return std::ptr::null_mut();
     };
+    if s.profile_chain.is_some() {s.invalidate();return std::ptr::null_mut();}
     s.auto
         .link(section, &wire, &origin, &path, epoch, Instant::now())
         .map(|p| doc(&env, &p))
         .unwrap_or(std::ptr::null_mut())
 }
+/// Dedicated opt-in for UID-less section pages. The existing strict auto
+/// protocol remains separate and cannot consume provisional captures.
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeBeginAutoSectionsFromProfile(
+    mut env: JNIEnv, _: JClass, h: jlong, origin: JString, wire: JString,
+    root: JString, path: JString, g: jlong,
+) -> jni::sys::jboolean {
+    let Some(_guard) = super::android_reset::operation_guard() else { return 0; };
+    let Some(state)=session(h) else {return 0;};
+    let Ok(mut s)=state.lock() else {return 0;};
+    s.invalidate();
+    let (Some(origin),Some(wire),Some(root),Some(path),Ok(epoch))=(
+        string(&mut env,&origin,64),string(&mut env,&wire,1024),string(&mut env,&root,4096),
+        string(&mut env,&path,1024),u64::try_from(g)) else {return 0;};
+    s.profile_chain=crate::profile_chain::ProfileChain::begin(&origin,&wire,Path::new(&root),&path,epoch,Instant::now());
+    u8::from(s.profile_chain.is_some())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSectionStageAt(
+    mut env: JNIEnv, _: JClass, h: jlong, key: JString, wire: JString,
+    origin: JString, path: JString, _unused_root: JString, g: jlong,
+) -> jni::sys::jint {
+    let Some(state)=session(h) else {return 5;};
+    let Ok(mut s)=state.lock() else {return 5;};
+    let (Some(section),Some(origin),Some(path),Some(wire),Ok(epoch))=(
+        string(&mut env,&key,28).and_then(|key|named(&key)),string(&mut env,&origin,64),
+        string(&mut env,&path,1024),string(&mut env,&wire,256*1024),u64::try_from(g))
+        else {s.invalidate();return 5;};
+    s.profile_chain.as_mut().map_or(5,|chain|chain.stage(section,&wire,&origin,&path,epoch,Instant::now()) as i32)
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeSectionLinkAt(
+    mut env: JNIEnv, _: JClass, h: jlong, key: JString, wire: JString,
+    origin: JString, path: JString, _unused_root: JString, g: jlong,
+) -> jstring {
+    let Some(state)=session(h) else {return std::ptr::null_mut();};
+    let Ok(mut s)=state.lock() else {return std::ptr::null_mut();};
+    let (Some(section),Some(origin),Some(path),Some(wire),Ok(epoch))=(
+        string(&mut env,&key,28).and_then(|key|named(&key)),string(&mut env,&origin,64),
+        string(&mut env,&path,1024),string(&mut env,&wire,4096),u64::try_from(g))
+        else {s.invalidate();return std::ptr::null_mut();};
+    s.profile_chain.as_mut().and_then(|chain|chain.link(section,&wire,&origin,&path,epoch,Instant::now()))
+        .map(|path|doc(&env,&path)).unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeProfileReturnPath(
+    mut env: JNIEnv, _: JClass, h: jlong, origin: JString, path: JString, g: jlong,
+) -> jstring {
+    let Some(state)=session(h) else {return std::ptr::null_mut();};
+    let Ok(mut s)=state.lock() else {return std::ptr::null_mut();};
+    let (Some(origin),Some(path),Ok(epoch))=(string(&mut env,&origin,64),string(&mut env,&path,1024),u64::try_from(g))
+        else {s.invalidate();return std::ptr::null_mut();};
+    s.profile_chain.as_mut().and_then(|chain|chain.return_path(&origin,&path,epoch,Instant::now()))
+        .map(|path|doc(&env,&path)).unwrap_or(std::ptr::null_mut())
+}
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeVerifyProfileReturn(
+    mut env: JNIEnv, _: JClass, h: jlong, wire: JString, origin: JString, path: JString, g: jlong,
+) -> jni::sys::jboolean {
+    let Some(state)=session(h) else {return 0;};
+    let Ok(mut s)=state.lock() else {return 0;};
+    let (Some(wire),Some(origin),Some(path),Ok(epoch))=(string(&mut env,&wire,1024),string(&mut env,&origin,64),
+        string(&mut env,&path,1024),u64::try_from(g)) else {s.invalidate();return 0;};
+    u8::from(s.profile_chain.as_mut().is_some_and(|chain|chain.verify_return(&wire,&origin,&path,epoch,Instant::now())))
+}
+
+/// Read-only route approval before account identity exists. An existing
+/// short-lived section handle only bounds this native operation; it is never
+/// promoted to an account or auto-sync session by discovering a Profile URL.
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeProfileBootstrapLink(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    wire: JString,
+    origin: JString,
+    current_path: JString,
+    g: jlong,
+) -> jstring {
+    let Some(_reset_admission) = super::android_reset::operation_guard() else {
+        return std::ptr::null_mut();
+    };
+    let Some(state) = session(h) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(_unchanged_session) = state.lock() else {
+        return std::ptr::null_mut();
+    };
+    let (Some(wire), Some(origin), Some(current_path), Ok(epoch)) = (
+        string(&mut env, &wire, 4096),
+        string(&mut env, &origin, 64),
+        string(&mut env, &current_path, 1024),
+        u64::try_from(g),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    if epoch == 0 {
+        return std::ptr::null_mut();
+    }
+    crate::sync::wire::profile_bootstrap_path(&origin, &current_path, &wire)
+        .map(|path| doc(&env, &path))
+        .unwrap_or(std::ptr::null_mut())
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeAutoSummary(
     env: JNIEnv,
@@ -350,7 +456,11 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     let Ok(mut s) = s.lock() else {
         return std::ptr::null_mut();
     };
-    let Ok(groups) = s.auto.summary(Instant::now()) else {
+    let groups = match s.profile_chain.as_mut() {
+        Some(chain) => chain.summary(Instant::now()),
+        None => s.auto.summary(Instant::now()),
+    };
+    let Ok(groups) = groups else {
         return std::ptr::null_mut();
     };
     let mut out = start("Review collected sections");
@@ -380,15 +490,19 @@ pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_n
     g: jlong,
 ) -> jni::sys::jboolean {
     let Some(s) = session(h) else { return 0 };
-    let Ok(s) = s.lock() else { return 0 };
+    let Ok(mut s) = s.lock() else { return 0 };
     let (Some(wire), Some(origin), Ok(epoch)) = (
         string(&mut env, &wire, 1024),
         string(&mut env, &origin, 64),
         u64::try_from(g),
     ) else {
+        s.invalidate();
         return 0;
     };
-    u8::from(s.auto.can_confirm_identity(&wire, &origin, epoch, Instant::now()))
+    u8::from(match s.profile_chain.as_mut() {
+        Some(chain) => chain.can_confirm(&wire,&origin,epoch,Instant::now()),
+        None => s.auto.can_confirm_identity(&wire, &origin, epoch, Instant::now()),
+    })
 }
 #[no_mangle]
 pub extern "system" fn Java_com_aryan_custudentportal_rustpreview_MainActivity_nativeCommitAutoSections(
@@ -450,8 +564,10 @@ fn commit_auto_sections(
     // auto.confirm, never downgrade or re-interpret its intermediate binding
     // as a second unrelated returning operation.
     let receipt = super::android_pin::with_official_write(offline_handle, root, || {
-        s.auto
-            .confirm(&wire, &origin, epoch, root, at, Instant::now())
+        match s.profile_chain.as_mut() {
+            Some(chain) => chain.confirm(&wire,&origin,epoch,root,at,Instant::now()),
+            None => s.auto.confirm(&wire, &origin, epoch, root, at, Instant::now()),
+        }
     });
     match receipt {
         Some(Ok(receipt)) => {

@@ -103,17 +103,28 @@ fn parse_validated_preview(
     target: Section,
     parsed: &Snapshot,
 ) -> Result<OfficialObservation, WireError> {
-    let pins = parsed.selected_semester.as_deref();
+    parse_preview_fields(target, &parsed.profile, &parsed.tables, parsed.selected_semester.as_deref(),
+        parsed.official_cgpa.as_deref(), parsed.rejected_rows, parsed.truncated)
+}
+
+fn parse_preview_fields(
+    target: Section,
+    profile: &[[String; 2]],
+    tables: &[WireTable],
+    pins: Option<&str>,
+    official_cgpa: Option<&str>,
+    rejected: usize,
+    truncated: bool,
+) -> Result<OfficialObservation, WireError> {
     if target == Section::Profile {
-        let entries: Vec<_> = parsed
-            .profile
+        let entries: Vec<_> = profile
             .iter()
             .map(|pair| (pair[0].as_str(), pair[1].as_str()))
             .collect();
         let capture = merge_partial(
             parse_profile_labels(Some(Section::Profile), &entries),
-            parsed.rejected_rows,
-            parsed.truncated,
+            rejected,
+            truncated,
         );
         return Ok(OfficialObservation {
             capture,
@@ -121,10 +132,10 @@ fn parse_validated_preview(
         });
     }
     let mut rows = Vec::new();
-    let mut rejected_rows = parsed.rejected_rows;
-    let mut limited = parsed.truncated;
-    let mut recognized = parsed.tables.is_empty() && parsed.official_cgpa.is_some();
-    for table in &parsed.tables {
+    let mut rejected_rows = rejected;
+    let mut limited = truncated;
+    let mut recognized = tables.is_empty() && official_cgpa.is_some();
+    for table in tables {
         let capture = if target == Section::Attendance {
             let mut grid = vec![table.headers.clone()];
             grid.extend(table.rows.iter().cloned());
@@ -166,7 +177,7 @@ fn parse_validated_preview(
     };
     Ok(OfficialObservation {
         capture,
-        official_cgpa: parsed.official_cgpa.as_deref().and_then(cgpa),
+        official_cgpa: official_cgpa.and_then(cgpa),
     })
 }
 
@@ -417,19 +428,30 @@ fn read_capture(target: Section, expected_origin: &str, wire: &str) -> Result<Sn
     if !canonical_uid(&snap.student_uid) {
         return Err(WireError::WrongAccount);
     }
-    if snap.rejected_rows > 800 || snap.tables.len() > 4 || snap.profile.len() > 4 {
+    validate_capture_fields(target, snap.selected_semester.as_deref(), snap.official_cgpa.as_deref(),
+        &snap.profile, &snap.tables, snap.rejected_rows)?;
+    Ok(snap)
+}
+
+fn validate_capture_fields(
+    target: Section,
+    selected_semester: Option<&str>,
+    official_cgpa: Option<&str>,
+    profile: &[[String; 2]],
+    tables: &[WireTable],
+    rejected_rows: usize,
+) -> Result<(), WireError> {
+    if rejected_rows > 800 || tables.len() > 4 || profile.len() > 4 {
         return Err(WireError::TooLarge);
     }
-    if (target != Section::Profile && !snap.profile.is_empty())
-        || (target == Section::Profile && !snap.tables.is_empty())
-        || (target != Section::Result && snap.official_cgpa.is_some())
-        || snap
-            .official_cgpa
-            .as_deref()
+    if (target != Section::Profile && !profile.is_empty())
+        || (target == Section::Profile && !tables.is_empty())
+        || (target != Section::Result && official_cgpa.is_some())
+        || official_cgpa
             .is_some_and(|value| cgpa(value).is_none())
         || (!matches!(target, Section::Marks | Section::Result | Section::Timetable)
-            && snap.selected_semester.is_some())
-        || snap.selected_semester.as_deref().is_some_and(|semester| {
+            && selected_semester.is_some())
+        || selected_semester.is_some_and(|semester| {
             semester
                 .parse::<u8>()
                 .ok()
@@ -438,7 +460,7 @@ fn read_capture(target: Section, expected_origin: &str, wire: &str) -> Result<Sn
     {
         return Err(WireError::Malformed);
     }
-    if snap.profile.iter().any(|[label, value]| {
+    if profile.iter().any(|[label, value]| {
         ![
             "Student Name",
             "Programme Name",
@@ -450,7 +472,7 @@ fn read_capture(target: Section, expected_origin: &str, wire: &str) -> Result<Sn
     }) {
         return Err(WireError::Malformed);
     }
-    for table in &snap.tables {
+    for table in tables {
         let columns = table.headers.len();
         let mut seen = BTreeSet::new();
         if !(2..=12).contains(&columns) || table.rows.len() > 200 {
@@ -471,7 +493,98 @@ fn read_capture(target: Section, expected_origin: &str, wire: &str) -> Result<Sn
             return Err(WireError::Malformed);
         }
     }
-    Ok(snap)
+    Ok(())
+}
+
+// Accepted only by the native foreground Profile-chain state machine. Unlike
+// Snapshot this has NO studentUid, and cannot become an OfficialCaptureSeal.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ProvisionalSnapshot {
+    ok: bool,
+    origin: String,
+    identity_status: String,
+    #[serde(default, deserialize_with = "explicit_observed_uid")]
+    observed_uid: Option<String>,
+    section: String,
+    selected_semester: Option<String>,
+    official_cgpa: Option<String>,
+    profile: Vec<[String; 2]>,
+    tables: Vec<WireTable>,
+    truncated: bool,
+    rejected_rows: usize,
+}
+
+/// A generic account-header label can only constrain an already verified
+/// Profile chain. It is never promoted to a verified studentUid proof.
+pub(crate) enum ProvisionalIdentity {
+    NotVisible,
+    ObservedUnqualified(String),
+}
+impl ProvisionalIdentity {
+    pub(crate) fn agrees_with(&self, pinned: &str) -> bool {
+        match self { Self::NotVisible => true, Self::ObservedUnqualified(uid) => uid == pinned }
+    }
+}
+fn explicit_observed_uid<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    // Missing is allowed for not-visible; explicit null is not a third state.
+    String::deserialize(deserializer).map(Some)
+}
+fn provisional_identity(status: &str, observed: Option<String>) -> Result<ProvisionalIdentity, WireError> {
+    match (status, observed) {
+        ("not-visible", None) => Ok(ProvisionalIdentity::NotVisible),
+        ("observed-unqualified", Some(uid)) if canonical_uid(&uid) => Ok(ProvisionalIdentity::ObservedUnqualified(uid)),
+        _ => Err(WireError::WrongAccount),
+    }
+}
+pub(crate) struct ProvisionalObservation {
+    pub(crate) identity: ProvisionalIdentity,
+    pub(crate) observation: OfficialObservation,
+}
+
+pub(crate) fn provisional_capture(
+    target: Section, expected_origin: &str, wire: &str,
+) -> Result<ProvisionalObservation, WireError> {
+    if OfficialOrigin::parse(expected_origin).is_none() { return Err(WireError::WrongOrigin); }
+    if target == Section::Profile { return Err(WireError::WrongAccount); }
+    let wire = decode_wire(wire, MAX_OUTER, MAX_INNER)?;
+    let snap: ProvisionalSnapshot = serde_json::from_str(&wire).map_err(|_| WireError::Malformed)?;
+    if !snap.ok { return Err(WireError::Malformed); }
+    let identity = provisional_identity(&snap.identity_status, snap.observed_uid)?;
+    if snap.origin != expected_origin { return Err(WireError::WrongOrigin); }
+    if snap.section != target.capture_key() { return Err(WireError::WrongSection); }
+    validate_capture_fields(target, snap.selected_semester.as_deref(), snap.official_cgpa.as_deref(),
+        &snap.profile, &snap.tables, snap.rejected_rows)?;
+    let observation = parse_preview_fields(target, &snap.profile, &snap.tables, snap.selected_semester.as_deref(),
+        snap.official_cgpa.as_deref(), snap.rejected_rows, snap.truncated)?;
+    Ok(ProvisionalObservation { identity, observation })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ProvisionalLink {
+    ok: bool,
+    origin: String,
+    identity_status: String,
+    #[serde(default, deserialize_with = "explicit_observed_uid")]
+    observed_uid: Option<String>,
+    section: String,
+    route: String,
+}
+
+pub(crate) fn provisional_link(
+    target: Section, expected_origin: &str, wire: &str,
+) -> Result<(ProvisionalIdentity, String), WireError> {
+    if OfficialOrigin::parse(expected_origin).is_none() { return Err(WireError::WrongOrigin); }
+    if target == Section::Profile { return Err(WireError::WrongAccount); }
+    let wire = decode_wire(wire, 4096, 2048)?;
+    let reply: ProvisionalLink = serde_json::from_str(&wire).map_err(|_| WireError::Malformed)?;
+    if !reply.ok { return Err(WireError::Malformed); }
+    let identity = provisional_identity(&reply.identity_status, reply.observed_uid)?;
+    if reply.origin != expected_origin { return Err(WireError::WrongOrigin); }
+    if reply.section != target.capture_key() { return Err(WireError::WrongSection); }
+    if !readonly_route(target, &reply.route) { return Err(WireError::Unavailable); }
+    Ok((identity, reply.route))
 }
 
 #[cfg(test)]
@@ -565,6 +678,83 @@ pub(crate) fn observed_link(
     Ok((reply.student_uid, reply.route))
 }
 
+// Route discovery is deliberately a different wire from identity or section
+// capture. It carries no UID, rows, credentials, session or storage capability.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileBootstrapWire {
+    ok: bool,
+    origin: String,
+    section: String,
+    path: String,
+}
+
+/// Approve one *observed* read-only Profile GET before identity is known.
+/// The Android caller must independently hold its foreground document/lease,
+/// confirm missing identity (not ambiguity or sign-in), and recheck the exact
+/// document and epoch before navigation. A returned path is NOT authentication:
+/// the arrived Profile still needs a fresh positive identity and normal guards.
+/// No account, database, review or automatic-sync state is touched here.
+pub(crate) fn profile_bootstrap_path(
+    expected_origin: &str,
+    current_path: &str,
+    wire: &str,
+) -> Result<String, WireError> {
+    if OfficialOrigin::parse(expected_origin).is_none() {
+        return Err(WireError::WrongOrigin);
+    }
+    // Use the native committed URL's raw path, never a path supplied by the
+    // page. Reject encodings/normalization tricks instead of guessing equality.
+    if !canonical_document_path(current_path) {
+        return Err(WireError::Unavailable);
+    }
+    let wire = decode_wire(wire, 4096, 2048)?;
+    let reply: ProfileBootstrapWire = match serde_json::from_str(&wire) {
+        Ok(value) => value,
+        Err(_) => {
+            let failure: Failure = serde_json::from_str(&wire).map_err(|_| WireError::Malformed)?;
+            if failure.ok {
+                return Err(WireError::Malformed);
+            }
+            return Err(match failure.error.as_str() {
+                "wrong_origin" | "not_main_frame" => WireError::WrongOrigin,
+                "ambiguous_student_uid" => WireError::WrongAccount,
+                "sign_in" => WireError::SignInRequired,
+                "wrong_section" => WireError::WrongSection,
+                "capture_limit" => WireError::TooLarge,
+                "missing_student_uid" | "identity_already_visible" | "not_ready"
+                | "section_unavailable" | "ambiguous_section" | "capture_failed" => {
+                    WireError::Unavailable
+                }
+                _ => WireError::Malformed,
+            });
+        }
+    };
+    if !reply.ok {
+        return Err(WireError::Malformed);
+    }
+    if reply.origin != expected_origin {
+        return Err(WireError::WrongOrigin);
+    }
+    if reply.section != Section::Profile.capture_key() {
+        return Err(WireError::WrongSection);
+    }
+    if !readonly_route(Section::Profile, &reply.path)
+        || current_path.eq_ignore_ascii_case(&reply.path)
+    {
+        return Err(WireError::Unavailable);
+    }
+    Ok(reply.path)
+}
+
+pub(crate) fn canonical_document_path(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix('/') else { return false };
+    if rest.is_empty() { return true; }
+    path.len() <= 1024
+        && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
+        && rest.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct IdentityWire {
@@ -614,7 +804,11 @@ pub(crate) fn confirmed_visible_identity(
     Ok(reply.student_uid)
 }
 
-fn readonly_route(target: Section, raw: &str) -> bool {
+pub(crate) fn readonly_route(target: Section, raw: &str) -> bool {
+    // One exact observed account-profile alias, not a wildcard UIMS directory.
+    if target == Section::Profile && raw.eq_ignore_ascii_case("/UIMS/frmAccountStudentDetails.aspx") {
+        return true;
+    }
     let Some(path) = raw.strip_prefix('/') else {
         return false;
     };
@@ -648,6 +842,21 @@ fn readonly_route(target: Section, raw: &str) -> bool {
         })
     {
         return false;
+    }
+    // Narrow CUIMS filename aliases. They are accepted only when the page
+    // visibly offered that exact GET for the target section; never guess these
+    // URLs or allow a blanket "frm" prefix. Typed capture checks still apply.
+    let exact_alias = match target {
+        Section::Profile => "frmstudentprofile.aspx",
+        Section::Attendance => "frmstudentcoursewiseattendancesummary.aspx",
+        Section::Timetable => "frmmytimetable.aspx",
+        Section::DateSheet => "frmstudentdatesheet.aspx",
+        Section::Marks => "frmstudentmarksview.aspx",
+        Section::Syllabus => "frmmycourse.aspx",
+        _ => "",
+    };
+    if !exact_alias.is_empty() && *leaf == exact_alias {
+        return true;
     }
     let leaf = leaf.strip_suffix(".aspx").unwrap_or(leaf);
     if !leaf
