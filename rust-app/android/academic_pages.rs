@@ -66,6 +66,39 @@ fn home_section_icon(out: &mut String, path: &str) {
     );
 }
 
+// A rounded arc for recorded attendance, with a separate target tick only when
+// the real threshold is known. The percentage and exact counts remain text.
+fn home_attendance_gauge(out: &mut String, attended: u32, total: u32, target: Option<u8>) {
+    let observed = u64::from(attended) * 10000 / u64::from(total);
+    let pct = observed / 100;
+    let tone = match target {
+        Some(n) if observed >= u64::from(n) * 100 => "on-track",
+        Some(_) => "low",
+        None => "unknown",
+    };
+    let target_label = target.map_or_else(String::new, |n| format!(", target {n}%"));
+    let _ = write!(
+        out,
+        r#"<span class="ring {tone}" role="img" aria-label="{pct}% attendance{target_label}"><svg aria-hidden="true" viewBox="0 0 64 64" fill="none"><circle class="ring-track" cx="32" cy="32" r="27.5" stroke-width="5"/>"#
+    );
+    if observed != 0 {
+        let _ = write!(
+            out,
+            r#"<circle class="ring-arc" cx="32" cy="32" r="27.5" pathLength="100" stroke-width="5" stroke-linecap="round" stroke-dasharray="{}.{:02} 100" transform="rotate(-90 32 32)"/>"#,
+            pct,
+            observed % 100
+        );
+    }
+    if let Some(n) = target {
+        let angle = f64::from(n) * 3.6;
+        let _ = write!(
+            out,
+            r#"<line class="ring-target" x1="32" x2="32" y1="1.8" y2="10" stroke-width="1.5" stroke-linecap="round" transform="rotate({angle:.1} 32 32)"/>"#
+        );
+    }
+    let _ = write!(out, "</svg><b>{pct}%</b></span>");
+}
+
 fn subjects_list(data: &AccountScreens) -> String {
     let Some(rows) = &data.subjects else {
         return format!(r#"<div class="home-empty">{}</div>"#, note("Subjects unavailable on this device."));
@@ -132,27 +165,19 @@ fn subjects_list(data: &AccountScreens) -> String {
         if observed.is_some() || history.is_some() {
             out.push_str(r#"<span class="subject-evidence">"#);
             if let Some((a, t)) = observed {
-                let pct = (u64::from(a) * 100 / u64::from(t)) as u8;
-                let tone = match target {
-                    Some(n) if u64::from(a) * 100 >= u64::from(t) * u64::from(n) => "on-track",
-                    Some(_) => "low",
-                    None => "unknown",
-                };
-                let _ = write!(
-                    out,
-                    r#"<span class="subject-counts"><span class="ring {tone}" style="--fill:{pct}%" aria-label="{pct}% attendance"><b>{pct}%</b></span><small>{a}/{t}</small></span>"#
-                );
+                out.push_str(r#"<span class="subject-counts">"#);
+                home_attendance_gauge(&mut out, a, t, target);
+                let _ = write!(out, r#"<small>{a}/{t}</small></span>"#);
             }
-            if let Some(history) = history {
-                out.push_str(r#"<span class="evidence-dots" aria-hidden="true">"#);
-                for (_, status) in history.iter().take(5) {
-                    let _ = write!(out, r#"<i class="{}"></i>"#, local_attendance_tone(status));
-                }
-                for _ in history.len().min(5)..5 {
-                    out.push_str(r#"<span class="unrecorded"></span>"#);
-                }
-                out.push_str("</span>");
+            out.push_str(r#"<span class="evidence-dots" aria-hidden="true">"#);
+            let recorded = history.map_or(0, |rows| rows.len().min(5));
+            for (_, status) in history.into_iter().flatten().take(5) {
+                let _ = write!(out, r#"<i class="{}"></i>"#, local_attendance_tone(status));
             }
+            for _ in recorded..5 {
+                out.push_str(r#"<span class="unrecorded"></span>"#);
+            }
+            out.push_str("</span>");
             out.push_str("</span>");
         }
         out.push_str(r#"<span class="subject-disclosure" aria-hidden="true"></span></summary><div class="subject-card-details">"#);
@@ -246,17 +271,29 @@ fn home(a: &AccountScreens) -> String {
             .unwrap_or_else(|| "Unavailable".into())
     };
     s.push_str(r#"<div class="home-overview"><section class="identity-strip" aria-label="Academic profile"><div class="home-profile-context">"#);
-    if a.course.as_deref().is_some_and(|v| !v.trim().is_empty()) {
-        optional(&mut s, "Course", a.course.as_deref());
+    s.push_str(r#"<p class="home-profile-course">"#);
+    home_section_icon(&mut s, "m2 9 10-5 10 5-10 5-10-5zm4 2v5c3 2.5 9 2.5 12 0v-5m3-1v6");
+    if let Some(course) = a.course.as_deref().filter(|value| !value.trim().is_empty()) {
+        let _ = write!(s, r#"<span><span class="home-sr">Course: </span>{}</span>"#, esc(course));
     } else {
-        s.push_str("<p>Course not available</p>");
+        s.push_str("<span>Course not available</span>");
     }
-    optional(&mut s, "Mentor", a.mentor.as_deref());
+    s.push_str("</p>");
+    if let Some(mentor) = a.mentor.as_deref().filter(|value| !value.trim().is_empty()) {
+        s.push_str(r#"<p class="home-profile-mentor">"#);
+        home_section_icon(&mut s, "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-7 8v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1H5z");
+        let _ = write!(s, r#"<span><span class="home-sr">Mentor: </span>{}</span></p>"#, esc(mentor));
+    }
     s.push_str("</div>");
     if a.cgpa_hidden {
         s.push_str(r#"<p class="home-gpa">CGPA: Hidden</p>"#);
     } else {
-        let _ = write!(s, r#"<p class="home-gpa">CGPA: <strong>{cgpa}</strong></p>"#);
+        let css = if a.cgpa.is_some_and(|v| (0.0..=10.0).contains(&v)) {
+            " is-measured"
+        } else {
+            ""
+        };
+        let _ = write!(s, r#"<p class="home-gpa{css}">CGPA: <strong>{cgpa}</strong></p>"#);
     }
     s.push_str(r#"</section><h2 class="home-section-title">Quick access</h2><nav aria-label="Quick access">"#);
     for (route, label, icon) in [
@@ -270,8 +307,9 @@ fn home(a: &AccountScreens) -> String {
         ("idcard", "ID Card", "M3 6h18v13H3zm4 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zm-1 6a2.5 2.5 0 0 1 5 0m3-5h4m-4 4h4"),
     ] {
         let _ = write!(s, r#"<a href="/screen/{route}" class="home-module home-module-{route}">"#);
+        s.push_str(r#"<span class="home-module-icon" aria-hidden="true">"#);
         home_section_icon(&mut s, icon);
-        let _ = write!(s, "<span>{}</span></a>", esc(label));
+        let _ = write!(s, r#"</span><span class="home-module-label">{}</span></a>"#, esc(label));
     }
     s.push_str(r#"</nav></div><div class="home-subject-heading"><div><h2>Your subjects</h2>"#);
     if let Some(rows) = &a.subjects {
@@ -283,7 +321,9 @@ fn home(a: &AccountScreens) -> String {
     home_section_icon(&mut s, "M20 11a8 8 0 0 0-13.5-5.5L4 8m0-4v4h4m-4 5a8 8 0 0 0 13.5 5.5L20 16m0 4v-4h-4");
     s.push_str(r#"<span>Auto Sync</span></a></div>"#);
     if let Some(rows) = a.subjects.as_ref().filter(|rows| rows.len() > 1) {
-        s.push_str(r#"<details class="home-sort"><summary>Sort subjects</summary><p>Jump to a subject by attendance, credits or name.</p>"#);
+        s.push_str(r#"<details class="home-sort"><summary>"#);
+        home_section_icon(&mut s, "M3 7h10m4 0h4M3 12h4m4 0h10M3 17h10m4 0h4M13 5v4m-6 1v4m6 1v4");
+        s.push_str(r#"<span>Browse by attendance or credits</span></summary><div class="home-sort-body"><p>Jump to a subject in one of these lists.</p>"#);
         for (order, title) in [
             (
                 cu_ui_model::SubjectSort::LowestAttendance,
@@ -302,7 +342,7 @@ fn home(a: &AccountScreens) -> String {
             }
             s.push_str("</ol>");
         }
-        s.push_str("</details>");
+        s.push_str("</div></details>");
     }
     s.push_str(&subjects_list(a));
     if a.subjects.as_ref().is_none_or(Vec::is_empty) {
@@ -1233,12 +1273,18 @@ fn forecast_subject(a: &AccountScreens, r: &cu_ui_model::SubjectRow, days: u8) -
         a.local.target.unwrap_or(0),
         a.local.attendance_targets.get(&r.id).copied(),
     );
-    let mut out = format!(
-        r#"<div class="forecast-observed"><strong>{:.1}%</strong><span>{}/{} attended</span></div>"#,
-        observed.percentage().unwrap_or(0.0),
+    let mut out = String::from(r#"<div class="forecast-observed">"#);
+    home_attendance_gauge(&mut out, observed.attended(), observed.total(), target);
+    let _ = write!(
+        out,
+        r#"<span class="forecast-baseline"><strong>{}/{} attended</strong>"#,
         observed.attended(),
         observed.total()
     );
+    if let Some(t) = target {
+        let _ = write!(out, "<small>{t}% target</small>");
+    }
+    out.push_str("</span></div>");
     if let Some(t) = target {
         if let Ok(f) = observed.forecast(t) {
             let (tone, msg) = match f.must_attend {
