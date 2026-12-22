@@ -149,7 +149,17 @@ public final class MainActivity {
                     "no UID leak from the subjects route");
             }
             String marks = nativeOfflineHtml(one, "marks", a.toString());
-            yes(marks != null && !marks.contains("Synthetic Art"), "route-scoped marks did not receive attendance-only row");
+            yes(contains(marks, "2 saved subjects · 0 saved exams") &&
+                contains(marks, "<summary>Synthetic Art · 0 saved exams</summary><p>Marks unavailable.</p>") &&
+                contains(marks, "<summary>Synthetic Science · 0 saved exams</summary><p>Marks unavailable.</p>"),
+                "Marks shows the subject roster but has no saved exams");
+            yes(contains(marks, "Marks unavailable on this device.") && !contains(marks, "Subject marks radar"),
+                "missing assessment evidence is shown as unavailable, without a radar or invented scores");
+            yes(!contains(marks, "8 / 10") && !contains(marks, "0 / 5") &&
+                !contains(marks, "8/10") && !contains(marks, "0/5"),
+                "attendance-only counts are not exposed or treated as marks");
+            yes(!contains(marks, UID_A) && !contains(marks, UID_B),
+                "no UID leak from the marks route");
             yes(nativeOfflineHtml(one, "portal:students", a.toString()) == null, "academic lease cannot open a web route");
             yes(nativeOfflineHtml(one, "home", b.toString()) == null, "cannot reuse unlocked handle with different account directory");
             deny(one, a, "mismatched location revoked previous lease too");

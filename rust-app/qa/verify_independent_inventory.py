@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Check the exact independent parity snapshot inventory, not feature acceptance."""
+import argparse
 from collections import Counter
 import json
 from pathlib import Path
 import subprocess
 import sys
+
+# A verification command must not dirty the checkout it is checking.
+sys.dont_write_bytecode = True
+
+import release_source_parity
 
 QA = Path(__file__).resolve().parent
 REPO = QA.parents[1]
@@ -15,6 +21,39 @@ def document(name):
     return json.loads((QA / name).read_text(encoding="utf-8"))
 
 def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--historical",action="store_true",help="verify historical evidence anchors (object required)")
+    args = cli.parse_args()
+    if not args.historical:
+        return current()
+    return historical()
+
+def current():
+    base, spec = document("baseline.json"), document("features.json")
+    board = document("independent_parity_bd6.json")
+    if board["source_baseline"] != base["baseline"]:
+        raise SystemExit("historical inventory baseline differs from the release reference")
+    expected = {
+        "features": [x["id"] for x in spec],
+        "paths": [x["path"] for x in base["files"]],
+        "method_equivalents": [x["id"] for x in base["source_test_cases"]],
+    }
+    for kind, ids in expected.items():
+        if Counter(x["id"] for x in board[kind]) != Counter(ids):
+            raise SystemExit(f"{kind}: expected each exact inventory ID once")
+        for row in board[kind]:
+            if row["disposition"] not in STATES or not row["assessment"] or not row["evidence"]:
+                raise SystemExit(f"{row['id']}: incomplete historical disposition metadata")
+    try:
+        result = release_source_parity.audit(REPO)
+    except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Current independent source inventory refused input: {error}") from error
+    result["historical_inventory_counts"] = {kind: len(ids) for kind, ids in expected.items()}
+    result["historical_anchors_replayed"] = False
+    print(json.dumps(result, indent=2))
+    return 0
+
+def historical():
     base, spec = document("baseline.json"), document("features.json")
     board = document("independent_parity_bd6.json")
     if board["source_baseline"] != base["baseline"]:

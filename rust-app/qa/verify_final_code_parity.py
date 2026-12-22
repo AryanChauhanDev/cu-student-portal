@@ -10,6 +10,12 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+# A verification command must not dirty the checkout it is checking.
+sys.dont_write_bytecode = True
+
+import release_source_parity
 
 QA = Path(__file__).resolve().parent
 REPO = QA.parents[1]
@@ -143,8 +149,13 @@ def audit():
 
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--full",action="store_true",help="print all named paths and method anchors")
+    cli.add_argument("--full",action="store_true",help="print historical named paths and methods")
+    cli.add_argument("--historical",action="store_true",help="inspect the archived unpublished comparison (object required)")
     args=cli.parse_args()
+    if not args.historical:
+        if args.full:
+            cli.error("--full requires --historical; current source anchors are in release_source_parity.py")
+        return release_source_parity.main([])
     r=audit()
     if not args.full:
         r={k:v for k,v in r.items() if k not in {"paths","methods"}}
@@ -152,4 +163,4 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    sys.exit(main())
