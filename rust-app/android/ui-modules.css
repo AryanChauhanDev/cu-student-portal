@@ -233,9 +233,10 @@ nav.cu-tool-index a.cu-tool-row:last-child { border-radius:0 0 .86rem .86rem }
 }
 @media (prefers-reduced-motion:no-preference) {
   @keyframes cu-tool-arrive { from { transform:translateY(4px); opacity:.88 } to { transform:none; opacity:1 } }
-  .cu-tool-intro,.cu-id-identity,.cu-tool-group:first-child { animation:cu-tool-arrive 160ms cubic-bezier(.2,.7,.38,1) }
+  .cu-id-identity,.cu-tool-group:first-child { animation:cu-tool-arrive 160ms cubic-bezier(.2,.7,.38,1) }
+  .cu-tool-intro { animation:cu-entry-fade 160ms ease-out }
   .cu-tool-page a,nav.cu-tool-index a.cu-tool-row,.cu-tool-back {
-    transition:transform 130ms ease-out,background-color 130ms ease-out,border-color 130ms ease-out;
+    transition:background-color 130ms ease-out,border-color 130ms ease-out;
   }
-  .cu-tool-page a:active,nav.cu-tool-index a.cu-tool-row:active,.cu-tool-back:active { transform:scale(.987) }
+  .cu-tool-page a:active,nav.cu-tool-index a.cu-tool-row:active,.cu-tool-back:active { border-color:var(--cu-tool-color) }
 }

@@ -33,6 +33,7 @@ def main():
     font = Path(__file__).resolve().parents[1] / "android/src/main/assets/inter.ttf"
     mode = "filled"
     theme = "dark"
+    text_scale = 100
     checks = []
     outside = []
 
@@ -69,14 +70,25 @@ def main():
                 timeout=10,
                 check=False,
             )
+            body = result.stdout
+            if result.returncode == 0 and text_scale != 100:
+                # Apply the same root-font scaling before load, without requiring
+                # script or a CSS insertion callback in the script-disabled browser.
+                body = body.replace(
+                    "</head>",
+                    f"<style>:root {{font-size:{text_scale}% !important}}</style></head>",
+                    1,
+                )
             route.fulfill(
                 status=200 if result.returncode == 0 else 403,
                 content_type="text/html",
-                body=result.stdout,
+                body=body,
             )
 
         ctx.route("**/*", route_page)
         page = ctx.new_page()
+        page.set_default_timeout(12_000)
+        page.set_default_navigation_timeout(15_000)
 
         def open_page(slug, status=200):
             response = page.goto(f"{BASE}/screen/{slug}")
@@ -121,10 +133,10 @@ def main():
                     checks.append(f"{slug}:{theme}:{viewport}:layout_touch_and_reduced_motion")
 
         page.set_viewport_size({"width": 320, "height": 844})
+        text_scale = 200
         for theme in ["dark", "light"]:
             for slug in LABELS:
                 open_page(slug)
-                page.add_style_tag(content=":root { font-size: 200% !important; }")
                 assert page.locator("html").evaluate(
                     "el => parseFloat(getComputedStyle(el).fontSize) >= 32"
                 )
@@ -133,6 +145,7 @@ def main():
                 if args.screenshots and slug in ("datesheet", "fees", "settings") and theme == "dark":
                     page.screenshot(path=args.screenshots / f"{slug}-200.png")
 
+        text_scale = 100
         page.set_viewport_size({"width": 390, "height": 844})
         theme = "dark"
         open_page("more")

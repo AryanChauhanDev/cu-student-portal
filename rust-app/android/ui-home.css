@@ -537,9 +537,9 @@
     outline-offset: -2px;
 }
 @media (prefers-reduced-motion: no-preference) {
-    .home-dashboard .home-module,
+    .home-dashboard .home-module-icon,
     .subject-disclosure { transition: transform 150ms cubic-bezier(.2,.75,.25,1); }
-    .home-dashboard .home-module:active { transform: scale(.975); }
+    .home-dashboard .home-module:active .home-module-icon { transform: scale(.94); }
 }
 @media (max-width: 350px) {
     .home-dashboard .identity-header { flex-wrap: wrap; }

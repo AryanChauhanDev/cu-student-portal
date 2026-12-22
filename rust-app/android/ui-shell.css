@@ -39,9 +39,10 @@ input.radar-pick:checked {box-shadow:inset 0 0 0 2px #df6977}
 output.radar-selection {grid-area:2/1;display:none;overflow-wrap:anywhere;max-width:100%;color:inherit}
 input.radar-pick:checked + .radar-selection {display:block}
 @keyframes cu-enter {from {transform:translateY(4px);opacity:.85} to {transform:none;opacity:1}}
-@keyframes cu-radar-enter {from {transform:scale(.96);opacity:.7} to {transform:scale(1);opacity:1}}
+@keyframes cu-radar-enter {from {opacity:.7} to {opacity:1}}
 @media(prefers-reduced-motion:no-preference) {
-    .primary-screen h1,.primary-screen .identity-header,.primary-screen .schedule-card,.primary-screen .term,.primary-screen .assessment-entry {animation:cu-enter 160ms ease-out}
+    .primary-screen h1,.primary-screen .schedule-card {animation:cu-enter 160ms ease-out}
+    .primary-screen .identity-header,.primary-screen .term,.primary-screen .assessment-entry {animation:cu-entry-fade 160ms ease-out}
     .primary-screen .radar-control {animation:cu-radar-enter 200ms ease-out}
 }
 .radar-index {font-size:.87rem} .grade-head {display:flex;align-items:center;justify-content:space-between;gap:1rem}
