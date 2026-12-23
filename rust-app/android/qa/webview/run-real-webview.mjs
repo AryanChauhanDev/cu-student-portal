@@ -13,14 +13,20 @@ if(interfaces.length!==1 || interfaces[0].ifname!=='lo') throw Error('Network na
 const pkg=fs.readFileSync(out+'/package.txt','utf8').trim();
 if(!/^com\.aryan\.custudentportal\.rustpreview(\.[a-z]+)?$/.test(pkg))throw Error('Unexpected package');
 const adbArgs=['-s','emulator-5580'];
-function adb(args,binary=false){return execFileSync('adb',[...adbArgs,...args],{encoding:binary?undefined:'utf8',timeout:15000,maxBuffer:20*1024*1024});}
+function adb(args,binary=false,timeout=15000){return execFileSync('adb',[...adbArgs,...args],{encoding:binary?undefined:'utf8',timeout,maxBuffer:20*1024*1024});}
 const prop=name=>adb(['shell','getprop',name]).trim();
 if(prop('ro.kernel.qemu')!=='1' || prop('ro.build.type')!=='user' || prop('ro.build.tags').includes('test-keys') || !prop('ro.build.tags').includes('release-keys'))throw Error('Requires stock Google Play user/release-keys emulator; do not spoof properties');
 const image={type:prop('ro.build.type'),tags:prop('ro.build.tags'),fingerprint:prop('ro.build.fingerprint'),api:prop('ro.build.version.sdk'),webview:adb(['shell','dumpsys','webviewupdate'])};
 if(Number(image.api)<33)throw Error('This lab targets Android API 34+');
 const hash=()=>createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
 const beforeHash=hash();
-adb(['install',apk]); adb(['install',out+'/instrumentation/fixture-runner.apk']);
+for(const file of [apk,out+'/instrumentation/fixture-runner.apk']){
+  // PackageManager may need longer than ordinary shell reads on a cold stock AVD.
+  // One bounded attempt per synthetic APK, no app or admission policy changes.
+  const installed=adb(['install',file],false,120000);
+  if(!/(?:^|\n)Success\s*$/m.test(installed))throw Error('Fixture APK installation did not report Success');
+  console.log('CU_WEBVIEW_INSTALL_OK '+path.basename(file));
+}
 let clients=[];
 class CDP {
   constructor(ws){this.ws=ws;this.next=0;this.waiters=new Map();this.onEvent=()=>{};
