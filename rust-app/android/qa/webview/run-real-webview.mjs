@@ -41,6 +41,79 @@ async function until(label,fn,ms=30000){const end=Date.now()+ms;let last;while(D
 function terminal(message){const error=Error(message);error.terminal=true;return error;}
 let port;
 async function targets(){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('DevTools HTTP '+r.status);const list=await r.json();if(!Array.isArray(list))throw Error('DevTools target list is not an array');return list;}
+
+// loadDataWithBaseURL sets the security origin/base separately from the
+// history/DevTools URL. Do not infer this local page's identity from target.url.
+const APP_BASE='https://cu-preview.invalid/';
+const APP_ORIGIN='https://cu-preview.invalid';
+function urlMetadata(raw){
+  if(typeof raw!=='string')return {scheme:'missing',origin:null};
+  const scheme=/^([a-z][a-z0-9+.-]*):/i.exec(raw)?.[1]?.toLowerCase();
+  if(!scheme)return {scheme:'invalid',origin:null};
+  // In particular never print data: contents, path, query, fragment or title.
+  if(!['http','https','ws','wss'].includes(scheme))return {scheme,origin:null};
+  try{return {scheme,origin:new URL(raw).origin};}catch{return {scheme:'invalid',origin:null};}
+}
+function ownedPageSocket(raw){
+  try{const u=new URL(raw);return u.protocol==='ws:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)
+    &&u.port===String(port)&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/devtools\/page\/[A-Za-z0-9_-]+$/.test(u.pathname);}catch{return false;}
+}
+const localProbe=`(()=>{
+  const origin=typeof window.origin==='string'?window.origin:null;
+  let baseOrigin=null,baseMatches=false;
+  try{const u=new URL(document.baseURI);baseOrigin=u.origin;baseMatches=u.href===${JSON.stringify(APP_BASE)};}catch{}
+  const anchors=Array.from(document.querySelectorAll('a[href]')).filter(a=>{
+    const r=a.getBoundingClientRect(),s=getComputedStyle(a);
+    return a.href===${JSON.stringify(APP_BASE+'portal/students')}
+      &&a.textContent.replace(/\\s+/g,' ').trim()==='Login with CUIMS'
+      &&r.width>0&&r.height>0&&s.display!=='none'&&s.visibility==='visible'&&Number(s.opacity)>0
+      &&a.getAttribute('aria-disabled')!=='true';
+  });
+  // No HTML, input values, credentials or page text leave the target.
+  return {topFrame:window===window.top,origin,baseOrigin,baseMatches,loginCount:anchors.length};
+})()`;
+function validLocalProof(proof){return proof?.topFrame===true&&proof.origin===APP_ORIGIN
+  &&proof.baseOrigin===APP_ORIGIN&&proof.baseMatches===true&&proof.loginCount===1;}
+async function selectLocalTarget(state){
+  const list=await targets();
+  state.targetSummary=list.slice(0,12).map(t=>({type:String(t.type||'').slice(0,30),url:urlMetadata(t.url)}));
+  const pages=list.filter(t=>t.type==='page');
+  // Before the first portal tap a fresh install must have exactly one local
+  // page in this already PID-owned socket. Never pick the first arbitrary tab.
+  if(pages.length>1)throw terminal('Ambiguous initial page targets in owned app socket');
+  if(pages.length!==1)return null;
+  const t=pages[0],metadata=urlMetadata(t.url);
+  if((['http','https'].includes(metadata.scheme)&&metadata.origin!==APP_ORIGIN)
+      ||!['http','https','about','data'].includes(metadata.scheme)){
+    throw terminal('Initial page metadata identifies a non-local document');
+  }
+  if(!ownedPageSocket(t.webSocketDebuggerUrl))throw terminal('Page debugger endpoint is not on the owned ADB forward');
+  let c;
+  try{
+    c=await CDP.open(t.webSocketDebuggerUrl);
+    const proof=await c.eval(localProbe);
+    state.localDom={topFrame:proof?.topFrame===true,origin:urlMetadata(proof?.origin).origin,
+      baseOrigin:urlMetadata(proof?.baseOrigin).origin,baseMatches:proof?.baseMatches===true,
+      loginCount:Number.isSafeInteger(proof?.loginCount)?proof.loginCount:null};
+    if(!validLocalProof(proof)){c.close();clients=clients.filter(x=>x!==c);return null;}
+    return {target:t,client:c,proof};
+  }catch(e){if(c){c.close();clients=clients.filter(x=>x!==c);}throw e;}
+}
+function nativeUiSummary(){
+  try{
+    // Only visible native TextView labels in our fresh synthetic app, not
+    // EditText/input/password values, coordinates, screenshots or full XML.
+    const xml=nativeText();const labels=[];
+    for(const tag of xml.match(/<node\b[^>]*>/g)||[]){
+      const attrs=Object.fromEntries(Array.from(tag.matchAll(/([\w-]+)="([^"]*)"/g),m=>[m[1],m[2]]));
+      if(attrs.package!==pkg||attrs.class!=='android.widget.TextView'||attrs.password==='true'||!attrs.text)continue;
+      const text=attrs.text.replace(/\s+/g,' ').slice(0,200);if(!labels.includes(text))labels.push(text);
+      if(labels.length===20)break;
+    }
+    return {textViewLabels:labels};
+  }catch{return {error:'bounded native UI label probe failed'};}
+}
+
 function dbFiles(){return adb(['shell','run-as',pkg,'ls','no_backup']).trim().split(/\s+/).filter(n=>/^cuims-[A-Za-z0-9_-]+\.sqlite$/.test(n));}
 async function tap(c,selector){const p=await c.eval(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);if(!p)throw Error('Missing UI control '+selector);await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 function nativeText(){// Fresh emulator contains only synthetic pages; do not use this on a user device.
@@ -60,6 +133,7 @@ async function diagnostics(dir,state,inst,error){
   const details={classification:'fixture lab setup/flow failure, NOT acceptance pass',
     error:error.message,cause:error.cause?.code||null,phase:state.phase,pids,
     forwardPort:port||null,observedSockets:debugSockets().slice(-12),
+    targetSummary:state.targetSummary||[],localDom:state.localDom||null,nativeUi:nativeUiSummary(),
     forwards:bounded(safeAdb(['forward','--list']),1800),
     runner:{exitCode:inst.exitCode,signalCode:inst.signalCode,output:runnerOutput(dir)},
     webviewProvider:bounded(image.webview,3000),
@@ -98,11 +172,10 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
     port=adb(['forward','tcp:0','localabstract:'+socket.replace(/^@/,'')]).trim();
     if(!/^\d{1,5}$/.test(port)||Number(port)<1||Number(port)>65535)throw terminal('ADB returned an invalid forward port');
     state.phase='fetch-devtools-target-list';
-    const initial=await until('local WebView',async()=>{return (await targets()).find(t=>t.url?.startsWith('https://cu-preview.invalid/'));});
-    console.log('CU_WEBVIEW_DISCOVERY '+JSON.stringify({pids:state.pids,socket,port:Number(port),localTarget:initial.id,localOrigin:new URL(initial.url).origin}));
     state.phase='local-device-admission';
-    local=await CDP.open(initial.webSocketDebuggerUrl);
-    await until('genuine device admission / Login with CUIMS',()=>local.eval(`document.body.innerText.includes('Login with CUIMS')`));
+    const selected=await until('unique owned local WebView / genuine admission / Login with CUIMS',()=>selectLocalTarget(state),60000);
+    local=selected.client;
+    console.log('CU_WEBVIEW_DISCOVERY '+JSON.stringify({pids:state.pids,socket,port:Number(port),targetUrl:urlMetadata(selected.target.url),localDom:state.localDom}));
     if(dbFiles().length)throw Error('Fresh install has academic data');
     const oldIds=new Set((await targets()).map(t=>t.id));
     const version=await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
@@ -171,3 +244,4 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
 if(hash()!==beforeHash)throw Error('Application APK changed');
 fs.writeFileSync(out+'/webview-receipt.json',JSON.stringify({classification:'genuine Android WebView; synthetic local documents only',liveCuims:false,physicalPhone:false,apkSha256:beforeHash,image,results},null,2));
 console.log(JSON.stringify({scenarios:results.length,genuineWebView:true,liveCuims:false,physicalPhone:false,apkSha256:beforeHash}));
+
