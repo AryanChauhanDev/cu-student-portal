@@ -128,10 +128,38 @@ function safeAdb(args){try{return adb(args).trim();}catch(e){return bounded('ERR
 function runnerOutput(dir){try{return bounded(fs.readFileSync(dir+'/instrumentation.log','utf8'));}catch{return '';}}
 function appPids(){return safeAdb(['shell','pidof',pkg]).split(/\s+/).filter(x=>/^\d+$/.test(x));}
 function debugSockets(){return safeAdb(['shell','cat','/proc/net/unix']).split('\n').map(x=>x.trim().split(/\s+/).at(-1)).filter(x=>/^@?webview_devtools_remote_\d+$/.test(x));}
+
+// Metadata only, on the disposable fixture emulator under the app's own UID.
+// Paths are fixed app-local names; never inspect SQLite contents, IDs or cookies.
+function privateStorageMetadata(){
+  const fixed=['no_backup','no_backup/cu-account-alias-v1',
+    'no_backup/cu-account-alias-v1/registry.lock','no_backup/cu-account-alias-v1/aliases.sqlite'];
+  function stat(relative){
+    const raw=safeAdb(['shell','run-as',pkg,'stat','-c','%a,%u,%g,%s,%h,%F',relative]);
+    const m=/^(\d+),(\d+),(\d+),(\d+),(\d+),([^\r\n]+)$/.exec(raw);
+    return m?{mode:m[1],uid:Number(m[2]),gid:Number(m[3]),bytes:Number(m[4]),links:Number(m[5]),type:m[6],zeroLength:m[4]==='0'}:
+      {unavailable:true,reason:raw.includes('No such file')?'absent':raw.includes('Permission denied')?'permission-denied':'stat-failed'};
+  }
+  let databases=null;try{databases=dbFiles();}catch{}
+  const physical=safeAdb(['shell','run-as',pkg,'readlink','-f','no_backup']);
+  const roots=['/data/user/0/'+pkg+'/no_backup','/data/data/'+pkg+'/no_backup'];
+  return {canonicalRoot:roots.includes(physical)?physical.replace(pkg,'<package>'):'unavailable-or-unexpected',
+    knownFiles:fixed.map(relative=>({relative,...stat(relative)})),
+    academicDatabaseCount:databases?.length??null,
+    academicDatabases:(databases||[]).slice(0,2).map((name,index)=>({index,...stat('no_backup/'+name)}))};
+}
+function syntheticFlowSummary(f,finalServed,unexpected,fatal){
+  const names=new Set(['dashboard','profile',...Object.keys(routes)]);
+  return {scenario:f.name,profileGets:f.profileGets,finalProfileServed:finalServed,
+    visited:f.visited.slice(0,40).map(name=>names.has(name)?name:'unknown'),
+    unexpectedRequestCount:unexpected.length,fatalPresent:!!fatal};
+}
+
 async function diagnostics(dir,state,inst,error){
   const pids=[...new Set([...state.pids,...appPids()])].slice(-3);
   const details={classification:'fixture lab setup/flow failure, NOT acceptance pass',
     error:error.message,cause:error.cause?.code||null,phase:state.phase,pids,
+    syntheticFlow:state.syntheticFlow||null,privateStorage:privateStorageMetadata(),
     forwardPort:port||null,observedSockets:debugSockets().slice(-12),
     targetSummary:state.targetSummary||[],localDom:state.localDom||null,nativeUi:nativeUiSummary(),
     forwards:bounded(safeAdb(['forward','--list']),1800),
@@ -217,8 +245,14 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
     state.phase='post-login-flow';
     await tap(portal,'#fixture-login'); // last user action; no Sync now / Profile tap.
     if(f.expectedSave){
+      let lastSaveDenialProbe=0;
       await until('automatic save and return to the app',async()=>{
         if(fatal)throw fatal;
+        if(servedProfileFinal&&Date.now()-lastSaveDenialProbe>=3000){
+          lastSaveDenialProbe=Date.now();
+          // A real native save denial is terminal, never cured by a longer wait.
+          if(nativeText().includes('CUIMS save not confirmed'))throw terminal('Native save denied after final Profile; no automatic retry');
+        }
         const list=await targets();
         const closed=!list.some(t=>t.id===remote.id);
         return closed&&await local.eval(`document.body.innerText.includes('Unlock saved academics')`);
@@ -238,10 +272,11 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
     }
     if(unexpected.length)throw Error('Unexpected request(s): '+JSON.stringify(unexpected));
     fs.writeFileSync(dir+'/receipt.json',JSON.stringify(results.at(-1),null,2));
-  }catch(e){fs.writeFileSync(dir+'/failure.json',JSON.stringify({error:e.message,fatal:fatal?.message,visited:f.visited,unexpected},null,2));await diagnostics(dir,state,inst,e);throw e;}
+  }catch(e){state.syntheticFlow=syntheticFlowSummary(f,servedProfileFinal,unexpected,fatal);fs.writeFileSync(dir+'/failure.json',JSON.stringify({error:e.message,fatal:fatal?.message,visited:f.visited,unexpected},null,2));await diagnostics(dir,state,inst,e);throw e;}
   finally{for(const c of clients)c.close();clients=[];safeAdb(['shell','am','force-stop',pkg]);inst.kill();fs.closeSync(log);if(port&&/^\d+$/.test(port))safeAdb(['forward','--remove','tcp:'+port]);}
 }
 if(hash()!==beforeHash)throw Error('Application APK changed');
 fs.writeFileSync(out+'/webview-receipt.json',JSON.stringify({classification:'genuine Android WebView; synthetic local documents only',liveCuims:false,physicalPhone:false,apkSha256:beforeHash,image,results},null,2));
 console.log(JSON.stringify({scenarios:results.length,genuineWebView:true,liveCuims:false,physicalPhone:false,apkSha256:beforeHash}));
+
 
