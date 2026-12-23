@@ -47,7 +47,7 @@ emulator_pid=$!
 cleanup_inside(){ adb -s emulator-5580 emu kill 2>/dev/null || true; kill "$emulator_pid" 2>/dev/null || true; }
 trap cleanup_inside EXIT
 adb start-server
-until_time=$((SECONDS+180))
+until_time=$((SECONDS+300))
 until [[ "$(adb -s emulator-5580 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
   (( SECONDS < until_time )) || { echo 'BLOCKED: stock Google Play AVD did not finish booting.' >&2; exit 2; }
   kill -0 "$emulator_pid"; sleep 2
