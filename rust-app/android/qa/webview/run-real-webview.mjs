@@ -31,9 +31,10 @@ class CDP {
   async eval(expression){const r=await this.send('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error('Browser evaluation failed');return r.result?.value;}
   close(){this.ws.close();}
 }
-async function until(label,fn,ms=30000){const end=Date.now()+ms;let last;while(Date.now()<end){try{const v=await fn();if(v)return v}catch(e){last=e.message}await sleep(150);}throw Error(label+' timed out'+(last?': '+last:''));}
+async function until(label,fn,ms=30000){const end=Date.now()+ms;let last;while(Date.now()<end){try{const v=await fn();if(v)return v}catch(e){if(e.terminal)throw e;last=e.message+(e.cause?.code?' ['+e.cause.code+']':'');}await sleep(150);}throw Error(label+' timed out'+(last?': '+last:''));}
+function terminal(message){const error=Error(message);error.terminal=true;return error;}
 let port;
-async function targets(){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1500)});return r.json();}
+async function targets(){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1500)});if(!r.ok)throw Error('DevTools HTTP '+r.status);const list=await r.json();if(!Array.isArray(list))throw Error('DevTools target list is not an array');return list;}
 function dbFiles(){return adb(['shell','run-as',pkg,'ls','no_backup']).trim().split(/\s+/).filter(n=>/^cuims-[A-Za-z0-9_-]+\.sqlite$/.test(n));}
 async function tap(c,selector){const p=await c.eval(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);if(!p)throw Error('Missing UI control '+selector);await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 function nativeText(){// Fresh emulator contains only synthetic pages; do not use this on a user device.
@@ -41,6 +42,28 @@ function nativeText(){// Fresh emulator contains only synthetic pages; do not us
 function copyDb(dir){const files=dbFiles();if(files.length!==1)throw Error('Expected exactly one synthetic academic database');fs.mkdirSync(dir,{recursive:true});const name=files[0];
   for(const suffix of ['', '-wal','-shm']){try{fs.writeFileSync(dir+'/observed.sqlite'+suffix,adb(['exec-out','run-as',pkg,'cat','no_backup/'+name+suffix],true));}catch(e){if(!suffix)throw e;}}
   return JSON.parse(execFileSync('python3',[path.join(path.dirname(new URL(import.meta.url).pathname),'verify-synthetic-db.py'),dir+'/observed.sqlite'],{encoding:'utf8'}));}
+// Metadata/exception diagnostics from the fresh, network-isolated fixture
+// emulator only. Never dumps cookies, inputs, databases, app files or environment.
+const bounded=(value,limit=6000)=>String(value).slice(-limit);
+function safeAdb(args){try{return adb(args).trim();}catch(e){return bounded('ERROR '+e.message+'\n'+(e.stderr||''),1500);}}
+function runnerOutput(dir){try{return bounded(fs.readFileSync(dir+'/instrumentation.log','utf8'));}catch{return '';}}
+function appPids(){return safeAdb(['shell','pidof',pkg]).split(/\s+/).filter(x=>/^\d+$/.test(x));}
+function debugSockets(){return safeAdb(['shell','cat','/proc/net/unix']).split('\n').map(x=>x.trim().split(/\s+/).at(-1)).filter(x=>/^@?webview_devtools_remote_\d+$/.test(x));}
+async function diagnostics(dir,state,inst,error){
+  const pids=[...new Set([...state.pids,...appPids()])].slice(-3);
+  const details={classification:'fixture lab setup/flow failure, NOT acceptance pass',
+    error:error.message,cause:error.cause?.code||null,phase:state.phase,pids,
+    forwardPort:port||null,observedSockets:debugSockets().slice(-12),
+    forwards:bounded(safeAdb(['forward','--list']),1800),
+    runner:{exitCode:inst.exitCode,signalCode:inst.signalCode,output:runnerOutput(dir)},
+    webviewProvider:bounded(image.webview,3000),
+    appProcesses:bounded(safeAdb(['shell','ps','-A']).split('\n').filter(x=>x.includes(pkg)).join('\n'),1200),
+    instrumentation:bounded(safeAdb(['shell','pm','list','instrumentation']).split('\n').filter(x=>x.includes('org.cuportal.fixtureqa')||x.includes(pkg)).join('\n'),1200),
+    logcat:pids.map(pid=>({pid,output:bounded(safeAdb(['logcat','-d','-v','brief','--pid='+pid,'-t','100','AndroidRuntime:V','WebViewFactory:V','chromium:W','cr_WebViewFactoryProvider:V','*:S']),6000)}))};
+  if(port){try{const r=await fetch(`http://127.0.0.1:${port}/json/version`,{signal:AbortSignal.timeout(1500)});details.endpoint={status:r.status,body:bounded(await r.text(),1800)};}catch(e){details.endpoint={error:e.message,cause:e.cause?.code||null};}}
+  fs.writeFileSync(dir+'/diagnostics.json',JSON.stringify(details,null,2));
+  console.error('CU_WEBVIEW_DIAGNOSTICS '+JSON.stringify(details));
+}
 const results=[];
 for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile','same-document','wrong-final-uid','missing-profile-uid']){
   const f=scenario(name,repo);const dir=`${out}/round-${round}/${name}`;fs.mkdirSync(dir,{recursive:true});
@@ -48,10 +71,30 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
   adb(['shell','am','force-stop',pkg]);adb(['shell','pm','clear',pkg]);
   const inst=spawn('adb',[...adbArgs,'shell','am','instrument','-w','org.cuportal.fixtureqa/.FixtureInstrumentation'],{stdio:['ignore',log,log]});
   let fatal=null; const unexpected=[]; let portal,local,browser,remote,servedProfileFinal=false;
+  const state={phase:'instrumentation-start',pids:[]};port=undefined;let spawnError=null;
+  inst.on('error',e=>{spawnError=e;});
   try{
-    const pid=await until('Activity process',async()=>{const p=adb(['shell','pidof',pkg]).trim();return /^\d+$/.test(p)&&p;});
-    port=adb(['forward','tcp:0','localabstract:webview_devtools_remote_'+pid]).trim();
+    // A process can exist before Instrumentation creates a WebView, or exit
+    // during provider/native initialization. ADB happily forwards an absent
+    // Unix socket, so PID existence alone is not DevTools readiness.
+    await until('instrumentation ready',async()=>{
+      if(spawnError)throw terminal('Could not start instrumentation: '+spawnError.message);
+      if(inst.exitCode!==null||inst.signalCode!==null)throw terminal('Instrumentation exited before ready; see bounded runner output');
+      state.pids=[...new Set([...state.pids,...appPids()])];
+      return /(?:^|\n)INSTRUMENTATION_STATUS: fixtureRunner=ready\r?(?:\n|$)/.test(runnerOutput(dir));
+    },60000);
+    state.phase='discover-own-devtools-socket';
+    const socket=await until('observed app WebView socket',async()=>{
+      if(inst.exitCode!==null||inst.signalCode!==null)throw terminal('Instrumentation exited during socket discovery');
+      const currentPids=appPids();state.pids=[...new Set([...state.pids,...currentPids])];
+      return debugSockets().find(socket=>currentPids.includes(socket.match(/_(\d+)$/)[1]));
+    },30000);
+    port=adb(['forward','tcp:0','localabstract:'+socket.replace(/^@/,'')]).trim();
+    if(!/^\d{1,5}$/.test(port)||Number(port)<1||Number(port)>65535)throw terminal('ADB returned an invalid forward port');
+    state.phase='fetch-devtools-target-list';
     const initial=await until('local WebView',async()=>{return (await targets()).find(t=>t.url?.startsWith('https://cu-preview.invalid/'));});
+    console.log('CU_WEBVIEW_DISCOVERY '+JSON.stringify({pids:state.pids,socket,port:Number(port),localTarget:initial.id,localOrigin:new URL(initial.url).origin}));
+    state.phase='local-device-admission';
     local=await CDP.open(initial.webSocketDebuggerUrl);
     await until('genuine device admission / Login with CUIMS',()=>local.eval(`document.body.innerText.includes('Login with CUIMS')`));
     if(dbFiles().length)throw Error('Fresh install has academic data');
@@ -87,10 +130,12 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
       })().catch(e=>{fatal=e;});
     };
     await browser.send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
+    state.phase='official-webview-autoattach';
     await tap(local,'a[href*="portal/students"]');
     await until('official WebView auto-attached before first navigation',async()=>{if(fatal)throw fatal;return portal;});
     await until('synthetic sign-in document',()=>portal.eval(`!!document.getElementById('fixture-login')`));
     await sleep(2500);if(dbFiles().length||f.profileGets)throw Error('Started capture while sign-in controls were present');
+    state.phase='post-login-flow';
     await tap(portal,'#fixture-login'); // last user action; no Sync now / Profile tap.
     if(f.expectedSave){
       await until('automatic save and return to the app',async()=>{
@@ -114,8 +159,8 @@ for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile
     }
     if(unexpected.length)throw Error('Unexpected request(s): '+JSON.stringify(unexpected));
     fs.writeFileSync(dir+'/receipt.json',JSON.stringify(results.at(-1),null,2));
-  }catch(e){fs.writeFileSync(dir+'/failure.json',JSON.stringify({error:e.message,fatal:fatal?.message,visited:f.visited,unexpected},null,2));throw e;}
-  finally{for(const c of clients)c.close();clients=[];adb(['shell','am','force-stop',pkg]);inst.kill();fs.closeSync(log);if(port)adb(['forward','--remove','tcp:'+port]);}
+  }catch(e){fs.writeFileSync(dir+'/failure.json',JSON.stringify({error:e.message,fatal:fatal?.message,visited:f.visited,unexpected},null,2));await diagnostics(dir,state,inst,e);throw e;}
+  finally{for(const c of clients)c.close();clients=[];safeAdb(['shell','am','force-stop',pkg]);inst.kill();fs.closeSync(log);if(port&&/^\d+$/.test(port))safeAdb(['forward','--remove','tcp:'+port]);}
 }
 if(hash()!==beforeHash)throw Error('Application APK changed');
 fs.writeFileSync(out+'/webview-receipt.json',JSON.stringify({classification:'genuine Android WebView; synthetic local documents only',liveCuims:false,physicalPhone:false,apkSha256:beforeHash,image,results},null,2));
