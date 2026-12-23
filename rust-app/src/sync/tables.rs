@@ -713,8 +713,12 @@ fn parse_row(shape: &Shape, selected: Option<u8>, row: &[&str], headers: &[&str]
             let grade = if raw_grade.is_empty() {
                 None
             } else {
-                let value = raw_grade.to_ascii_uppercase();
-                if !matches!(value.as_str(), "O" | "A+" | "A" | "B+" | "B" | "C" | "P" | "F") {
+                // CU's published letter table includes C+, D, E and I.
+                // Normalize only the documented superscript-plus typography;
+                // a visible letter never manufactures numeric grade points.
+                // https://www.cuchd.in/academics/system-of-evaluation.php
+                let value = raw_grade.to_ascii_uppercase().replace('⁺', "+");
+                if !matches!(value.as_str(), "O" | "A+" | "A" | "B+" | "B" | "C+" | "C" | "D" | "E" | "P" | "F" | "I") {
                     return RowRead::Invalid;
                 }
                 Some(value)

@@ -167,24 +167,57 @@
     // CUIMS' historical My Profile screen labels the current student as UID,
     // not Student UID. That short label is authoritative only in this tightly
     // scoped visible profile block, never in arbitrary dashboard/mentor text.
+    function currentProfilePath() {
+      // Match the native/bootstrap read-only Profile route policy, including
+      // StudentDetails/PersonalDetails. This validates an observed URL only.
+      if (location.search || location.hash || !/^\/[A-Za-z0-9_\/.-]{1,150}$/u.test(location.pathname) ||
+          location.pathname.includes("//")) return false;
+      if (location.pathname.toLowerCase() === "/uims/frmaccountstudentdetails.aspx") return true;
+      const parts = location.pathname.toLowerCase().slice(1).split("/");
+      const leaf = parts.pop();
+      const stem = leaf.replace(/\.aspx$/u, "");
+      return /^[a-z0-9_-]+$/u.test(stem) && parts.length <= 4 &&
+        parts.every(part => ["student","students","basicstudent","portal","academics","academic","studentservices","services","examination"].includes(part)) &&
+        readonlyLeaf("profile",leaf,headingsBySection.profile);
+    }
     function profileUidEvidence(doc, headings) {
-      if (doc !== document || location.search || location.hash || /[%\\]/u.test(location.pathname)) return [];
-      const parts = location.pathname.toLowerCase().split("/").filter(Boolean);
-      const leaf = parts.pop() || "";
-      // The historical account-details route is a separate exact read-only
-      // destination, not permission to accept every /UIMS/ path as a profile.
-      const accountDetails=location.pathname.toLowerCase()==="/uims/frmaccountstudentdetails.aspx";
-      if (!accountDetails && (!["profile", "myprofile", "studentprofile", "frmstudentprofile"].some(stem => leaf === stem || leaf === stem + ".aspx") ||
-          parts.length > 4 || parts.some(part => !["student", "students", "basicstudent", "portal", "academics", "academic", "studentservices", "services"].includes(part)) ||
-          location.pathname.includes("//"))) return [];
+      if (doc !== document || !currentProfilePath()) return [];
       const profileHeadings = new Set(["myprofile", "studentprofile", "profile", "personaldetails", "studentdetails"]);
       const otherPerson = /(?:^|[^a-z])(?:mentor|faculty|teacher|advisor|staff|employee|parent|guardian)(?:[^a-z]|$)/i;
-      const leaves = doc.querySelectorAll("dt,th,td,[role=rowheader],span,strong,b,p,label");
+      // Public CUIMS integrations document this exact Bootstrap Profile
+      // hierarchy (plain DIV labels, or a nested b/span). Do not turn all DIVs
+      // into identity labels or borrow a Name from the neighboring column.
+      const columnLabelSelector = ".stuProfileData .row .col-md-5.col-xs-6 .row > div.col-sm-4";
+      const leaves = doc.querySelectorAll("dt,th,td,[role=rowheader],span,strong,b,p,label," + columnLabelSelector);
       if (leaves.length > 3000) return [];
+      function profileColumn(node) {
+        const label = node.closest("div.col-sm-4");
+        if (!label || !label.matches(columnLabelSelector)) return null;
+        const row = label.parentElement, value = label.nextElementSibling;
+        const group = row.closest("div.col-md-5.col-xs-6");
+        const root = label.closest(".stuProfileData");
+        if (!row.matches("div.row") || row.children.length !== 2 || row.firstElementChild !== label ||
+            !value?.matches("div.col-sm-8") || !group || !root || !root.contains(group) ||
+            !visible(root) || !visible(group) || group.querySelectorAll("*").length > 500 ||
+            plain(label,184) !== plain(node,184)) return null;
+        return {label,value,group,root};
+      }
       function profileScope(node) {
         for (let ancestor=node; ancestor && ancestor!==doc.body; ancestor=ancestor.parentElement) {
           const context=[ancestor.id, ancestor.className, ancestor.getAttribute("aria-label") || ""].join(" ").replace(/([a-z])([A-Z])/g,"$1 $2");
           if (otherPerson.test(context)) return false;
+        }
+        const column = profileColumn(node);
+        if (column) {
+          // A known Profile wrapper needs no synthetic heading. A visible
+          // mentor/faculty heading still overrides it, just as metadata does.
+          for (let i=headings.length-1; i>=0; i--) {
+            const h = headings[i];
+            if (h.element.tagName === "CAPTION") continue;
+            if (h.element.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)
+              return !otherPerson.test(text(h.element,100) || "");
+          }
+          return true;
         }
         const table = node.closest("table");
         const caption = table && headings.find(h => h.element === table.caption);
@@ -212,6 +245,8 @@
         return text(node,max);
       }
       function valueFor(node, label, inline, max) {
+        const column = profileColumn(node);
+        if (column) return inline && inline[1] ? null : plain(column.value,max);
         if (inline && inline[1]) return plain(node, max + 24) === null ? null : inline[1];
         let anchor=node;
         // Transparent wrappers inside a field cell are common in Web Forms.
@@ -249,24 +284,35 @@
         if (node.querySelector("td,th,dt,dd,p,div,span,strong,b,label") || !profileScope(node)) continue;
         const label=plain(node,184);
         if (label===null) continue;
-        const match=/^(uid|name|student\s+name|student\s+full\s+name)\s*:\s*(.*)$/iu.exec(label);
+        const column=profileColumn(node);
+        // Bare DIV labels are newly eligible only through the exact column
+        // proof. A malformed row must not fall back to legacy generic pairing.
+        if (node.matches(columnLabelSelector) && !column) continue;
+        const match=/^([^:]{1,40}):\s*(.*)$/u.exec(label);
         const kind=match ? key(match[1]) : key(label);
-        if (!["uid","name","studentname","studentfullname"].includes(kind)) continue;
+        let role = ["uid","studentuid","studentuniversityid"].includes(kind) ? "uid"
+          : ["name","studentname","studentfullname"].includes(kind) ? "name" : null;
+        // Optional fields must be explicit labels in the very same proven
+        // student column. "Course" and arbitrary surrounding text are not used.
+        if (column && ["programname","programmename","degreeprogramme","degree","programme","program"].includes(kind)) role="Programme Name";
+        if (column && ["section","classsection","sectionname"].includes(kind)) role="Class Section";
+        if (!role || !column && !["uid","name","studentname","studentfullname"].includes(kind)) continue;
         const inline=match ? [match[0],match[2]] : null;
-        fields.push({node,kind:kind==="uid"?"uid":"name",value:valueFor(node,label,inline,kind==="uid"?24:160)});
+        fields.push({node,column,kind:role,value:valueFor(node,label,inline,role==="uid"?24:160)});
       }
       const result=[];
       for(const field of fields.filter(f=>f.kind==="uid")) {
-        let parent=field.node.parentElement;
+        let parent=field.column?.group || field.node.parentElement;
         // A shared bounded field group, not a document-wide Name elsewhere,
         // must corroborate the UID. Nested profile/mentor groups remain apart.
         for(let depth=0;parent && parent!==doc.body && depth<6;depth++,parent=parent.parentElement) {
           if (!parent.matches("table,dl,fieldset,section,article,div,[role=group]")) continue;
           if (parent.querySelectorAll("*").length>500) break;
-          const group=fields.filter(f=>parent.contains(f.node));
+          const group=fields.filter(f=>parent.contains(f.node) &&
+            (field.column ? f.column?.group === field.column.group : !f.column));
           const names=group.filter(f=>f.kind==="name");
           if (!names.length) {
-            if(parent.matches("table,dl,fieldset,section,article,[role=group]")) break;
+            if(field.column || parent.matches("table,dl,fieldset,section,article,[role=group]")) break;
             continue;
           }
           const semanticGroup=field.node.closest("table,dl,fieldset,section,article,[role=group]");
@@ -280,7 +326,8 @@
           // One distinct UID within the same student group; malformed/conflicting
           // candidates are retained for the ordinary fail-closed identity gate.
           for(const candidate of group.filter(f=>f.kind==="uid")) {
-            result.push({uid:candidate.value,name:names[0].value});
+            result.push({uid:candidate.value,name:names[0].value,group:field.column?.group,
+              extra:field.column ? group.filter(f=>["Programme Name","Class Section"].includes(f.kind)).map(f=>[f.kind,f.value]) : []});
             // Remember only this exact field node with a valid, scoped Profile
             // UID+Name proof. Other generic fields still undergo conflict checks.
             if (typeof candidate.value === "string" && uid.test(candidate.value)) qualifiedProfileUidNodes.add(candidate.node);
@@ -288,12 +335,19 @@
           break;
         }
       }
+      // A scoped Profile field must not hide a conflicting/malformed UID
+      // merely because its own Name is absent. It cannot establish identity by
+      // borrowing a Name from a different column or a different layout shape.
+      const proven = new Set(result.filter(item=>typeof item.uid === "string" && uid.test(item.uid)).map(item=>item.uid.toUpperCase()));
+      if (proven.size && fields.some(field=>field.kind === "uid" &&
+          (typeof field.value !== "string" || !uid.test(field.value) || !proven.has(field.value.toUpperCase()))))
+        result.push({uid:null,name:null});
       return result;
     }
     function unqualifiedHeaderUid(node, label, doc) {
       // This supplements, but never replaces, a prior native Profile anchor.
       // A generic UID in a table, mentor block or child frame is not eligible.
-      if (doc !== document || node.closest("table,form")) return null;
+      if (doc !== document || node.closest("table,form") || node.matches("label[for]")) return null;
       const group = node.closest('header,[role="banner"],[role="group"][aria-label]');
       if (!group || !visible(group) || group.querySelectorAll("*").length > 150) return null;
       if (group.getAttribute("role") === "group" &&
@@ -321,8 +375,7 @@
       const credentials = doc.querySelectorAll(loginSelector);
       if (credentials.length > 500) return reject("capture_limit");
       if ([...credentials].some(input => isActiveCredentialControl(input, doc))) return reject("sign_in");
-      const semanticTitle = doc===document && (/\/(?:frmstudentprofile|studentprofile|myprofile|profile)(?:\.aspx)?$/i.test(location.pathname) ||
-        location.pathname.toLowerCase()==="/uims/frmaccountstudentdetails.aspx")
+      const semanticTitle = doc===document && currentProfilePath()
         ? ",.panel-heading,.panel-title,.page-header,.page-title,.box-title,.card-header" : "";
       const headingSelector="h1,h2,h3,h4,h5,h6,[role=heading],caption,legend"+semanticTitle;
       const elems = doc.querySelectorAll(headingSelector+",p,[role=alert],[role=status]");
@@ -341,12 +394,15 @@
       for (const value of profileUidEvidence(doc, headings)) {
         idValue(value.uid,doc); profileIdentities.push(value);
       }
-      const idNodes = doc.querySelectorAll("dt,th,td:first-child,td:nth-child(2),[role=rowheader],span,strong,b,p");
+      const idNodes = doc.querySelectorAll("dt,th,td:first-child,td:nth-child(2),[role=rowheader],span,strong,b,p,label");
       if (idNodes.length > 3000) return reject("capture_limit");
       for (const node of idNodes) {
         if (node.querySelector("td,th,dt,dd,p,div,span,strong,b")) continue;
         const label = text(node, 64);
         if (label === null) continue;
+        // Explicit Student UID labels may also use the documented columns.
+        // Their precise node already passed the paired visible Profile proof.
+        if (qualifiedProfileUidNodes.has(node)) continue;
         // Never misreport an observed generic UID as absent, nor use it as
         // qualified identity. A separate provisional type lets native compare
         // a narrowly scoped header observation with its existing Profile pin.
@@ -359,6 +415,8 @@
           unqualifiedIds.add(value);
           continue;
         }
+        // A label attached to an editable field cannot authenticate a student.
+        if (node.matches("label[for]")) continue;
         const inline = /^(?:student\s+uid|student\s+university\s+id)\s*:\s*(.*)$/iu.exec(label);
         // A trailing colon can label a separate visible value in the same row.
         // A nonempty malformed inline value must still reject, not fall through.
@@ -507,7 +565,20 @@
       return JSON.stringify({ok:true, origin, ...identityFields, section, route:routes.values().next().value});
     }
 
+    function observedTimetableGrid(element, headings) {
+      // Some observed CUIMS timetable documents have no semantic heading.
+      // Exact route + known visible grid replaces only section classification,
+      // never the main-document account/epoch validation performed above.
+      if (section!=="timetable" || headings.length || element.ownerDocument!==document ||
+          element.tagName!=="TABLE" || !["ContentPlaceHolder1_gvMyTimeTable","grdMain"].includes(element.id) ||
+          !visible(element) || element.querySelector("table") || location.search || location.hash ||
+          /[%\\]/u.test(location.pathname) || location.pathname.includes("//")) return false;
+      const parts=location.pathname.toLowerCase().split("/").filter(Boolean);
+      return parts.pop()==="frmmytimetable.aspx" && parts.length<=4 &&
+        parts.every(part=>["student","students","basicstudent","portal","academics","academic","studentservices","services"].includes(part));
+    }
     function inSection(element, headings) {
+      if (observedTimetableGrid(element,headings)) return true;
       const cap = element.tagName === "TABLE" && headings.find(h => h.element === element.caption);
       if (cap) return keys.includes(cap.label);
       for (let i = headings.length - 1; i >= 0; i--) {
@@ -517,7 +588,68 @@
       }
       return false;
     }
-    if (!contexts.some(entry => entry.headings.some(heading => keys.includes(heading.label)))) {
+    // Public CUIMS page fixtures have no section heading for these two exact
+    // read-only routes. Bind their known containers instead of accepting all
+    // unheaded tables. Identity, origin and native staging gates stay unchanged.
+    function academicRoot(doc) {
+      if (doc !== document || !["marks","result"].includes(section) || location.search || location.hash ||
+          /[%\\]/u.test(location.pathname) || location.pathname.includes("//")) return null;
+      const parts=location.pathname.toLowerCase().split("/").filter(Boolean);
+      const leaf=parts.pop();
+      if (leaf !== (section==="marks" ? "frmstudentmarksview.aspx" : "result.aspx") || parts.length>4 ||
+          parts.some(part=>!["student","students","basicstudent","portal","academics","academic","studentservices","services","examination"].includes(part))) return null;
+      const roots=doc.querySelectorAll(section==="marks" ? "div#accordion" : 'div[id$="_dvResult"]');
+      if (roots.length!==1 || !visible(roots[0])) return null;
+      const root=roots[0];
+      // Do not let the route/container override a conflicting visible section.
+      const entry=contexts.find(item=>item.doc===doc);
+      if (entry?.headings.some(h=>!root.contains(h.element) &&
+          Object.entries(headingsBySection).some(([name,labels])=>name!==section && labels.includes(h.label)))) return null;
+      return root;
+    }
+    function academicText(node,max) {
+      if (!node || node.matches("a,label[for]") || node.querySelector("a,label[for]") ||
+          node.querySelectorAll("*").length>32 || [...node.querySelectorAll("*")].some(child=>!visible(child))) return null;
+      return text(node,max);
+    }
+    function academicContext(table,root) {
+      if (!root || !root.contains(table)) return null;
+      if (section==="marks") {
+        const panel=table.parentElement, heading=panel?.previousElementSibling;
+        if (panel?.tagName!=="DIV" || panel.parentElement!==root || heading?.tagName!=="H3" ||
+            heading.parentElement!==root || panel.querySelectorAll("table").length!==1) return null;
+        const title=academicText(heading,200);
+        const match=title && /^(.{1,160}?)\s*\(([A-Za-z0-9][A-Za-z0-9-]{1,31})\)$/u.exec(title);
+        if (!match || !/[0-9]/u.test(match[2]) || !clean(match[1])) return null;
+        return {Subject:clean(match[1]),"Course Code":match[2]};
+      }
+      const prefix=root.id.slice(0,-"_dvResult".length);
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/u.test(prefix)) return null;
+      const escaped=prefix.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      const match=new RegExp("^"+escaped+"_dlResult_Repeater1_([0-9]{1,2})$").exec(table.id);
+      const panel=table.parentElement, cell=panel?.parentElement, sticky=panel?.previousElementSibling;
+      if (!match || panel?.tagName!=="DIV" || cell?.tagName!=="TD" ||
+          cell.closest("table")?.id!==prefix+"_dlResult" || docIdCount(table.ownerDocument,prefix+"_dlResult")!==1 || sticky?.tagName!=="DIV" ||
+          sticky.id!==prefix+"_dlResult_div_sticky_"+match[1] || !visible(sticky) ||
+          panel.querySelectorAll("table").length!==1 || docIdCount(table.ownerDocument,table.id)!==1 ||
+          docIdCount(table.ownerDocument,sticky.id)!==1) return null;
+      const labels=[...sticky.children];
+      if (labels.length!==3 || labels.some(node=>node.tagName!=="SPAN") ||
+          [...sticky.childNodes].some(node=>node.nodeType===Node.TEXT_NODE && clean(node.textContent)) ||
+          key(academicText(labels[0],30)||"")!=="semester" ||
+          labels[1].id!==prefix+"_dlResult_lblSem_"+match[1] ||
+          docIdCount(table.ownerDocument,labels[1].id)!==1) return null;
+      const value=academicText(labels[1],2);
+      if (!/^(?:[1-9]|1[0-2])$/u.test(value||"")) return null;
+      return {Semester:value};
+    }
+    function docIdCount(doc,id) {
+      return [...doc.querySelectorAll("[id]")].filter(node=>node.id===id).length;
+    }
+    const provedProfileGroup = section === "profile" && profileIdentities.some(proof =>
+      proof.uid?.toUpperCase() === studentUid && proof.group);
+    if (!provedProfileGroup && !contexts.some(entry => entry.headings.some(heading => keys.includes(heading.label)) ||
+        academicRoot(entry.doc) || [...entry.doc.querySelectorAll("table")].some(table=>observedTimetableGrid(table,entry.headings)))) {
       return reject(document.querySelector('[aria-busy="true"]') ? "not_ready" : "wrong_section");
     }
 
@@ -541,9 +673,9 @@
         "Teacher":["teacher","faculty","teachername","facultyname"],"E-Code":["ecode","teachercode","facultycode","teacherecode"],
         "Group":["group","groupname","subgroup","batch"],"Class Type":["type","classtype","sessiontype"],"Semester":semester},
       marks: {"Subject":subject,"Course Code":codes,"Exam Name":["exam","examname","examtype","assessment","assessmentname",
-        "component","testname","assessmenttype","componentname","examcomponent","examination"],
+        "component","testname","assessmenttype","componentname","examcomponent","examination","examdescription"],
         "Exam ID":["examid","assessmentid","componentid","assessmentcode"],
-        "Marks Obtained":["obtained","marksobtained","obtainedmarks","score","marks","securedmarks","markssecured","obtainedscore","marksawarded"],
+        "Marks Obtained":["obtained","marksobtained","obtainedmarks","score","marks","securedmarks","markssecured","obtainedscore","marksawarded","marksobtd"],
         "Max Marks":["maxmarks","maximummarks","max","maximum","totalmarks","outof","maximumscore","maxscore"],"Semester":semester},
       result: {"Subject":subject,"Course Code":codes,"Grade":["grade","lettergrade"],"Grade Point":["gradepoint","gradepoints","gp"],
         "Credits":["credit","credits","coursecredits","creditvalue"],"Semester":semester},
@@ -587,7 +719,10 @@
       map.set(field, value);
     }
     if (section === "profile") for (const proof of profileIdentities) {
-      if (proof.uid?.toUpperCase() === studentUid) remember(profileFields,"Student Name",proof.name);
+      if (proof.uid?.toUpperCase() === studentUid) {
+        remember(profileFields,"Student Name",proof.name);
+        for (const [role,value] of proof.extra || []) remember(profileFields,role,value);
+      }
     }
     function profileRole(label) {
       const norm = key(label);
@@ -642,12 +777,12 @@
       if (carried.some(Boolean)) truncated = true;
       return rows;
     }
-    function rowHeader(row) {
+    function rowHeader(row, lifted={}) {
       const schema = shapes[section];
       const fields = Object.create(null);
       let duplicate = false, combined = false;
       for (let i=0;i<row.length;i++) {
-        const heading=text(row[i],72);
+        const heading=Object.keys(lifted).length ? academicText(row[i],72) : text(row[i],72);
         if (!heading) continue;
         const label=key(heading);
         const field = section === "attendance" && heading === "%" ? "Attendance %" :
@@ -661,7 +796,7 @@
       const recognized = {
         attendance: has("Subject") && (has("Attendance %") || has("Total") && (has("Present") || has("Absent"))),
         timetable: has("Subject") && has("Day") && (has("Time Slot") || has("Start Time") && has("End Time")),
-        marks: has("Subject") && has("Exam Name") && has("Marks Obtained") && has("Max Marks"),
+        marks: (has("Subject") || !!lifted.Subject) && has("Exam Name") && has("Marks Obtained") && has("Max Marks"),
         result: has("Subject") && (has("Grade") || has("Grade Point")),
         syllabus: has("Topic"),
         "date-sheet": has("Subject") && has("Exam Date"),
@@ -673,14 +808,15 @@
       if (!recognized) return null;
       return {fields,duplicate,combined};
     }
-    function encodeTable(rows) {
+    function encodeTable(rows,lifted={}) {
       let at=-1, head=null;
       for (let i=0;i<Math.min(12,rows.length);i++) {
-        head=rowHeader(rows[i]); if (head) { at=i; break; }
+        head=rowHeader(rows[i],lifted); if (head) { at=i; break; }
       }
       if (at<0) return;
       if (head.duplicate) throw new Error("ambiguous grid");
       const headers=Object.keys(head.fields);
+      for (const field of Object.keys(lifted)) if (!headers.includes(field)) headers.push(field);
       if (head.combined && !headers.includes("Course Code")) headers.push("Course Code");
       if (headers.length === 1) {
         const fixedOptional = {syllabus:"Details",notices:"Details",messages:"Message","hostel-mess":"Details"};
@@ -689,10 +825,16 @@
       const cleanRows=[];
       const first = headers.find(h=>["Subject","Fee Type","Receipt No","Leave Type","Notice Title","Topic","Hostel"].includes(h));
       for (const row of rows.slice(at+1,at+201)) {
-        if (rowHeader(row)) continue;
+        if (rowHeader(row,lifted)) continue;
         const values = Object.create(null);
         for (const column of headers) values[column] =
-          head.fields[column] === undefined ? "" : text(row[head.fields[column]],160);
+          head.fields[column] === undefined ? "" : Object.keys(lifted).length ? academicText(row[head.fields[column]],160) : text(row[head.fields[column]],160);
+        let conflict=false;
+        for (const [field,value] of Object.entries(lifted)) {
+          if (head.fields[field]!==undefined && values[field]!==value) conflict=true;
+          else values[field]=value;
+        }
+        if (conflict) { rejectedRows++; continue; }
         let name=values[first];
         if (name && /^(?:total|overall|grand\s+total|no\s+(?:data|records(?:\s+found)?)|loading)[. ]*$/iu.test(name)) continue;
         if (name && head.combined) {
@@ -717,12 +859,125 @@
       }
       if (rows.length > at+201) truncated=true;
       if (cleanRows.length) {
-        if (tables.length >= 4) truncated=true;
+        // Same-schema owned panels share the existing bounded table wire. This
+        // avoids losing the fifth subject/semester solely due to panel count.
+        const merged=Object.keys(lifted).length && tables.find(item=>JSON.stringify(item.headers)===JSON.stringify(headers));
+        if (merged) {
+          const remaining=200-merged.rows.length;
+          if (cleanRows.length>remaining) truncated=true;
+          merged.rows.push(...cleanRows.slice(0,Math.max(0,remaining)));
+        } else if (tables.length >= 4) truncated=true;
         else tables.push({headers,rows:cleanRows});
       }
     }
+    // CUIMS' observed timetable is a weekday-column matrix, not the flat
+    // Subject/Day/Time table supported above. Scope this adapter to its exact
+    // read-only route and observed table IDs. Only explicit visible course
+    // mappings and slots are emitted; unfamiliar cells are never course names.
+    function encodeTimetableMatrix(table, doc, headings) {
+      if (section !== "timetable" || doc !== document ||
+          !["ContentPlaceHolder1_gvMyTimeTable","grdMain"].includes(table.id)) return false;
+      if (location.search || location.hash || /[%\\]/u.test(location.pathname) || location.pathname.includes("//")) return true;
+      const parts=location.pathname.toLowerCase().split("/").filter(Boolean);
+      if (parts.pop()!=="frmmytimetable.aspx" || parts.length>4 ||
+          parts.some(part=>!["student","students","basicstudent","portal","academics","academic","studentservices","services"].includes(part))) return true;
+      const matrices=[...doc.querySelectorAll("table")].filter(node=>
+        ["ContentPlaceHolder1_gvMyTimeTable","grdMain"].includes(node.id) && visible(node) && inSection(node,headings));
+      if (matrices.length!==1) throw new Error("ambiguous timetable");
+      function plainCell(cell,max) {
+        if (!cell || cell.colSpan!==1 || cell.rowSpan!==1 || cell.querySelector("a,button,label,input,select,textarea,table")) return null;
+        const descendants=[cell,...cell.querySelectorAll("*")];
+        if (descendants.length>64 || descendants.some(node=>!visible(node) ||
+            node.hasAttribute("contenteditable") || [...node.attributes].some(attr=>/^on/i.test(attr.name)))) return null;
+        return text(cell,max);
+      }
+      const codePattern=/^(?=[A-Z0-9-]*[0-9])[A-Z0-9][A-Z0-9-]{1,31}$/u;
+      const names=new Map();
+      const mappingTables=[...doc.querySelectorAll("table")].filter(node=>
+        ["ContentPlaceHolder1_gvMyTimeTableDetails","ContentPlaceHolder1_grdCourseDetail"].includes(node.id) && visible(node));
+      if (mappingTables.length>1) throw new Error("ambiguous course mapping");
+      for (const mapping of mappingTables) {
+        if (mapping.querySelector("table") || mapping.rows.length>201) { truncated=true; return true; }
+        for (const row of mapping.rows) {
+          if (!visible(row)) continue;
+          if (row.cells.length<2 || row.cells.length>12) { truncated=true; continue; }
+          const code=plainCell(row.cells[0],32)?.toUpperCase();
+          const title=plainCell(row.cells[1],120);
+          if (["coursecode","subjectcode"].includes(key(code||"")) &&
+              ["title","coursetitle","coursename","subjectname","subjecttitle"].includes(key(title||""))) continue;
+          if (!code || !codePattern.test(code) || !title || title.length<3 ||
+              !/[\p{L}]/u.test(title) || /[<>]/u.test(title)) { truncated=true; continue; }
+          if (names.has(code) && names.get(code)!==title) throw new Error("conflicting course title");
+          names.set(code,title);
+        }
+      }
+      const weekdays=new Map([["mon","Monday"],["monday","Monday"],["tue","Tuesday"],["tuesday","Tuesday"],
+        ["wed","Wednesday"],["wednesday","Wednesday"],["thu","Thursday"],["thursday","Thursday"],
+        ["fri","Friday"],["friday","Friday"],["sat","Saturday"],["saturday","Saturday"],["sun","Sunday"],["sunday","Sunday"]]);
+      const rows=[...table.rows];
+      if (rows.length>201) { truncated=true; return true; }
+      let header=-1, days=[];
+      for (let i=0;i<Math.min(rows.length,12);i++) {
+        if (!visible(rows[i])) continue;
+        const cells=[...rows[i].cells].map(cell=>plainCell(cell,32));
+        if (!cells.slice(1).some(value=>value && weekdays.has(value.toLowerCase()))) continue;
+        if (header!==-1 || cells.length<3 || cells.length>8 || cells[0]===null ||
+            !["","time","timing","timeslot"].includes(key(cells[0])) ||
+            cells.slice(1).some(value=>!value || !weekdays.has(value.toLowerCase()))) throw new Error("ambiguous timetable header");
+        days=cells.slice(1).map(value=>weekdays.get(value.toLowerCase()));
+        if (new Set(days).size!==days.length) throw new Error("duplicate weekday");
+        header=i;
+        break;
+      }
+      if (header===-1) return true;
+      // A trailing AM/PM in the observed range is a shared range qualifier,
+      // never a reason to infer a noon crossing. Reject ambiguous crossings.
+      function range(raw) {
+        const match=/^(\d{1,2}:\d{2})\s*(AM|PM)?\s*(?:-|–|—|to)\s*(\d{1,2}:\d{2})\s*(AM|PM)?$/iu.exec(raw||"");
+        if (!match || match[2] && !match[4]) return null;
+        const first=(match[2]||match[4]||"").toUpperCase(), last=(match[4]||"").toUpperCase();
+        function minutes(value,qualifier) {
+          let [h,m]=value.split(":").map(Number);
+          if (m>59 || qualifier && (h<1 || h>12) || !qualifier && (h>24 || h===24 && m!==0)) return null;
+          if (qualifier) h=h%12+(qualifier==="PM"?12:0);
+          return h*60+m;
+        }
+        const start=minutes(match[1],first),end=minutes(match[3],last);
+        if (start===null || end===null || start>=end) return null;
+        return [match[1]+(first?" "+first:""),match[3]+(last?" "+last:"")];
+      }
+      const headers=["Subject","Course Code","Day","Start Time","End Time","Class Type","Group","Teacher","E-Code","Room"];
+      const cleanRows=[];
+      for (const row of rows.slice(header+1)) {
+        if (!visible(row)) continue;
+        if (row.cells.length!==days.length+1) { rejectedRows++; truncated=true; continue; }
+        const times=range(plainCell(row.cells[0],64));
+        if (!times) { rejectedRows++; truncated=true; continue; }
+        for (let j=0;j<days.length;j++) {
+          const raw=plainCell(row.cells[j+1],240);
+          if (raw!==null && /^(?:|-|break|lunch|recess)$/iu.test(raw)) continue;
+          // Exact visible CUIMS notation: CODE:P :: GP-A: By Name(E1234) at Room.
+          // No default lecture, teacher, group, room or title is invented.
+          const slot=raw && /^([A-Z0-9][A-Z0-9-]{1,31}):\s*([LPT])(?:\s*::\s*([^:()<>]{1,32}):)?(?:\s+By\s+([^()<>]{1,120})\s*\(([A-Z0-9-]{1,24})\))?(?:\s+at\s+([^<>]{1,80}))?$/iu.exec(raw);
+          const code=slot?.[1].toUpperCase();
+          if (!slot || !codePattern.test(code) || !names.has(code)) { rejectedRows++; truncated=true; continue; }
+          const type={L:"Lecture",P:"Practical",T:"Tutorial"}[slot[2].toUpperCase()];
+          const values=[names.get(code),code,days[j],...times,type,...[slot[3],slot[4],slot[5],slot[6]].map(value=>value?clean(value):"")];
+          const cost=utf8.encode(JSON.stringify(values)).length+1;
+          if (cleanRows.length>=200 || cost>encodedBudget) { truncated=true; continue; }
+          encodedBudget-=cost;
+          cleanRows.push(values);
+        }
+      }
+      if (cleanRows.length) {
+        if (tables.length>=4) truncated=true;
+        else tables.push({headers,rows:cleanRows});
+      }
+      return true;
+    }
     for (const {doc,headings} of contexts) {
-      if (doc.querySelector('[aria-busy="true"]') && headings.some(h=>keys.includes(h.label))) return reject("not_ready");
+      if (doc.querySelector('[aria-busy="true"]') && (headings.some(h=>keys.includes(h.label)) || academicRoot(doc) ||
+          [...doc.querySelectorAll("table")].some(table=>observedTimetableGrid(table,headings)))) return reject("not_ready");
       if (["result","marks","timetable"].includes(section)) {
         const items=doc.querySelectorAll("select");
         if (items.length>64) return reject("capture_limit");
@@ -733,10 +988,32 @@
           if (match && Number(match[1])>=1 && Number(match[1])<=12) semesters.add(String(Number(match[1])));
         }
       }
+      const root=academicRoot(doc);
+      if (section==="result" && root) {
+        const prefix=root.id.slice(0,-"_dvResult".length);
+        const groups=[...root.querySelectorAll("div[id]")].filter(node=>node.id===prefix+"_divCGPA");
+        if (groups.length>1) return reject("ambiguous_section");
+        if (groups.length===1) {
+          const group=groups[0], children=[...group.children];
+          if (children.length===2 && children[0].tagName==="LABEL" && children[1].tagName==="SPAN" &&
+              ![...group.childNodes].some(node=>node.nodeType===Node.TEXT_NODE && clean(node.textContent)) &&
+              !children[0].hasAttribute("for") && key(academicText(children[0],60)||"")==="cgpa" &&
+              children[1].id===prefix+"_lblCGPA" && docIdCount(doc,children[1].id)===1) {
+            const value=academicText(children[1],6);
+            if (/^(?:10|[0-9])(?:\.[0-9]{1,4})?$/u.test(value||"") && Number(value)<=10) cgpas.add(value);
+          }
+        }
+      }
       const nodes=doc.querySelectorAll("table");
       if (nodes.length>40) return reject("capture_limit");
       for (const table of nodes) {
-        if (!visible(table) || !inSection(table,headings) || table.querySelector("table")) continue;
+        if (table.querySelector("table")) continue;
+        // A known but collapsed/unsupported academic panel is incomplete, not
+        // an empty successful section. Do not inspect its hidden record values.
+        if (!visible(table)) { if (root?.contains(table)) truncated=true; continue; }
+        const lifted=academicContext(table,root);
+        if (root?.contains(table) && !lifted) { truncated=true; continue; }
+        if (!lifted && !inSection(table,headings)) continue;
         const rows=grid(table);
         if (!rows) { truncated=true; continue; }
         if (section === "profile") {
@@ -752,7 +1029,7 @@
                 profileGroup([[roles[i],values[i+1]]]);
             }
           }
-        } else encodeTable(rows);
+        } else if (!encodeTimetableMatrix(table,doc,headings)) encodeTable(rows,lifted || {});
       }
       const labels=doc.querySelectorAll("dt,p,span,strong");
       if (labels.length>1500) return reject("capture_limit");

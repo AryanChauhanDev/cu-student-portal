@@ -118,6 +118,9 @@ public class PostLoginSyncHandoffTest {
             },"user gesture opens the real official pane");
             portal=(WebView)field(activity,"portal").get(activity);
             shadow=shadowOf(portal);
+            Object sectionController=field(activity,"portalSections").get(activity);
+            assertNotNull("packaged capture script must load before automatic sign-in probing can arm",
+                    field(sectionController,"asset").get(sectionController));
             assertEquals(OriginPolicy.STUDENTS_ENTRY,portal.getUrl());
         }
         boolean callbackQueued() {
@@ -405,22 +408,21 @@ public class PostLoginSyncHandoffTest {
     @Test public void profilePageWithoutUidStopsWithoutASecondProfileAttempt() throws Exception {
         try(Scenario s=new Scenario()) {
             s.openObservedProfile();
-            for(int i=0;i<5;i++) {
+            // Continue beyond the old 2.35s cutoff, then leave the last
+            // callback unanswered: the independent 15s watchdog must stop it.
+            for(int i=0;i<8;i++) {
                 if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
                 s.reply(MISSING);
             }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
             s.noMoreReadsOrWrites(PROFILE);
         }
     }
     @Test public void profileSignInNeverBootstrapsAgainOrCapturesAcademics() throws Exception {
         try(Scenario s=new Scenario()) {
             s.openObservedProfile(); s.reply(SIGN_IN);
-            for(int i=0;i<3;i++) {
-                assertArrayEquals("sign-in may only poll identity, never routes or academics",
-                    new String[]{"identity","null"},s.take());
-                s.reply(SIGN_IN);
-                assertEquals(PROFILE,s.portal.getUrl());assertTrue(academicFiles(s.dir).isEmpty());
-            }
+            assertEquals(android.view.View.GONE,((android.view.View)field(s.activity,"syncCover").get(s.activity)).getVisibility());
+            s.noMoreReadsOrWrites(PROFILE);
         }
     }
     @Test public void profileConflictingIdentityCannotStageOrSave() throws Exception {
@@ -516,17 +518,22 @@ public class PostLoginSyncHandoffTest {
     @Test public void missingUidOnFinalProfileNeverSavesProvisionalSections() throws Exception {
         try(Scenario s=new Scenario()) {
             s.freshReturnedProfileReady();
-            for(int i=0;i<5;i++) {
+            // Continue beyond the old 2.35s cutoff, then leave the last
+            // callback unanswered: the independent 15s watchdog must stop it.
+            for(int i=0;i<8;i++) {
                 if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
                 s.reply(MISSING);
             }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
             s.noMoreReadsOrWrites(PROFILE);
         }
     }
     @Test public void unexpectedFinalProfileCommitCannotPromotePendingRows() throws Exception {
         try(Scenario s=new Scenario()) {
             s.stagedSectionsAwaitProfileReturn();String unexpected=ORIGIN+"/Student/Other.aspx";
-            commit(s.portal,unexpected);s.noMoreReadsOrWrites(unexpected);
+            commit(s.portal,unexpected);
+            assertArrayEquals("only a presentation check may follow an unexpected page",new String[]{"identity","null"},s.take());
+            s.reply(wire("identity"));s.noMoreReadsOrWrites(unexpected);
         }
     }
     @Test public void lockDuringFinalProfileIdentityDiscardsProvisionalRows() throws Exception {
@@ -551,7 +558,9 @@ public class PostLoginSyncHandoffTest {
     @Test public void staleAcademicCaptureAfterUnexpectedNavigationCannotSave() throws Exception {
         try(Scenario s=new Scenario()) {
             s.reachFirstUidlessSection();String changed=ORIGIN+"/Student/Other.aspx";
-            commit(s.portal,changed);s.reply(wire("staged-attendance"));s.noMoreReadsOrWrites(changed);
+            commit(s.portal,changed);s.reply(wire("staged-attendance"));
+            assertArrayEquals("unexpected navigation must not resume academic reads",new String[]{"identity","null"},s.take());
+            s.reply(wire("identity"));s.noMoreReadsOrWrites(changed);
         }
     }
 
@@ -632,6 +641,123 @@ public class PostLoginSyncHandoffTest {
             s.c.windowFocusChanged(true);waitFor(s.activity,"Unlock saved academics");
             assertNull(field(s.activity,"portal").get(s.activity));
             saveSyntheticDatabaseReceipt("unavailable-attendance-partial",s.dir);
+        }
+    }
+
+    private static void assertCover(Scenario s, boolean shown) throws Exception {
+        android.view.View cover=(android.view.View)field(s.activity,"syncCover").get(s.activity);
+        assertEquals(shown ? android.view.View.VISIBLE : android.view.View.GONE,cover.getVisibility());
+        assertEquals(shown ? android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO,s.portal.getImportantForAccessibility());
+    }
+    @Test public void officialSignInIsVisibleAndNonAuthNavigationIsCoveredBeforeCommit() throws Exception {
+        try(Scenario s=new Scenario()) {
+            commit(s.portal,OriginPolicy.STUDENTS_ENTRY);
+            assertArrayEquals(new String[]{"identity","null"},s.take());s.reply(SIGN_IN);
+            assertCover(s,false);
+            s.portal.getWebViewClient().onPageStarted(s.portal,DASH,null);
+            assertCover(s,true);
+            assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void unexpectedUnknownPathAuthRedirectIsRevealedWithoutRestartingSync() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.beginProfileBoundCollection();
+            String changed=ORIGIN+"/session/renew.aspx";
+            commit(s.portal,changed);assertCover(s,true);
+            assertArrayEquals(new String[]{"identity","null"},s.take());s.reply(SIGN_IN);
+            assertCover(s,false);s.noMoreReadsOrWrites(changed);
+        }
+    }
+    @Test public void sameUrlAuthClassifierRestoresOfficialSignInUnderCover() throws Exception {
+        try(Scenario s=new Scenario()) {
+            commit(s.portal,DASH);assertCover(s,true);
+            assertArrayEquals(new String[]{"identity","null"},s.take());s.reply(SIGN_IN);
+            assertCover(s,false);
+            assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void delayedInitialProfileIdentityBeyondOldCutoffStartsVerifiedCapture() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();
+            for(int i=0;i<10;i++) {
+                if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
+                s.reply(MISSING);
+                assertTrue(academicFiles(s.dir).isEmpty());assertCover(s,true);
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"capture","profile"},s.take());
+            assertEquals(PROFILE,s.portal.getUrl());assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void initialProfileCallbackAfterDeadlineCannotStartCapture() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();settle(16000);
+            s.reply(wire("bootstrap-profile-identity"));s.noMoreReadsOrWrites(PROFILE);
+            assertCover(s,true);
+            assertEquals(android.view.View.GONE,((android.view.View)field(s.activity,"syncSpinner").get(s.activity)).getVisibility());
+        }
+    }
+    @Test public void initialProfileGrantRevocationRejectsPendingIdentityCallback() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.openObservedProfile();
+            PortalPaneLease grant=(PortalPaneLease)field(s.activity,"portalPermit").get(s.activity);
+            grant.revoke();s.reply(wire("bootstrap-profile-identity"));settle(1000);
+            assertFalse(s.callbackQueued());assertTrue(academicFiles(s.dir).isEmpty());
+        }
+    }
+    @Test public void delayedReturnedProfileAndFinalConfirmStillRequireFreshIdentity() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();
+            for(int i=0;i<8;i++) {
+                if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
+                s.reply(MISSING);assertTrue(academicFiles(s.dir).isEmpty());
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            for(int i=0;i<8;i++) {
+                if(i>0) assertArrayEquals(new String[]{"identity","null"},s.take());
+                s.reply(MISSING);assertTrue(academicFiles(s.dir).isEmpty());
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            s.reply(wire("bootstrap-profile-identity"));settle(1000);
+            if(ShadowAlertDialog.getLatestAlertDialog()!=null) ShadowAlertDialog.getLatestAlertDialog().dismiss();
+            s.c.windowFocusChanged(true);waitFor(s.activity,"Unlock saved academics");
+            assertNull(field(s.activity,"portal").get(s.activity));assertEquals(1,academicFiles(s.dir).size());
+        }
+    }
+    @Test public void returnedProfileCallbackAfterDeadlineCannotPromoteOrSave() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();settle(16000);
+            s.reply(wire("bootstrap-profile-identity"));s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void finalSaveIdentityCallbackAfterDeadlineCannotConsumePermit() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();s.reply(wire("bootstrap-profile-identity"));
+            assertArrayEquals(new String[]{"identity","null"},s.take());settle(16000);
+            s.reply(wire("bootstrap-profile-identity"));s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void finalProfileSignInRestoresOfficialPageAndDiscardsPendingData() throws Exception {
+        try(Scenario s=new Scenario()) {
+            s.freshReturnedProfileReady();s.reply(SIGN_IN);assertCover(s,false);
+            s.noMoreReadsOrWrites(PROFILE);
+        }
+    }
+    @Test public void sameUrlSignInWatchLastsPastTwoMinutesWithinForegroundLease() throws Exception {
+        try(Scenario s=new Scenario()) {
+            commit(s.portal,OriginPolicy.STUDENTS_ENTRY);
+            for(int i=0;i<52;i++) {
+                assertArrayEquals(new String[]{"identity","null"},s.take());s.reply(SIGN_IN);
+                assertCover(s,false);assertTrue(academicFiles(s.dir).isEmpty());
+            }
+            assertArrayEquals(new String[]{"identity","null"},s.take());
+            s.reply(wire("identity"));
+            assertArrayEquals(new String[]{"capture","profile"},s.take());
+            assertCover(s,true);
         }
     }
 }

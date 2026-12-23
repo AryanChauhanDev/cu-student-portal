@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// Genuine Android WebView only. Must be run in the isolated namespace wrapper.
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync, spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {scenario, ORIGIN, PROFILE, routes} from './fixtures.mjs';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const [repo,out,apk]=process.argv.slice(2).map(x=>path.resolve(x));
+if (!repo||!out||!apk || process.env.CU_WEBVIEW_ISOLATED!=='1') throw Error('Use run-isolated.sh, never a connected personal device');
+const interfaces=JSON.parse(execFileSync('ip',['-json','link'],{encoding:'utf8'}));
+if(interfaces.length!==1 || interfaces[0].ifname!=='lo') throw Error('Network namespace is not loopback-only');
+const pkg=fs.readFileSync(out+'/package.txt','utf8').trim();
+if(!/^com\.aryan\.custudentportal\.rustpreview(\.[a-z]+)?$/.test(pkg))throw Error('Unexpected package');
+const adbArgs=['-s','emulator-5580'];
+function adb(args,binary=false){return execFileSync('adb',[...adbArgs,...args],{encoding:binary?undefined:'utf8',timeout:15000,maxBuffer:20*1024*1024});}
+const prop=name=>adb(['shell','getprop',name]).trim();
+if(prop('ro.kernel.qemu')!=='1' || prop('ro.build.type')!=='user' || prop('ro.build.tags').includes('test-keys') || !prop('ro.build.tags').includes('release-keys'))throw Error('Requires stock Google Play user/release-keys emulator; do not spoof properties');
+const image={type:prop('ro.build.type'),tags:prop('ro.build.tags'),fingerprint:prop('ro.build.fingerprint'),api:prop('ro.build.version.sdk'),webview:adb(['shell','dumpsys','webviewupdate'])};
+if(Number(image.api)<33)throw Error('This lab targets Android API 34+');
+const hash=()=>createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
+const beforeHash=hash();
+adb(['install',apk]); adb(['install',out+'/instrumentation/fixture-runner.apk']);
+let clients=[];
+class CDP {
+  constructor(ws){this.ws=ws;this.next=0;this.waiters=new Map();this.onEvent=()=>{};
+    ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=this.waiters.get(m.id);if(p){this.waiters.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}}else this.onEvent(m);};
+    ws.onclose=()=>{for(const p of this.waiters.values()){clearTimeout(p.timer);p.reject(Error('WebView target closed'));}this.waiters.clear();};}
+  static async open(url){const ws=new WebSocket(url);await new Promise((yes,no)=>{ws.onopen=yes;ws.onerror=no});const c=new CDP(ws);clients.push(c);return c;}
+  send(method,params={},sessionId){const id=++this.next;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.waiters.delete(id);reject(Error('CDP timeout '+method));},10000);this.waiters.set(id,{resolve,reject,timer});this.ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+  async eval(expression){const r=await this.send('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error('Browser evaluation failed');return r.result?.value;}
+  close(){this.ws.close();}
+}
+async function until(label,fn,ms=30000){const end=Date.now()+ms;let last;while(Date.now()<end){try{const v=await fn();if(v)return v}catch(e){last=e.message}await sleep(150);}throw Error(label+' timed out'+(last?': '+last:''));}
+let port;
+async function targets(){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1500)});return r.json();}
+function dbFiles(){return adb(['shell','run-as',pkg,'ls','no_backup']).trim().split(/\s+/).filter(n=>/^cuims-[A-Za-z0-9_-]+\.sqlite$/.test(n));}
+async function tap(c,selector){const p=await c.eval(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);if(!p)throw Error('Missing UI control '+selector);await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+function nativeText(){// Fresh emulator contains only synthetic pages; do not use this on a user device.
+  adb(['shell','uiautomator','dump','/data/local/tmp/cuims-fixture-window.xml']);return adb(['exec-out','cat','/data/local/tmp/cuims-fixture-window.xml']);}
+function copyDb(dir){const files=dbFiles();if(files.length!==1)throw Error('Expected exactly one synthetic academic database');fs.mkdirSync(dir,{recursive:true});const name=files[0];
+  for(const suffix of ['', '-wal','-shm']){try{fs.writeFileSync(dir+'/observed.sqlite'+suffix,adb(['exec-out','run-as',pkg,'cat','no_backup/'+name+suffix],true));}catch(e){if(!suffix)throw e;}}
+  return JSON.parse(execFileSync('python3',[path.join(path.dirname(new URL(import.meta.url).pathname),'verify-synthetic-db.py'),dir+'/observed.sqlite'],{encoding:'utf8'}));}
+const results=[];
+for(let round=1;round<=2;round++)for(const name of ['bootstrap','delayed-profile','same-document','wrong-final-uid','missing-profile-uid']){
+  const f=scenario(name,repo);const dir=`${out}/round-${round}/${name}`;fs.mkdirSync(dir,{recursive:true});
+  const log=fs.openSync(dir+'/instrumentation.log','w');
+  adb(['shell','am','force-stop',pkg]);adb(['shell','pm','clear',pkg]);
+  const inst=spawn('adb',[...adbArgs,'shell','am','instrument','-w','org.cuportal.fixtureqa/.FixtureInstrumentation'],{stdio:['ignore',log,log]});
+  let fatal=null; const unexpected=[]; let portal,local,browser,remote,servedProfileFinal=false;
+  try{
+    const pid=await until('Activity process',async()=>{const p=adb(['shell','pidof',pkg]).trim();return /^\d+$/.test(p)&&p;});
+    port=adb(['forward','tcp:0','localabstract:webview_devtools_remote_'+pid]).trim();
+    const initial=await until('local WebView',async()=>{return (await targets()).find(t=>t.url?.startsWith('https://cu-preview.invalid/'));});
+    local=await CDP.open(initial.webSocketDebuggerUrl);
+    await until('genuine device admission / Login with CUIMS',()=>local.eval(`document.body.innerText.includes('Login with CUIMS')`));
+    if(dbFiles().length)throw Error('Fresh install has academic data');
+    const oldIds=new Set((await targets()).map(t=>t.id));
+    const version=await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    if(!version.webSocketDebuggerUrl)throw Error('BLOCKED: WebView lacks browser-level DevTools endpoint');
+    browser=await CDP.open(version.webSocketDebuggerUrl);
+    const sessions=new Map();
+    function child(id){return {send:(method,params={})=>browser.send(method,params,id),eval:async expression=>{
+      const r=await browser.send('Runtime.evaluate',{expression,returnByValue:true},id);
+      if(r.exceptionDetails)throw Error('Browser evaluation failed');return r.result?.value;
+    }};}
+    browser.onEvent=m=>{
+      (async()=>{
+        if(m.method==='Target.attachedToTarget'){
+          const {sessionId,targetInfo}=m.params;const c=child(sessionId);sessions.set(sessionId,c);
+          if(targetInfo.type==='page'&&!oldIds.has(targetInfo.targetId)){
+            if(remote)throw Error('Unexpected second new page target');
+            remote={id:targetInfo.targetId};portal=c;
+            // Pause-at-creation avoids a network-error race: the real app
+            // closes its portal on an initial failed request. Install the
+            // synthetic transport before allowing the real navigation to run.
+            await c.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+          }
+          await c.send('Runtime.runIfWaitingForDebugger');
+        }else if(m.method==='Fetch.requestPaused'){
+          const c=sessions.get(m.sessionId);if(!c)throw Error('Unknown fixture CDP session');
+          const p=m.params;const answer=f.response(p.request.url,p.request.method);
+          if(!answer){unexpected.push(p.request.url);await c.send('Fetch.failRequest',{requestId:p.requestId,errorReason:'BlockedByClient'});return;}
+          if(answer.final){if(dbFiles().length)throw Error('Academic rows written before fresh final Profile proof');servedProfileFinal=true;}
+          await c.send('Fetch.fulfillRequest',{requestId:p.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'},{name:'Cache-Control',value:'no-store'}],body:Buffer.from(answer.body).toString('base64')});
+        }
+      })().catch(e=>{fatal=e;});
+    };
+    await browser.send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true});
+    await tap(local,'a[href*="portal/students"]');
+    await until('official WebView auto-attached before first navigation',async()=>{if(fatal)throw fatal;return portal;});
+    await until('synthetic sign-in document',()=>portal.eval(`!!document.getElementById('fixture-login')`));
+    await sleep(2500);if(dbFiles().length||f.profileGets)throw Error('Started capture while sign-in controls were present');
+    await tap(portal,'#fixture-login'); // last user action; no Sync now / Profile tap.
+    if(f.expectedSave){
+      await until('automatic save and return to the app',async()=>{
+        if(fatal)throw fatal;
+        const list=await targets();
+        const closed=!list.some(t=>t.id===remote.id);
+        return closed&&await local.eval(`document.body.innerText.includes('Unlock saved academics')`);
+      },100000);
+      if(fatal)throw fatal;
+      if(!servedProfileFinal)throw Error('No final Profile proof');
+      for(const key of Object.keys(routes))if(!f.visited.includes(key))throw Error('Section not visited '+key);
+      const db=copyDb(dir);results.push({round,name,result:'pass',automaticReturn:true,profileGets:f.profileGets,visited:f.visited,db});
+    }else{
+      await until('negative terminal message',async()=>{if(fatal)throw fatal;return f.profileGets>0&&/Nothing was saved/.test(nativeText())&&/could not|did not|conflicting/i.test(nativeText());},100000);
+      const count=f.visited.length;await sleep(12000);
+      if(fatal)throw fatal;
+      if(dbFiles().length)throw Error('Negative case wrote academic data');
+      if(f.visited.length!==count)throw Error('Negative case continued navigating');
+      if(name==='wrong-final-uid'&&!servedProfileFinal)throw Error('Wrong-account negative did not reach final proof');
+      results.push({round,name,result:'pass',saved:false,stopped:true,profileGets:f.profileGets,visited:f.visited});
+    }
+    if(unexpected.length)throw Error('Unexpected request(s): '+JSON.stringify(unexpected));
+    fs.writeFileSync(dir+'/receipt.json',JSON.stringify(results.at(-1),null,2));
+  }catch(e){fs.writeFileSync(dir+'/failure.json',JSON.stringify({error:e.message,fatal:fatal?.message,visited:f.visited,unexpected},null,2));throw e;}
+  finally{for(const c of clients)c.close();clients=[];adb(['shell','am','force-stop',pkg]);inst.kill();fs.closeSync(log);if(port)adb(['forward','--remove','tcp:'+port]);}
+}
+if(hash()!==beforeHash)throw Error('Application APK changed');
+fs.writeFileSync(out+'/webview-receipt.json',JSON.stringify({classification:'genuine Android WebView; synthetic local documents only',liveCuims:false,physicalPhone:false,apkSha256:beforeHash,image,results},null,2));
+console.log(JSON.stringify({scenarios:results.length,genuineWebView:true,liveCuims:false,physicalPhone:false,apkSha256:beforeHash}));

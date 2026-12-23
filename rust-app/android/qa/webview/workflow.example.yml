@@ -1,0 +1,79 @@
+# PRIVATE DRAFT ONLY: not in .github/workflows and not dispatched.
+# Root/user must approve publication and one CI invocation first.
+name: CU synthetic real WebView lab
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact reviewed 40-hex candidate commit (not a branch name)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: cu-synthetic-webview
+  cancel-in-progress: false
+jobs:
+  webview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out reviewed lab code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: lab
+      - name: Validate exact candidate
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: '[[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - name: Check out candidate without credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+          path: candidate
+      - name: Prepare official toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm || { echo 'No KVM; do not silently fall back'; exit 2; }
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y acl
+          # Existing SDK licenses must already be accepted by an authorized owner.
+          # Do not auto-accept legal terms in this draft workflow.
+          timeout 600 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platform-tools' 'emulator' 'platforms;android-36' 'build-tools;36.0.0' \
+            'ndk;27.2.12479018' 'system-images;android-34;google_apis_playstore;x86_64' </dev/null
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          mkdir -p "$RUNNER_TEMP/gradle-pinned"
+          curl --fail --location --proto '=https' https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle-pinned/gradle.zip"
+          curl --fail --location --proto '=https' https://services.gradle.org/distributions/gradle-8.9-bin.zip.sha256 -o "$RUNNER_TEMP/gradle-pinned/gradle.sha256"
+          cd "$RUNNER_TEMP/gradle-pinned"
+          printf '%s  gradle.zip\n' "$(cat gradle.sha256)" | sha256sum -c -
+          unzip -q gradle.zip
+          echo "$RUNNER_TEMP/gradle-pinned/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Build the exact unmodified app and separate runner
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          export CU_WEBKIT_OUT="$RUNNER_TEMP/cu-app-build"
+          bash candidate/rust-app/android/build-webkit-preview.sh
+          export CU_TEST_APK="$CU_WEBKIT_OUT/cu-portal-rust-webkit-preview.apk"
+          export CU_TEST_KEYSTORE="$CU_WEBKIT_OUT/sdk-only/preview-debug.keystore"
+          export CU_WEBVIEW_LAB_OUT="$RUNNER_TEMP/cu-webview-lab"
+          bash lab/rust-app/android/qa/webview/build-instrumentation.sh
+          echo "CU_TEST_APK=$CU_TEST_APK" >> "$GITHUB_ENV"
+          echo "CU_WEBVIEW_LAB_OUT=$CU_WEBVIEW_LAB_OUT" >> "$GITHUB_ENV"
+          echo "CU_TEST_REPO=$GITHUB_WORKSPACE/candidate" >> "$GITHUB_ENV"
+      - name: Two real WebView rounds, synthetic documents, no egress
+        run: bash lab/rust-app/android/qa/webview/run-isolated.sh
+      - name: Show receipt (no release or artifact upload)
+        run: cat "$CU_WEBVIEW_LAB_OUT/webview-receipt.json"

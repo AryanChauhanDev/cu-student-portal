@@ -70,6 +70,39 @@ public class ActivityLifecycleTest {
             assertTrue(receipt instanceof String && ((String)receipt).contains("saved"));
         } finally {nativeCall("nativeEndAttendanceSession",new Class<?>[]{long.class},id);}
     }
+    @Test public void packagedCaptureScriptsFitBoundAndLoadVerbatim() throws Exception {
+        ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).create();
+        try {
+            MainActivity a=c.get();
+            Method loader=MainActivity.class.getDeclaredMethod("readCaptureScript",String.class);
+            loader.setAccessible(true);
+            Field limit=MainActivity.class.getDeclaredField("MAX_SCRIPT_BYTES");limit.setAccessible(true);
+            for(String name : new String[]{"cuims_attendance_capture.js","cuims_visible_section.js"}) {
+                byte[] packaged;
+                try(java.io.InputStream in=a.getAssets().open(name);
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()) {
+                    byte[] chunk=new byte[4096];
+                    for(int n;(n=in.read(chunk))!=-1;) out.write(chunk,0,n);
+                    packaged=out.toByteArray();
+                }
+                String loaded=(String)loader.invoke(a,name);
+                assertNotNull("Packaged "+name+" ("+packaged.length+" bytes) must load inside the native APK-asset budget",loaded);
+                assertTrue("fixed packaged asset must remain bounded",packaged.length<=limit.getInt(null));
+                assertEquals(new String(packaged,java.nio.charset.StandardCharsets.UTF_8),loaded);
+            }
+            assertNull("missing packaged asset must not produce a synthetic script",loader.invoke(a,"missing-capture-script.js"));
+            Method bounded=MainActivity.class.getDeclaredMethod("readPackagedCapture",java.io.InputStream.class);
+            bounded.setAccessible(true);
+            byte[] atLimit=new byte[limit.getInt(null)];java.util.Arrays.fill(atLimit,(byte)'x');
+            assertEquals("exact fixed byte budget remains inclusive",atLimit.length,
+                    ((String)bounded.invoke(null,new java.io.ByteArrayInputStream(atLimit))).length());
+            assertNull("one byte over the packaged budget remains rejected",
+                    bounded.invoke(null,new java.io.ByteArrayInputStream(new byte[atLimit.length+1])));
+            assertNull("empty packaged script remains rejected",
+                    bounded.invoke(null,new java.io.ByteArrayInputStream(new byte[0])));
+
+        } finally { c.destroy(); }
+    }
     @Test public void privateStartupWaitsReadsRegistryAndNeverShowsSavedRowsBeforeUnlock() throws Exception {
         ShadowBuild.setType("user");ShadowBuild.setTags("release-keys");
         KeyguardManager keyguard=RuntimeEnvironment.getApplication().getSystemService(KeyguardManager.class);

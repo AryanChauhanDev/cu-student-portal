@@ -63,6 +63,10 @@ public final class MainActivity extends Activity {
     private WebView reviewView;
     private boolean sectionOverlay;
     private FrameLayout portalBody;
+    private LinearLayout syncCover;
+    private TextView syncTitle, syncMessage;
+    private android.widget.ProgressBar syncSpinner;
+    private Button syncRetry;
     private Button reviewButton;
     private Button confirmButton;
     private Button cancelButton;
@@ -117,7 +121,10 @@ public final class MainActivity extends Activity {
     private final ArrayDeque<String> history = new ArrayDeque<>();
     private static final int HISTORY_LIMIT = 32;
     private static final int MAX_CAPTURE_UNITS = 96 * 1024;
-    private static final int MAX_SCRIPT_BYTES = 64 * 1024;
+    // Fixed scripts shipped inside this APK, not portal replies or fetched
+    // content. The integrated section extractor exceeds the former 64 KiB.
+    // Network/capture wire/table budgets are independent and remain unchanged.
+    private static final int MAX_SCRIPT_BYTES = 96 * 1024;
     private static final int MAX_OFFLINE_HTML_UNITS = 512 * 1024;
     private static final long OFFLINE_PROMPT_WINDOW_MILLIS = 45_000L;
 
@@ -181,6 +188,9 @@ public final class MainActivity extends Activity {
             long session,String freshJson,String origin,String noBackupDir,long generation,long offlineHandle);
 
     private final class SectionHost implements PortalSections.Host {
+        @Override public void syncPresentation(PortalSections.Presentation state, String message) {
+            showSyncPresentation(state, message);
+        }
         @Override public boolean active(WebView view) { return activePane(view); }
         @Override public PortalPaneLease grant(WebView view) { return activePane(view) ? portalPermit : null; }
         @Override public boolean finishSectionSave(WebView view, PortalPaneLease grant,
@@ -188,7 +198,7 @@ public final class MainActivity extends Activity {
             return finishPortalWrite(view, grant, afterVerifiedLogin, Boolean.valueOf(confirmed));
         }
         @Override public void beforeSectionFlow() {
-            cancelAttendanceWithStatus("General section controls are active.");
+            cancelAttendanceWithStatus("Checking supported CUIMS records for this account.");
         }
         @Override public DeviceAdmission.Verdict checkPrivate() { return DeviceAdmission.checkPrivate(admission); }
         @Override public DeviceAdmission.Verdict checkScreen() { return DeviceAdmission.checkScreen(admission); }
@@ -1439,7 +1449,7 @@ public final class MainActivity extends Activity {
         controls.setPadding(UiChrome.dp(this, 8), UiChrome.dp(this, 8), UiChrome.dp(this, 8), UiChrome.dp(this, 6));
         controls.setBackgroundColor(UiChrome.surface(dark));
         TextView caption = new TextView(this);
-        caption.setText("CUIMS · Local import");
+        caption.setText("CUIMS · Secure sign-in");
         UiChrome.text(caption, dark, true);
         caption.setPadding(UiChrome.dp(this, 4), 0, UiChrome.dp(this, 4), 0);
         controls.addView(caption);
@@ -1460,10 +1470,19 @@ public final class MainActivity extends Activity {
         cancelButton = toolbarButton(actions, "Close review", "Close attendance review and return", false, new View.OnClickListener() {
             @Override public void onClick(View view) { cancelAttendance(); }
         });
+        // Keep the legacy review implementation for compatibility, but this
+        // login surface exposes no manual entry/review/save workflow.
+        actions.setVisibility(View.GONE);
         controls.addView(actions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        controls.addView(portalSections.controls(), new LinearLayout.LayoutParams(
+        View sectionControls = portalSections.controls();
+        sectionControls.setVisibility(View.GONE);
+        controls.addView(sectionControls, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout exit = new LinearLayout(this);
+        toolbarButton(exit, "Back to app", "Close CUIMS and return to the app", false,
+                view -> closePortal(portal, null));
+        controls.addView(exit);
         android.widget.ScrollView chrome = new android.widget.ScrollView(this) {
             @Override protected void onMeasure(int width, int height) {
                 int available = View.MeasureSpec.getSize(height);
@@ -1480,8 +1499,59 @@ public final class MainActivity extends Activity {
         portalBody = new FrameLayout(this);
         portalBody.addView(portal, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        syncCover = new LinearLayout(this);
+        syncCover.setOrientation(LinearLayout.VERTICAL);
+        syncCover.setGravity(android.view.Gravity.CENTER);
+        syncCover.setPadding(UiChrome.dp(this,24), UiChrome.dp(this,24), UiChrome.dp(this,24), UiChrome.dp(this,24));
+        syncCover.setBackgroundColor(UiChrome.surface(dark));
+        syncCover.setClickable(true);
+        syncCover.setFocusable(true);
+        syncTitle = new TextView(this);
+        UiChrome.text(syncTitle, dark, true);
+        syncTitle.setGravity(android.view.Gravity.CENTER);
+        syncCover.addView(syncTitle);
+        syncSpinner = new android.widget.ProgressBar(this);
+        syncSpinner.setIndeterminate(true); // No guessed percentage or fabricated progress.
+        syncCover.addView(syncSpinner);
+        syncMessage = new TextView(this);
+        UiChrome.text(syncMessage, dark, false);
+        syncMessage.setGravity(android.view.Gravity.CENTER);
+        syncMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        syncMessage.setPadding(0, UiChrome.dp(this,16), 0, UiChrome.dp(this,16));
+        syncCover.addView(syncMessage);
+        syncRetry = new Button(this);
+        syncRetry.setText("Retry sync");
+        syncRetry.setSoundEffectsEnabled(false);
+        UiChrome.button(syncRetry, dark, true);
+        syncRetry.setOnClickListener(view -> portalSections.syncFromButton());
+        syncCover.addView(syncRetry);
+        syncCover.setVisibility(View.GONE);
+        portalBody.addView(syncCover, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.addView(portalBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         return page;
+    }
+
+    private void showSyncPresentation(PortalSections.Presentation state, String message) {
+        if (syncCover == null || portal == null) return;
+        boolean signIn = state == PortalSections.Presentation.SIGN_IN;
+        syncCover.setVisibility(signIn ? View.GONE : View.VISIBLE);
+        // Only a native cover hides authenticated content from touch/a11y.
+        // WebView itself stays active to finish its official read-only load.
+        portal.setImportantForAccessibility(signIn ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (!signIn) syncCover.bringToFront();
+        boolean blocked = state == PortalSections.Presentation.BLOCKED;
+        syncSpinner.setVisibility(blocked ? View.GONE : View.VISIBLE);
+        syncRetry.setVisibility(blocked ? View.VISIBLE : View.GONE);
+        syncTitle.setText(blocked ? "Sync could not finish"
+                : state == PortalSections.Presentation.SAVING ? "Saving your CUIMS records"
+                : state == PortalSections.Presentation.CONFIRMING ? "Confirming your account"
+                : state == PortalSections.Presentation.COLLECTING ? "Syncing CUIMS records" : "Connecting to CUIMS");
+        if (message != null) {
+            syncMessage.setText(message);
+            if (reviewStatus != null) reviewStatus.setText(message);
+        }
     }
 
     private Button toolbarButton(LinearLayout group, String title, String description,
@@ -1510,16 +1580,22 @@ public final class MainActivity extends Activity {
 
     private String readCaptureScript(String packagedName) {
         try (InputStream in = getAssets().open(packagedName)) {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] chunk = new byte[4096];
-            for (int count; (count = in.read(chunk)) != -1; ) {
-                if (bytes.size() + count > MAX_SCRIPT_BYTES) return null;
-                bytes.write(chunk, 0, count);
-            }
-            return bytes.size() == 0 ? null : new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            return readPackagedCapture(in);
         } catch (IOException unavailable) {
             return null;
         }
+    }
+
+    // Only called with an APK AssetManager stream. Kept separate so the exact
+    // inclusive byte limit and fail-closed oversized result are regression tested.
+    private static String readPackagedCapture(InputStream in) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] chunk = new byte[4096];
+        for (int count; (count = in.read(chunk)) != -1; ) {
+            if (bytes.size() + count > MAX_SCRIPT_BYTES) return null;
+            bytes.write(chunk, 0, count);
+        }
+        return bytes.size() == 0 ? null : new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private static boolean haveCapture(String wire) {
@@ -1693,7 +1769,9 @@ public final class MainActivity extends Activity {
         sectionOverlay = false;
         if (portal != null) {
             portal.setEnabled(true);
-            portal.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            boolean covered = syncCover != null && syncCover.getVisibility() == View.VISIBLE;
+            portal.setImportantForAccessibility(covered ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         }
     }
 
@@ -1714,7 +1792,7 @@ public final class MainActivity extends Activity {
         reviewGate.started(expected, url);
         portalSections.navigationStarted(expected, url);
         clearReviewView();
-        updateReviewControls("Official page changing. Review is available after it finishes displaying.");
+        updateReviewControls(null);
     }
 
     private static final class LeastPrivilegeChromeClient extends WebChromeClient {
@@ -1746,6 +1824,10 @@ public final class MainActivity extends Activity {
         clearReviewView();
         portal = null;
         portalBody = null;
+        syncCover = null;
+        syncTitle = syncMessage = null;
+        syncSpinner = null;
+        syncRetry = null;
         reviewButton = confirmButton = cancelButton = null;
         reviewStatus = null;
         reviewScript = null;
@@ -1833,7 +1915,7 @@ public final class MainActivity extends Activity {
             if (portal != view || !url.equals(view.getUrl())) return;
             reviewGate.visible(view, url);
             portalSections.visible(view, url);
-            updateReviewControls("Use Attendance review or choose a visible official section below.");
+            updateReviewControls(null);
         }
 
         @Override
@@ -1846,7 +1928,7 @@ public final class MainActivity extends Activity {
             if (portal == view) portalSections.historyMoved(view, url, reload);
             if (portal == view && reviewGate.historyMoved(view, url, reload)) {
                 clearReviewView();
-                updateReviewControls("Page changed. Any previous review was discarded.");
+                updateReviewControls(null);
             }
         }
 

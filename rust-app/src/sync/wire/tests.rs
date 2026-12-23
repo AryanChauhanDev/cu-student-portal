@@ -529,3 +529,34 @@ fn account_student_details_alias_is_one_exact_profile_path_not_uims_wildcard() {
         assert!(!readonly_route(section,"/UIMS/frmAccountStudentDetails.aspx"));
     }
 }
+
+#[test]
+fn chromium_timetable_matrix_wire_preserves_explicit_values_and_account_boundary() {
+    // Produced by browser_cuims_timetable_matrix.py against the actual asset,
+    // using intercepted synthetic rows shaped like the pinned public fixture.
+    let wire = include_str!("../../../qa/fixtures/timetable_matrix_wire.json");
+    let observation = capture_from_wire(context(1), Section::Timetable, ORIGIN, "TEST001", wire)
+        .expect("bounded matrix wire should pass the native parser");
+    let Capture::Rows { rows, rejected_rows, limited } = observation.capture else {
+        panic!("matrix must produce structured timetable rows");
+    };
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rejected_rows, 0);
+    assert!(!limited);
+    let crate::sync::Record::Timetable {
+        subject, day, starts_at, ends_at, teacher, teacher_code, group, class_type, room,
+    } = &rows[0].record else { panic!("not a timetable row"); };
+    assert_eq!(subject.title, "Synthetic Practical");
+    assert_eq!(subject.code.as_deref(), Some("24CSP-305"));
+    assert_eq!((*day, *starts_at, *ends_at), (1, 580, 620));
+    assert_eq!(teacher.as_deref(), Some("Synthetic Teacher"));
+    assert_eq!(teacher_code.as_deref(), Some("E1234"));
+    assert_eq!(group.as_deref(), Some("GP-A"));
+    assert_eq!(class_type.as_deref(), Some("Practical"));
+    assert_eq!(room.as_deref(), Some("1-2-C"));
+    let crate::sync::Record::Timetable { day, starts_at, ends_at, teacher, teacher_code, group, room, .. } = &rows[1].record else { panic!("not a timetable row"); };
+    assert_eq!((*day, *starts_at, *ends_at), (1, 780, 820));
+    assert!(teacher.is_none() && teacher_code.is_none() && group.is_none() && room.is_none());
+    assert!(matches!(capture_from_wire(context(1), Section::Timetable, ORIGIN, "TEST002", wire), Err(WireError::WrongAccount)));
+    assert!(matches!(capture_from_wire(context(1), Section::Marks, ORIGIN, "TEST001", wire), Err(WireError::WrongSection)));
+}

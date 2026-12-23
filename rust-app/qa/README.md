@@ -18,7 +18,7 @@ Once the Rust work is committed and the checkout is clean, run actual host tests
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 rust-app/qa/record_host.py \
-  --android-package com.aryan.custudentportal.rustpreview.identityrepair \
+  --android-package com.aryan.custudentportal.rustpreview.profilerepair \
   --reviewer 'actual test operator' --out /tmp/cu-rust-host-evidence
 ```
 

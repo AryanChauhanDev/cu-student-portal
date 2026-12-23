@@ -7,6 +7,8 @@ pkg=com/aryan/custudentportal/rustpreview
 if [[ -n "${ECJ_JAR:-}" ]]; then compiler=(java -jar "$ECJ_JAR"); else compiler=(javac); fi
 "${compiler[@]}" -encoding UTF-8 -d "$tmp" \
   "$android/src/main/java/$pkg/OriginPolicy.java" \
+  "$android/src/main/java/$pkg/ProfileIdentityWait.java" \
+  "$android/src/test/java/$pkg/ProfileIdentityWaitTest.java" \
   "$android/src/main/java/$pkg/EditorRoutes.java" \
   "$android/src/main/java/$pkg/PasteRoutes.java" \
   "$android/src/main/java/$pkg/AttendanceReviewGate.java" \
@@ -47,3 +49,5 @@ java -cp "$tmp" com.aryan.custudentportal.rustpreview.PrimaryTabsTest
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.PrivateDocumentGuardTest
 
 java -cp "$tmp" com.aryan.custudentportal.rustpreview.UiFeedbackPolicyTest
+
+java -cp "$tmp" com.aryan.custudentportal.rustpreview.ProfileIdentityWaitTest

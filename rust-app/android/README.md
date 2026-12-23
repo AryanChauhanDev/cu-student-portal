@@ -1,7 +1,7 @@
 # Isolated Rust Android preview
 
 The manifest declares Android 10+ and a **different application ID**,
-`com.aryan.custudentportal.rustpreview.identityrepair`. The Java namespace remains unchanged. This development package cannot
+`com.aryan.custudentportal.rustpreview.profilerepair`. The Java namespace remains unchanged. This development package cannot
 replace the existing CU Portal app. It requires no account for the offline
 shell. Going to an official CUIMS page requires a deliberate tap and handles
 CAPTCHA and final submit manually inside Android WebView.
